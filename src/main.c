@@ -6,6 +6,10 @@
 #include "psx_lz16.h"
 #include "psx_snes_bridge.h"
 #include "sntp_player.h"
+#include "psx_aot_rt.h"
+#include "slus_aot.h"
+#include "kok_aot.h"
+#include "kaz_aot.h"
 
 typedef enum {
     SCR_TITLE = 0,
@@ -170,6 +174,10 @@ int main(void) {
     run_overlay_benchmark();
     kok_field_proof_init();
     sntp_init("rom:/crobgm_s0.bin");
+    psx_aot_init();
+    slus_register_dispatch();
+    kok_register_dispatch();
+    kaz_register_dispatch();
 
     screen_t screen = SCR_TITLE;
     int title_sel = 0;

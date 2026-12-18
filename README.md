@@ -16,7 +16,7 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 |---|---|---|
 | **Phase 0** | Architecture audit, PSX call map, deduplication & 64 MB budget | **Done** ([docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md)) |
 | **Phase 1** | N64 boot skeleton, cartridge read, local disc extractor, title & navigable Extras shell | **Done** (`ct64.z64` `6.27 MiB`, booted in `ares v148`) |
-| **Phase 2** | Playable field (`KOK`) and world map (`KAZ`) with native RDP renderer, zero loading | Pending |
+| **Phase 2** | **Marco 2.1** (`SLUS`/`KOK`/`KAZ` AOT, 0 unhandled) & **Marco 2.2** (SNES Bridge + stubs) | **2.1 & 2.2 Done** ([docs/MARCO2_1_AOT_REPORT.md](docs/MARCO2_1_AOT_REPORT.md)); 2.3+ next |
 | **Phase 3** | Full battle (`BTL`) and instant pause menu (`MENU`) | Pending |
 | **Phase 4** | Audio: `libdragon` mixer, PSX/SNES music & SFX + reverb | Pending |
 | **Phase 5** | FMVs: offline encoder + real-time N64 MPEG-1/ADPCM decoder + Theater | Pending |
