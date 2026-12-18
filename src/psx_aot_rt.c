@@ -777,6 +777,11 @@ static void stub_put_disp_env(psx_cpu_t *cpu) { cpu->r[2] = cpu->r[4]; }
 static void stub_vsync_cb(psx_cpu_t *cpu) { g_vsync_cb = cpu->r[4]; cpu->r[2] = 0; }
 
 static void stub_vsync(psx_cpu_t *cpu) {
+    int32_t mode = (int32_t)cpu->r[4];
+    if (mode == 1 || mode < 0) {
+        cpu->r[2] = psx_rd32(0x8005B6A4U);
+        return;
+    }
 #ifdef M24_FN_PROF
     if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
         int32_t m = (int32_t)cpu->r[4];
