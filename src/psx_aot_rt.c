@@ -12,6 +12,39 @@ _Alignas(16) uint8_t psx_spad[PSX_SPAD_SIZE];
 uint16_t *psx_vram = NULL;
 uint32_t  g_prof_rd_cnt = 0;
 uint32_t  g_prof_wr_cnt = 0;
+#ifdef M24_DEEP_PROF
+uint32_t  g_deep_rd8_fast = 0;
+typedef struct {
+    uint64_t mem_ticks;
+    uint64_t disp_ticks;
+    uint64_t tick_ticks;
+    uint64_t stub_ticks;
+    uint32_t rd8_slow;
+    uint32_t rd16;
+    uint32_t rd32;
+    uint32_t wr8;
+    uint32_t wr16;
+    uint32_t wr32;
+    uint32_t unaligned;
+    uint32_t disp_hits;
+    uint32_t disp_misses;
+    uint32_t tick_slow_calls;
+    uint32_t stub_calls;
+    uint32_t unimpl_calls;
+    uint32_t mem_timed_calls;
+    uint32_t disp_timed_calls;
+    uint32_t tick_timed_calls;
+    uint32_t stub_timed_calls;
+} psx_deep_prof_t;
+static psx_deep_prof_t g_deep_cur;
+static psx_deep_prof_t g_deep_sum;
+static uint32_t g_deep_rd8_fast_sum = 0;
+static uint32_t g_deep_rd8_fast_base = 0;
+static uint32_t g_deep_tick_blocks_sum = 0;
+static uint32_t g_deep_tick_blocks_base = 0;
+static uint32_t g_deep_timer_pair_ticks_x1000 = 0;
+static int g_deep_in_mem = 0;
+#endif
 
 /* Open-addressing hash table for O(1) PSX address -> C function dispatch */
 #define FN_TABLE_CAP 8192 /* power of 2, > 3100 functions */
@@ -208,8 +241,17 @@ uint8_t *psx_ptr(uint32_t addr) {
 }
 
 uint8_t psx_rd8_slow(uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.rd8_slow++;
+    g_deep_cur.mem_timed_calls++;
+#endif
     uint8_t *p = psx_ptr(addr);
-    return p ? *p : 0;
+    uint8_t res = p ? *p : 0;
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
+    return res;
 }
 
 uint16_t psx_rd16_slow(uint32_t addr) {
@@ -246,71 +288,149 @@ uint8_t psx_rd8(uint32_t addr) {
 }
 
 uint16_t psx_rd16(uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.rd16++;
+    g_deep_cur.mem_timed_calls++;
+#endif
+    uint16_t res;
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
-        return __builtin_bswap16(*(const uint16_t *)(psx_ram + (addr & 0x001FFFFEU)));
+        res = __builtin_bswap16(*(const uint16_t *)(psx_ram + (addr & 0x001FFFFEU)));
+    } else {
+        uint8_t *p = psx_ptr(addr & ~1U);
+        res = p ? __builtin_bswap16(*(const uint16_t *)p) : 0;
     }
-    uint8_t *p = psx_ptr(addr & ~1U);
-    if (!p) return 0;
-    return __builtin_bswap16(*(const uint16_t *)p);
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
+    return res;
 }
 
 uint32_t psx_rd32(uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    int _nested = g_deep_in_mem;
+    uint64_t _t0 = _nested ? 0 : timer_ticks();
+    if (!_nested) { g_deep_cur.rd32++; g_deep_cur.mem_timed_calls++; }
+#endif
+    uint32_t res;
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
-        return __builtin_bswap32(*(const uint32_t *)(psx_ram + (addr & 0x001FFFFCU)));
+        res = __builtin_bswap32(*(const uint32_t *)(psx_ram + (addr & 0x001FFFFCU)));
+    } else {
+        uint8_t *p = psx_ptr(addr & ~3U);
+        res = p ? __builtin_bswap32(*(const uint32_t *)p) : 0;
     }
-    uint8_t *p = psx_ptr(addr & ~3U);
-    if (!p) return 0;
-    return __builtin_bswap32(*(const uint32_t *)p);
+#ifdef M24_DEEP_PROF
+    if (!_nested) g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
+    return res;
 }
 
 void psx_wr8(uint32_t addr, uint8_t v) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.wr8++;
+    g_deep_cur.mem_timed_calls++;
+#endif
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
         psx_ram[addr & 0x001FFFFFU] = v;
-        return;
+    } else {
+        uint8_t *p = psx_ptr(addr);
+        if (p) *p = v;
     }
-    uint8_t *p = psx_ptr(addr);
-    if (p) *p = v;
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
 }
 
 void psx_wr16(uint32_t addr, uint16_t v) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.wr16++;
+    g_deep_cur.mem_timed_calls++;
+#endif
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
         *(uint16_t *)(psx_ram + (addr & 0x001FFFFEU)) = __builtin_bswap16(v);
-        return;
+    } else {
+        uint8_t *p = psx_ptr(addr & ~1U);
+        if (p) *(uint16_t *)p = __builtin_bswap16(v);
     }
-    uint8_t *p = psx_ptr(addr & ~1U);
-    if (p) *(uint16_t *)p = __builtin_bswap16(v);
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
 }
 
 void psx_wr32(uint32_t addr, uint32_t v) {
+#ifdef M24_DEEP_PROF
+    int _nested = g_deep_in_mem;
+    uint64_t _t0 = _nested ? 0 : timer_ticks();
+    if (!_nested) { g_deep_cur.wr32++; g_deep_cur.mem_timed_calls++; }
+#endif
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
         *(uint32_t *)(psx_ram + (addr & 0x001FFFFCU)) = __builtin_bswap32(v);
-        return;
+    } else {
+        uint8_t *p = psx_ptr(addr & ~3U);
+        if (p) *(uint32_t *)p = __builtin_bswap32(v);
     }
-    uint8_t *p = psx_ptr(addr & ~3U);
-    if (p) *(uint32_t *)p = __builtin_bswap32(v);
+#ifdef M24_DEEP_PROF
+    if (!_nested) g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
 }
 
 uint32_t psx_lwl(uint32_t rt, uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.unaligned++;
+    g_deep_cur.mem_timed_calls++;
+    g_deep_in_mem = 1;
+#endif
     uint32_t w = psx_rd32(addr & ~3U);
+#ifdef M24_DEEP_PROF
+    g_deep_in_mem = 0;
+#endif
+    uint32_t res;
     switch (addr & 3U) {
-        case 0: return (rt & 0x00FFFFFFU) | (w << 24);
-        case 1: return (rt & 0x0000FFFFU) | (w << 16);
-        case 2: return (rt & 0x000000FFU) | (w << 8);
-        default: return w;
+        case 0: res = (rt & 0x00FFFFFFU) | (w << 24); break;
+        case 1: res = (rt & 0x0000FFFFU) | (w << 16); break;
+        case 2: res = (rt & 0x000000FFU) | (w << 8);  break;
+        default: res = w; break;
     }
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
+    return res;
 }
 
 uint32_t psx_lwr(uint32_t rt, uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.unaligned++;
+    g_deep_cur.mem_timed_calls++;
+    g_deep_in_mem = 1;
+#endif
     uint32_t w = psx_rd32(addr & ~3U);
+#ifdef M24_DEEP_PROF
+    g_deep_in_mem = 0;
+#endif
+    uint32_t res;
     switch (addr & 3U) {
-        case 0: return w;
-        case 1: return (rt & 0xFF000000U) | (w >> 8);
-        case 2: return (rt & 0xFFFF0000U) | (w >> 16);
-        default: return (rt & 0xFFFFFF00U) | (w >> 24);
+        case 0: res = w; break;
+        case 1: res = (rt & 0xFF000000U) | (w >> 8);  break;
+        case 2: res = (rt & 0xFFFF0000U) | (w >> 16); break;
+        default: res = (rt & 0xFFFFFF00U) | (w >> 24); break;
     }
+#ifdef M24_DEEP_PROF
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
+    return res;
 }
 
 void psx_swl(uint32_t addr, uint32_t rt) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.unaligned++;
+    g_deep_cur.mem_timed_calls++;
+    g_deep_in_mem = 1;
+#endif
     uint32_t aligned = addr & ~3U;
     uint32_t w = psx_rd32(aligned);
     switch (addr & 3U) {
@@ -320,9 +440,19 @@ void psx_swl(uint32_t addr, uint32_t rt) {
         case 3: w = rt; break;
     }
     psx_wr32(aligned, w);
+#ifdef M24_DEEP_PROF
+    g_deep_in_mem = 0;
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
 }
 
 void psx_swr(uint32_t addr, uint32_t rt) {
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.unaligned++;
+    g_deep_cur.mem_timed_calls++;
+    g_deep_in_mem = 1;
+#endif
     uint32_t aligned = addr & ~3U;
     uint32_t w = psx_rd32(aligned);
     switch (addr & 3U) {
@@ -332,6 +462,10 @@ void psx_swr(uint32_t addr, uint32_t rt) {
         case 3: w = (w & 0x00FFFFFFU) | (rt << 24); break;
     }
     psx_wr32(aligned, w);
+#ifdef M24_DEEP_PROF
+    g_deep_in_mem = 0;
+    g_deep_cur.mem_ticks += (timer_ticks() - _t0);
+#endif
 }
 
 void PSX_SYSCALL(uint32_t pc) {
@@ -484,6 +618,11 @@ static void m23_abort(int code, const char *msg) {
 
 void psx_rt_tick_slow(void) {
     if (!g_marco23_active && !g_marco24_active) return;
+#ifdef M24_DEEP_PROF
+    uint64_t _t0 = timer_ticks();
+    g_deep_cur.tick_slow_calls++;
+    g_deep_cur.tick_timed_calls++;
+#endif
     uint32_t stage_ticks = g_psx_tick_fast - g_stage_tick_base;
     if (stage_ticks > 40000000U) {
         m23_abort(2, "Stage insn cap (>40M blocks)");
@@ -492,6 +631,10 @@ void psx_rt_tick_slow(void) {
     if (stage_ms > 12000.0) {
         m23_abort(10, "Stage timeout (>12000 ms)");
     }
+#ifdef M24_DEEP_PROF
+    uint64_t _t1 = timer_ticks();
+    g_deep_cur.tick_ticks += (_t1 - _t0);
+#endif
     if (!g_in_vsync_irq && g_vsync_cb && g_irq_cpu_ptr) {
         g_in_vsync_irq = 1;
         psx_cpu_t irq_cpu = *g_irq_cpu_ptr;
@@ -545,7 +688,13 @@ static void stub_vsync(psx_cpu_t *cpu) {
     psx_wr32(0x8005B6A4U, vc);
     if (g_vsync_cb) {
         psx_cpu_t cb_cpu = *cpu;
+#ifdef M24_DEEP_PROF
+        uint64_t _cbt0 = timer_ticks();
         psx_dispatch_call(&cb_cpu, g_vsync_cb);
+        g_deep_cur.stub_ticks -= (timer_ticks() - _cbt0);
+#else
+        psx_dispatch_call(&cb_cpu, g_vsync_cb);
+#endif
     }
     /* Poll N64 controller -> SNES pad latch at 0x8002E0F0 / 0x80032218 */
     joypad_poll();
@@ -559,6 +708,15 @@ static void stub_vsync(psx_cpu_t *cpu) {
     if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
     if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
     if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
+#ifdef M24_AUTO_WALK
+    if (g_marco24_active && g_kok_bypass_done && g_marco24_stats && g_marco24_stats->frames >= 60) {
+        uint32_t wf = g_marco24_stats->frames - 60U;
+        if (wf < 75U)       snes = 0x0400; /* Down */
+        else if (wf < 150U) snes = 0x0200; /* Left */
+        else if (wf < 225U) snes = 0x0800; /* Up */
+        else if (wf < 300U) snes = 0x0100; /* Right */
+    }
+#endif
     psx_wr16(0x8002E0F0U, snes);
     psx_wr8(0x8002E0F6U, (uint8_t)(snes >> 8)); /* KOK D-Pad/B/Start byte */
     psx_wr16(0x80032218U, snes);
@@ -1182,7 +1340,7 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
         }
         uint64_t t_rnd1 = timer_ticks();
-        if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 360) {
+        if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
             uint32_t rnd_us   = (uint32_t)((t_rnd1 - t_rnd0) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
             uint32_t dec_us   = (uint32_t)(g_prof_cur_decode_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
             uint32_t tmem_us  = (uint32_t)(g_prof_cur_tmem_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
@@ -1217,8 +1375,100 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             g_m24_prof.sum_dispatches += d_disp;
             g_m24_prof.sum_rd_calls += d_rd;
             g_m24_prof.sum_wr_calls += d_wr;
+#ifdef M24_DEEP_PROF
+            g_deep_sum.mem_ticks       += g_deep_cur.mem_ticks;
+            g_deep_sum.disp_ticks      += g_deep_cur.disp_ticks;
+            g_deep_sum.tick_ticks      += g_deep_cur.tick_ticks;
+            g_deep_sum.stub_ticks      += g_deep_cur.stub_ticks;
+            g_deep_sum.rd8_slow        += g_deep_cur.rd8_slow;
+            g_deep_sum.rd16            += g_deep_cur.rd16;
+            g_deep_sum.rd32            += g_deep_cur.rd32;
+            g_deep_sum.wr8             += g_deep_cur.wr8;
+            g_deep_sum.wr16            += g_deep_cur.wr16;
+            g_deep_sum.wr32            += g_deep_cur.wr32;
+            g_deep_sum.unaligned       += g_deep_cur.unaligned;
+            g_deep_sum.disp_hits       += g_deep_cur.disp_hits;
+            g_deep_sum.disp_misses     += g_deep_cur.disp_misses;
+            g_deep_sum.tick_slow_calls += g_deep_cur.tick_slow_calls;
+            g_deep_sum.stub_calls      += g_deep_cur.stub_calls;
+            g_deep_sum.unimpl_calls    += g_deep_cur.unimpl_calls;
+            g_deep_sum.mem_timed_calls += g_deep_cur.mem_timed_calls;
+            g_deep_sum.disp_timed_calls+= g_deep_cur.disp_timed_calls;
+            g_deep_sum.tick_timed_calls+= g_deep_cur.tick_timed_calls;
+            g_deep_sum.stub_timed_calls+= g_deep_cur.stub_timed_calls;
+            g_deep_rd8_fast_sum        += (g_deep_rd8_fast - g_deep_rd8_fast_base);
+            g_deep_tick_blocks_sum     += (g_psx_tick_fast - g_deep_tick_blocks_base);
+#endif
             data_cache_hit_writeback((void *)&g_m24_prof, sizeof(g_m24_prof));
+#ifdef M24_AUTO_WALK
+            if (g_m24_prof.frames == 300) {
+                uint32_t h128 = 2166136261U, h8 = 2166136261U;
+                for (uint32_t _i = 0; _i < 128U * 1024U; _i++) {
+                    h128 = (h128 ^ psx_ram[0x20000U + _i]) * 16777619U;
+                }
+                for (uint32_t _i = 0; _i < 8U * 1024U; _i++) {
+                    h8 = (h8 ^ psx_ram[0x10000U + _i]) * 16777619U;
+                }
+                double nf = 300.0;
+                double tot_ms = (double)g_m24_prof.sum_total_us / (1000.0 * nf);
+                double aot_ms = (double)g_m24_prof.sum_aot_us / (1000.0 * nf);
+                double ot_ms  = (double)g_m24_prof.sum_render_ot_us / (1000.0 * nf);
+                double dec_ms = (double)g_m24_prof.sum_decode_us / (1000.0 * nf);
+                double tmem_ms= (double)g_m24_prof.sum_tmem_blit_us / (1000.0 * nf);
+                double vs_ms  = (double)g_m24_prof.sum_vsync_wait_us / (1000.0 * nf);
+                debugf("\n=== M24 300-FRAME WALK PROFILE ===\n");
+                debugf("[M24] frames=300 avg_tot=%.2f ms (%.2f fps) worst_tot=%.2f ms | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
+                       tot_ms, 1000.0 / tot_ms, (double)g_m24_prof.worst_total_us / 1000.0,
+                       aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
+                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX xy=(%u,%u)\n",
+                       (double)g_m24_prof.sum_sprt_drawn / nf, (double)g_m24_prof.sum_sprt_total / nf,
+                       (double)g_m24_prof.sum_tile_drawn / nf, (double)g_m24_prof.sum_tile_total / nf,
+                       (double)g_m24_prof.sum_poly_drawn / nf, (double)g_m24_prof.sum_poly_total / nf,
+                       (double)g_m24_prof.sum_mode_count / nf,
+                       (double)g_m24_prof.sum_dispatches / nf,
+                       (unsigned long)h128, (unsigned long)h8,
+                       (unsigned)psx_rd16(0x8002F800U + 0x02U), (unsigned)psx_rd16(0x8002F880U + 0x02U));
+#ifdef M24_DEEP_PROF
+                double tps = (double)TICKS_PER_SECOND;
+                double pair = (double)g_deep_timer_pair_ticks_x1000 / 1000.0;
+                double mem_t  = (double)g_deep_sum.mem_ticks  - pair * (double)g_deep_sum.mem_timed_calls;
+                double disp_t = (double)g_deep_sum.disp_ticks - pair * (double)g_deep_sum.disp_timed_calls;
+                double tick_t = (double)g_deep_sum.tick_ticks - pair * (double)g_deep_sum.tick_timed_calls;
+                double stub_t = (double)g_deep_sum.stub_ticks - pair * (double)g_deep_sum.stub_timed_calls;
+                if (mem_t < 0) mem_t = 0;
+                if (disp_t < 0) disp_t = 0;
+                if (tick_t < 0) tick_t = 0;
+                if (stub_t < 0) stub_t = 0;
+                double mem_ms  = (mem_t  * 1000.0) / (tps * nf);
+                double disp_ms = (disp_t * 1000.0) / (tps * nf);
+                double tick_ms = (tick_t * 1000.0) / (tps * nf);
+                double stub_ms = (stub_t * 1000.0) / (tps * nf);
+                double code_ms = aot_ms - (mem_ms + disp_ms + tick_ms + stub_ms);
+                debugf("[DEEP] timer_pair=%.2f ticks | mem=%.2f ms | disp=%.2f ms | tick=%.2f ms | stubs=%.2f ms | code=%.2f ms\n",
+                       pair, mem_ms, disp_ms, tick_ms, stub_ms, code_ms);
+                debugf("[DEEP CNT/f] rd8_fast=%.1f rd8_slow=%.1f rd16=%.1f rd32=%.1f wr8=%.1f wr16=%.1f wr32=%.1f unal=%.1f\n",
+                       (double)g_deep_rd8_fast_sum / nf, (double)g_deep_sum.rd8_slow / nf,
+                       (double)g_deep_sum.rd16 / nf, (double)g_deep_sum.rd32 / nf,
+                       (double)g_deep_sum.wr8 / nf, (double)g_deep_sum.wr16 / nf,
+                       (double)g_deep_sum.wr32 / nf, (double)g_deep_sum.unaligned / nf);
+                debugf("[DEEP CNT/f] disp_hits=%.1f disp_miss=%.1f tick_blocks=%.1f tick_slow=%.1f stub_calls=%.1f unimpl=%.1f\n",
+                       (double)g_deep_sum.disp_hits / nf, (double)g_deep_sum.disp_misses / nf,
+                       (double)g_deep_tick_blocks_sum / nf, (double)g_deep_sum.tick_slow_calls / nf,
+                       (double)g_deep_sum.stub_calls / nf, (double)g_deep_sum.unimpl_calls / nf);
+#endif
+                for (int _fi = 0; _fi < 70; _fi++) {
+                    debugf("[FLUSH %02d] ------------------------------------------------------------\n", _fi);
+                }
+                g_marco24_active = 0;
+                longjmp(g_marco23_exit_jb, 1);
+            }
+#endif
         }
+#ifdef M24_DEEP_PROF
+        memset(&g_deep_cur, 0, sizeof(g_deep_cur));
+        g_deep_rd8_fast_base = g_deep_rd8_fast;
+        g_deep_tick_blocks_base = g_psx_tick_fast;
+#endif
         g_prof_render_end_t = timer_ticks();
         g_prof_frame_disp_base = g_total_dispatches;
         g_prof_frame_rd_base = g_prof_rd_cnt;
@@ -1471,6 +1721,10 @@ static void stub_cd_load(psx_cpu_t *cpu) {
 }
 
 void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
+#ifdef M24_DEEP_PROF
+    uint64_t _dt0 = timer_ticks();
+    g_deep_cur.disp_timed_calls++;
+#endif
     g_last_fn = target_pc;
     g_last_ra = cpu->r[31];
     g_total_dispatches++;
@@ -1490,7 +1744,13 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
     if (g_disp_cache[cidx].addr == target_pc) {
         fn = g_disp_cache[cidx].fn;
         mod_id = g_disp_cache[cidx].mod_id;
+#ifdef M24_DEEP_PROF
+        g_deep_cur.disp_hits++;
+#endif
     } else {
+#ifdef M24_DEEP_PROF
+        g_deep_cur.disp_misses++;
+#endif
         fn = lookup_fn(target_pc, &mod_id);
         if (fn) {
             g_disp_cache[cidx].addr = target_pc;
@@ -1498,6 +1758,9 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
             g_disp_cache[cidx].mod_id = mod_id;
         }
     }
+#ifdef M24_DEEP_PROF
+    g_deep_cur.disp_ticks += (timer_ticks() - _dt0);
+#endif
     if (fn) {
         if (g_ovl_trace && target_pc >= 0x8009FC00U && g_ovl_trace_count < 64) {
             g_ovl_trace_count++;
@@ -1507,10 +1770,25 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
         }
         int is_ovl = (mod_id >= PSX_MOD_KOK && mod_id < PSX_MOD_COUNT);
         if (is_ovl) g_ovl_call_depth++;
+#ifdef M24_DEEP_PROF
+        if (mod_id == PSX_MOD_STUB && target_pc != 0x800536BCU) {
+            uint64_t _st0 = timer_ticks();
+            g_deep_cur.stub_calls++;
+            g_deep_cur.stub_timed_calls++;
+            fn(cpu);
+            g_deep_cur.stub_ticks += (timer_ticks() - _st0);
+        } else {
+            fn(cpu);
+        }
+#else
         fn(cpu);
+#endif
         if (is_ovl) g_ovl_call_depth--;
         return;
     }
+#ifdef M24_DEEP_PROF
+    g_deep_cur.unimpl_calls++;
+#endif
     g_unimpl_count++;
     g_last_unimpl = target_pc;
     for (int i = 0; i < g_num_stub_hits; i++) {
@@ -1598,6 +1876,28 @@ void psx_aot_init(void) {
     memset(g_tex_cache, 0, sizeof(g_tex_cache));
     g_tex_cache_arena_off = 0;
     memset((void *)&g_m24_prof, 0, sizeof(g_m24_prof));
+#ifdef M24_DEEP_PROF
+    memset(&g_deep_cur, 0, sizeof(g_deep_cur));
+    memset(&g_deep_sum, 0, sizeof(g_deep_sum));
+    g_deep_rd8_fast = 0;
+    g_deep_rd8_fast_sum = 0;
+    g_deep_rd8_fast_base = 0;
+    g_deep_tick_blocks_sum = 0;
+    g_deep_tick_blocks_base = 0;
+    g_deep_in_mem = 0;
+    {
+        volatile uint64_t sink = 0;
+        uint64_t cal0 = timer_ticks();
+        for (int _ci = 0; _ci < 10000; _ci++) {
+            uint64_t _a = timer_ticks();
+            uint64_t _b = timer_ticks();
+            sink += (_b - _a);
+        }
+        uint64_t cal1 = timer_ticks();
+        g_deep_timer_pair_ticks_x1000 = (uint32_t)((cal1 - cal0) / 10ULL);
+        (void)sink;
+    }
+#endif
     g_unimpl_count = 0;
     g_last_unimpl = 0;
     g_otag_draws = 0;

@@ -182,6 +182,9 @@ int main(void) {
 #ifdef BLOCO1_OVL_PROOF
     psx_run_bloco1_ovl_proof();
 #endif
+#ifdef M24_AUTO_WALK
+    psx_run_marco24_field(&g_m24);
+#endif
     /* Lazy-load sntp_init (2.1 MiB) and psx_aot_init (3.0 MiB) on demand
      * so 8 MiB Expansion Pak has >2 MiB free RAM during Marco 2.3. */
 

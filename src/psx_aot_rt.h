@@ -59,8 +59,14 @@ void     psx_wr32(uint32_t addr, uint32_t v);
 
 #ifdef PSX_FAST_INLINE
 uint8_t  psx_rd8_slow(uint32_t addr);
+#ifdef M24_DEEP_PROF
+extern uint32_t g_deep_rd8_fast;
+#endif
 
 static inline uint8_t psx_fast_rd8(uint32_t addr) {
+#ifdef M24_DEEP_PROF
+    g_deep_rd8_fast++;
+#endif
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1))
         return psx_ram[addr & 0x001FFFFFU];
     return psx_rd8_slow(addr);
