@@ -24,6 +24,8 @@ typedef struct {
 static fn_slot_t g_fn_table[FN_TABLE_CAP];
 static psx_mod_id_t g_active_ovl = PSX_MOD_NONE;
 static void *g_ovl_dl_handle = NULL;
+static uint32_t g_ovl_gen = 0;
+static int g_ovl_call_depth = 0;
 static int g_ovl_trace = 0;
 static uint32_t g_ovl_trace_count = 0;
 static uint32_t g_unimpl_count = 0;
@@ -114,6 +116,16 @@ static void m23_abort(int code, const char *msg);
 
 void psx_switch_overlay(psx_mod_id_t ovl) {
     psx_mod_id_t prev = g_active_ovl;
+    /* Return-guard: SLUS_013.63 (resident in ct64.elf) orchestrates overlay loads.
+     * Forbid dlclose() if an overlay function is currently on the C call stack,
+     * because returning through psx_dispatch_call() would jump into unmapped DSO code. */
+    if (g_ovl_call_depth > 0 && prev != PSX_MOD_NONE && prev != ovl) {
+        char msg[80];
+        snprintf(msg, sizeof(msg), "Unsafe ovl switch %s->%s (depth=%d)",
+                 psx_mod_name(prev), psx_mod_name(ovl), g_ovl_call_depth);
+        m23_abort(3, msg);
+        return;
+    }
     if (prev != PSX_MOD_NONE) {
         psx_unregister_module(prev);
     }
@@ -121,6 +133,7 @@ void psx_switch_overlay(psx_mod_id_t ovl) {
         dlclose(g_ovl_dl_handle);
         g_ovl_dl_handle = NULL;
     }
+    g_ovl_gen++;
     g_active_ovl = ovl;
 
     const char *dso_path = NULL;
@@ -1413,11 +1426,14 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
     if (fn) {
         if (g_ovl_trace && target_pc >= 0x8009FC00U && g_ovl_trace_count < 64) {
             g_ovl_trace_count++;
-            debugf("[OVL TRACE] call 0x%08lX -> %s (active=%s)\n",
+            debugf("[OVL TRACE] call 0x%08lX -> %s (active=%s gen=%lu)\n",
                    (unsigned long)target_pc, psx_mod_name((psx_mod_id_t)mod_id),
-                   psx_mod_name(g_active_ovl));
+                   psx_mod_name(g_active_ovl), (unsigned long)g_ovl_gen);
         }
+        int is_ovl = (mod_id >= PSX_MOD_KOK && mod_id < PSX_MOD_COUNT);
+        if (is_ovl) g_ovl_call_depth++;
         fn(cpu);
+        if (is_ovl) g_ovl_call_depth--;
         return;
     }
     g_unimpl_count++;
@@ -1500,6 +1516,8 @@ void psx_aot_init(void) {
         g_ovl_dl_handle = NULL;
     }
     g_active_ovl = PSX_MOD_NONE;
+    g_ovl_gen = 0;
+    g_ovl_call_depth = 0;
     g_ovl_trace_count = 0;
     memset(g_vram_row_gen, 0, sizeof(g_vram_row_gen));
     memset(g_tex_cache, 0, sizeof(g_tex_cache));
