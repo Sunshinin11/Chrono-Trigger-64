@@ -556,6 +556,8 @@ static uint64_t g_prof_cur_vsync_ticks = 0;
 static uint32_t g_prof_cur_sprt_dec = 0;
 static uint32_t g_prof_cur_tex_bytes = 0;
 static uint32_t g_prof_cur_blits = 0;
+static uint32_t g_prof_cur_uploads = 0;
+static uint32_t g_prof_sum_uploads = 0;
 static jmp_buf g_marco23_exit_jb;
 static psx_frame_census_t *g_marco23_census = NULL;
 static psx_field_stats_t *g_marco24_stats = NULL;
@@ -1206,6 +1208,111 @@ static uint32_t fnv1a_32(const uint8_t *data, size_t len) {
     return h;
 }
 
+typedef struct {
+    int16_t  dx0, dy0, dx1, dy1;
+    int16_t  s0, t0;
+    uint16_t w, h, stride;
+    uint16_t clut;
+    uint8_t  tp;
+    uint8_t  want_mode;
+    uint8_t  pal_slot;
+    uint8_t  is_atlas;
+    uint8_t *tb;
+} ot_sprt_cmd_t;
+
+#define MAX_OT_SPRTS 512
+static ot_sprt_cmd_t g_ot_sprts[MAX_OT_SPRTS];
+static uint8_t g_ot_sprt_drawn[MAX_OT_SPRTS];
+
+static void flush_ot_sprites(int n, int *rdp_mode_id, int *rdp_tlut_mode,
+                             const uint8_t **last_tb, int *last_pal_slot,
+                             uint16_t tmem_tlut_clut[16], uint32_t tmem_tlut_gen[16],
+                             uint16_t *tmem_ci8_clut) {
+    if (n <= 0) return;
+    memset(g_ot_sprt_drawn, 0, (size_t)n);
+    for (int i = 0; i < n; i++) {
+        if (g_ot_sprt_drawn[i]) continue;
+        const uint8_t *batch_tb = g_ot_sprts[i].tb;
+        uint8_t batch_pal = g_ot_sprts[i].pal_slot;
+        uint8_t batch_mode = g_ot_sprts[i].want_mode;
+
+        /* Draw i, then greedily draw any later j with same (tb, pal_slot, mode) that does
+         * not overlap any undrawn sprite k in (i..j-1), preserving exact PSX OT order. */
+        int cur = i;
+        while (cur < n) {
+            ot_sprt_cmd_t *cmd = &g_ot_sprts[cur];
+            g_ot_sprt_drawn[cur] = 1;
+
+            rdpq_tlut_t want_tlut = (cmd->tp < 2) ? TLUT_RGBA16 : TLUT_NONE;
+            if (*rdp_mode_id != (int)cmd->want_mode || *rdp_tlut_mode != (int)want_tlut) {
+                rdpq_set_mode_standard();
+                rdpq_mode_alphacompare(1);
+                rdpq_mode_tlut(want_tlut);
+                if (cmd->want_mode != 1) {
+                    rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
+                    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+                    uint8_t a = (cmd->want_mode == 3) ? 64 : 128;
+                    rdpq_set_prim_color(RGBA32(255, 255, 255, a));
+                }
+                *rdp_mode_id = (int)cmd->want_mode;
+                *rdp_tlut_mode = (int)want_tlut;
+            }
+
+            uint16_t surf_w = cmd->is_atlas ? 64 : cmd->w;
+            uint16_t surf_h = cmd->is_atlas ? 64 : cmd->h;
+            uint16_t surf_stride = cmd->is_atlas ? 32 : cmd->stride;
+            tex_format_t fmt = (cmd->tp == 0) ? FMT_CI4 : ((cmd->tp == 1) ? FMT_CI8 : FMT_RGBA16);
+            surface_t surf = surface_make(cmd->tb, fmt, surf_w, surf_h, surf_stride);
+            rdpq_texparms_t parms = { .palette = cmd->pal_slot };
+            uint32_t tmem_limit = (cmd->tp < 2) ? 2048U : 4096U;
+
+            if (((uint32_t)surf_stride * (uint32_t)surf_h) <= tmem_limit) {
+                if (cmd->tb != *last_tb || *last_pal_slot != (int)cmd->pal_slot) {
+                    rdpq_tex_upload(TILE0, &surf, &parms);
+                    *last_tb = cmd->tb;
+                    *last_pal_slot = (int)cmd->pal_slot;
+                    g_prof_cur_uploads++;
+                }
+                rdpq_texture_rectangle(TILE0, cmd->dx0, cmd->dy0, cmd->dx1, cmd->dy1, cmd->s0, cmd->t0);
+            } else {
+                if (cmd->tp == 0 && cmd->pal_slot != 0) {
+                    int cy = (int)((cmd->clut >> 6) & 0x1FFU);
+                    uint32_t cgen = g_vram_row_gen[cy];
+                    uint16_t *pal16 = get_cached_psx_pal16(cmd->clut, cgen);
+                    rdpq_tex_upload_tlut(pal16, 0, 16);
+                    tmem_tlut_clut[0] = cmd->clut;
+                    tmem_tlut_gen[0] = cgen;
+                    *tmem_ci8_clut = 0xFFFFU;
+                }
+                rdpq_tex_blit(&surf, cmd->dx0 - cmd->s0, cmd->dy0 - cmd->t0, NULL);
+                *last_tb = NULL;
+                *last_pal_slot = -1;
+                g_prof_cur_uploads++;
+            }
+
+            /* Find next j > cur matching (batch_tb, batch_pal, batch_mode) with no undrawn overlap */
+            int next = n;
+            for (int j = cur + 1; j < n; j++) {
+                if (g_ot_sprt_drawn[j]) continue;
+                ot_sprt_cmd_t *cj = &g_ot_sprts[j];
+                if (cj->tb != batch_tb || cj->pal_slot != batch_pal || cj->want_mode != batch_mode) continue;
+                bool blocked = false;
+                for (int k = i + 1; k < j; k++) {
+                    if (g_ot_sprt_drawn[k]) continue;
+                    ot_sprt_cmd_t *ck = &g_ot_sprts[k];
+                    if (cj->dx0 < ck->dx1 && cj->dx1 > ck->dx0 &&
+                        cj->dy0 < ck->dy1 && cj->dy1 > ck->dy0) {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) { next = j; break; }
+            }
+            cur = next;
+        }
+    }
+}
+
 static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     psx_frame_census_t local_census;
     if (!c) c = &local_census;
@@ -1236,6 +1343,8 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     g_prof_cur_sprt_dec = 0;
     g_prof_cur_tex_bytes = 0;
     g_prof_cur_blits = 0;
+    g_prof_cur_uploads = 0;
+    int ot_sprt_cnt = 0;
     uint64_t t_disp0 = timer_ticks();
     display_context_t disp = display_get();
     g_prof_cur_vsync_ticks += timer_ticks() - t_disp0;
@@ -1295,37 +1404,30 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                     c->sprt_discarded++; c->discard_bad_tex++;
                 } else {
                     bool did_dec = false;
-                    int tp = 0;
+                    int tp = (int)((cur_tpage >> 7) & 3U);
+                    uint8_t is_atlas = (tp == 0 && (u0 & 63U) + (uint32_t)w <= 64U && (v0 & 63U) + (uint32_t)h <= 64U) ? 1 : 0;
                     uint16_t stride = 0;
                     uint64_t t_dec0 = timer_ticks();
-                    uint8_t *tb = get_cached_psx_sprite(w, h, cur_tpage, u0, v0, &tp, &stride, &did_dec);
+                    uint8_t *tb = is_atlas
+                        ? get_cached_psx_sprite(64, 64, cur_tpage, (uint8_t)(u0 & ~63U), (uint8_t)(v0 & ~63U), &tp, &stride, &did_dec)
+                        : get_cached_psx_sprite(w, h, cur_tpage, u0, v0, &tp, &stride, &did_dec);
                     uint64_t t_dec1 = timer_ticks();
                     if (did_dec) {
                         g_prof_cur_decode_ticks += t_dec1 - t_dec0;
                         g_prof_cur_sprt_dec++;
-                        g_prof_cur_tex_bytes += (uint32_t)(stride * h);
+                        g_prof_cur_tex_bytes += (uint32_t)(stride * (is_atlas ? 64 : h));
                     }
                     if (!tb) {
                         c->sprt_discarded++; c->discard_bad_tex++;
                     } else {
                         uint64_t t_tb0 = timer_ticks();
-                        tex_format_t fmt = (tp == 0) ? FMT_CI4 : ((tp == 1) ? FMT_CI8 : FMT_RGBA16);
-                        surface_t surf = surface_make(tb, fmt, w, h, stride);
-                        rdpq_tlut_t want_tlut = (tp < 2) ? TLUT_RGBA16 : TLUT_NONE;
-                        int want_mode = (code & 0x02U) ? ((cur_abr == 3U) ? 3 : 2) : 1;
-                        if (rdp_mode_id != want_mode || rdp_tlut_mode != (int)want_tlut) {
-                            rdpq_set_mode_standard();
-                            rdpq_mode_alphacompare(1);
-                            rdpq_mode_tlut(want_tlut);
-                            if (want_mode != 1) {
-                                rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
-                                rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-                                uint8_t a = (want_mode == 3) ? 64 : 128;
-                                rdpq_set_prim_color(RGBA32(255, 255, 255, a));
-                            }
-                            rdp_mode_id = want_mode;
-                            rdp_tlut_mode = (int)want_tlut;
+                        if (ot_sprt_cnt >= MAX_OT_SPRTS) {
+                            flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                                             &last_tb, &last_pal_slot,
+                                             tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+                            ot_sprt_cnt = 0;
                         }
+                        int want_mode = (code & 0x02U) ? ((cur_abr == 3U) ? 3 : 2) : 1;
                         int pal_slot = 0;
                         if (tp == 0) {
                             int cy = (int)((clut >> 6) & 0x1FFU);
@@ -1341,6 +1443,12 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                                 pal_slot = hit_slot;
                             } else {
                                 pal_slot = tmem_tlut_next;
+                                if (tmem_tlut_clut[pal_slot] != 0xFFFFU && ot_sprt_cnt > 0) {
+                                    flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                                                     &last_tb, &last_pal_slot,
+                                                     tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+                                    ot_sprt_cnt = 0;
+                                }
                                 tmem_tlut_next = (tmem_tlut_next + 1) & 15;
                                 uint16_t *pal16 = get_cached_psx_pal16(clut, cgen);
                                 rdpq_tex_upload_tlut(pal16, pal_slot * 16, 16);
@@ -1352,6 +1460,12 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                             int cy = (int)((clut >> 6) & 0x1FFU);
                             uint32_t cgen = g_vram_row_gen[cy];
                             if (tmem_ci8_clut != clut || tmem_ci8_gen != cgen) {
+                                if (ot_sprt_cnt > 0) {
+                                    flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                                                     &last_tb, &last_pal_slot,
+                                                     tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+                                    ot_sprt_cnt = 0;
+                                }
                                 uint16_t *pal256 = get_cached_psx_pal256(clut, cgen);
                                 rdpq_tex_upload_tlut(pal256, 0, 256);
                                 tmem_ci8_clut = clut;
@@ -1360,33 +1474,26 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                             }
                             pal_slot = 0;
                         }
-                        rdpq_texparms_t parms = { .palette = pal_slot };
-                        uint32_t tmem_limit = (tp < 2) ? 2048U : 4096U;
-                        if (((uint32_t)stride * (uint32_t)h) <= tmem_limit) {
-                            if (tb != last_tb || last_pal_slot != pal_slot) {
-                                rdpq_tex_upload(TILE0, &surf, &parms);
-                                last_tb = tb;
-                                last_pal_slot = pal_slot;
-                            }
-                            int dx0 = x0 < 0 ? 0 : x0;
-                            int dy0 = y0 < 0 ? 0 : y0;
-                            int dx1 = (x0 + w) > 320 ? 320 : (x0 + w);
-                            int dy1 = (y0 + h) > 240 ? 240 : (y0 + h);
-                            rdpq_texture_rectangle(TILE0, dx0, dy0, dx1, dy1, dx0 - x0, dy0 - y0);
-                        } else {
-                            if (tp == 0 && pal_slot != 0) {
-                                int cy = (int)((clut >> 6) & 0x1FFU);
-                                uint32_t cgen = g_vram_row_gen[cy];
-                                uint16_t *pal16 = get_cached_psx_pal16(clut, cgen);
-                                rdpq_tex_upload_tlut(pal16, 0, 16);
-                                tmem_tlut_clut[0] = clut;
-                                tmem_tlut_gen[0] = cgen;
-                                tmem_ci8_clut = 0xFFFFU;
-                            }
-                            rdpq_tex_blit(&surf, x0, y0, NULL);
-                            last_tb = NULL;
-                            last_pal_slot = -1;
-                        }
+                        int dx0 = x0 < 0 ? 0 : x0;
+                        int dy0 = y0 < 0 ? 0 : y0;
+                        int dx1 = (x0 + w) > 320 ? 320 : (x0 + w);
+                        int dy1 = (y0 + h) > 240 ? 240 : (y0 + h);
+                        ot_sprt_cmd_t *sc = &g_ot_sprts[ot_sprt_cnt++];
+                        sc->dx0 = (int16_t)dx0;
+                        sc->dy0 = (int16_t)dy0;
+                        sc->dx1 = (int16_t)dx1;
+                        sc->dy1 = (int16_t)dy1;
+                        sc->s0 = (int16_t)((is_atlas ? (int)(u0 & 63U) : 0) + (dx0 - x0));
+                        sc->t0 = (int16_t)((is_atlas ? (int)(v0 & 63U) : 0) + (dy0 - y0));
+                        sc->w = (uint16_t)w;
+                        sc->h = (uint16_t)h;
+                        sc->stride = stride;
+                        sc->clut = clut;
+                        sc->tp = (uint8_t)tp;
+                        sc->want_mode = (uint8_t)want_mode;
+                        sc->pal_slot = (uint8_t)pal_slot;
+                        sc->is_atlas = is_atlas;
+                        sc->tb = tb;
                         g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
                         g_prof_cur_blits++;
                         c->sprt_drawn++;
@@ -1407,6 +1514,14 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 } else if (x0 + w <= 0 || y0 + h <= 0 || x0 >= 320 || y0 >= 240) {
                     c->tile_discarded++; c->discard_offscreen++;
                 } else {
+                    if (ot_sprt_cnt > 0) {
+                        uint64_t t_tb0 = timer_ticks();
+                        flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                                         &last_tb, &last_pal_slot,
+                                         tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+                        g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
+                        ot_sprt_cnt = 0;
+                    }
                     int cx0 = x0 < 0 ? 0 : x0, cy0 = y0 < 0 ? 0 : y0;
                     int cx1 = (x0 + w) > 320 ? 320 : (x0 + w), cy1 = (y0 + h) > 240 ? 240 : (y0 + h);
                     rdp_mode_id = 0;
@@ -1433,6 +1548,14 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                     c->tile_drawn++;
                 }
             } else if ((code & 0xE0U) == 0x20U) {
+                if (ot_sprt_cnt > 0) {
+                    uint64_t t_tb0 = timer_ticks();
+                    flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                                     &last_tb, &last_pal_slot,
+                                     tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+                    g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
+                    ot_sprt_cnt = 0;
+                }
                 c->poly_total++;
                 int is_quad = (code & 0x08U) != 0;
                 int is_gouraud = (code & 0x10U) != 0;
@@ -1474,6 +1597,14 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
             }
         }
         p = tag & 0x00FFFFFFU;
+    }
+    if (ot_sprt_cnt > 0) {
+        uint64_t t_tb0 = timer_ticks();
+        flush_ot_sprites(ot_sprt_cnt, &rdp_mode_id, &rdp_tlut_mode,
+                         &last_tb, &last_pal_slot,
+                         tmem_tlut_clut, tmem_tlut_gen, &tmem_ci8_clut);
+        g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
+        ot_sprt_cnt = 0;
     }
     uint64_t t_wait0 = timer_ticks();
     rdpq_sync_pipe();
@@ -1561,6 +1692,7 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             g_m24_prof.sum_sprt_decoded += g_prof_cur_sprt_dec;
             g_m24_prof.sum_tex_bytes += g_prof_cur_tex_bytes;
             g_m24_prof.sum_blits += g_prof_cur_blits;
+            g_prof_sum_uploads += g_prof_cur_uploads;
             g_m24_prof.sum_dispatches += d_disp;
             g_m24_prof.sum_rd_calls += d_rd;
             g_m24_prof.sum_wr_calls += d_wr;
@@ -1615,11 +1747,12 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                        tot_ms, 1000.0 / tot_ms, (double)g_m24_prof.worst_total_us / 1000.0,
                        (unsigned long)g_m24_prof.over_33ms_frames,
                        aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
-                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
+                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | uploads=%.1f/f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
                        (double)g_m24_prof.sum_sprt_drawn / nf, (double)g_m24_prof.sum_sprt_total / nf,
                        (double)g_m24_prof.sum_tile_drawn / nf, (double)g_m24_prof.sum_tile_total / nf,
                        (double)g_m24_prof.sum_poly_drawn / nf, (double)g_m24_prof.sum_poly_total / nf,
                        (double)g_m24_prof.sum_mode_count / nf,
+                       (double)g_prof_sum_uploads / nf,
                        (double)g_m24_prof.sum_dispatches / nf,
                        (unsigned long)h128, (unsigned long)h8, (unsigned long)fb_hash,
                        (unsigned)psx_rd16(0x8002F800U + 0x02U), (unsigned)psx_rd16(0x8002F880U + 0x02U));
