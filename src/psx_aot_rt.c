@@ -995,12 +995,12 @@ static uint16_t *alloc_tex_buf(int w, int h) {
 
 typedef struct {
     uint16_t tpage_base;
-    uint16_t clut;
     uint8_t  u0, v0;
     uint16_t w, h;
+    uint16_t stride;
+    uint8_t  tp;
     uint32_t tex_gen;
-    uint32_t clut_gen;
-    uint16_t *buf;
+    uint8_t *buf;
     uint32_t cap_bytes;
     uint8_t  valid;
 } tex_cache_slot_t;
@@ -1008,72 +1008,151 @@ typedef struct {
 static tex_cache_slot_t g_tex_cache[TEX_CACHE_SLOTS];
 static uint32_t g_tex_cache_arena_off = 0;
 
-static void decode_psx_sprite(uint16_t *dst, int w, int h, uint32_t tpage, uint16_t clut, int u0, int v0) {
-    int tp = (tpage >> 7) & 3;
-    int tx = (int)(tpage & 0xFU) * 64;
-    int ty = (int)((tpage >> 4) & 1U) * 256;
+#define PAL16_CACHE_SLOTS  128
+#define PAL256_CACHE_SLOTS 16
+
+typedef struct {
+    uint16_t clut;
+    uint32_t clut_gen;
+    uint8_t  valid;
+    _Alignas(16) uint16_t colors[16];
+} pal16_slot_t;
+
+typedef struct {
+    uint16_t clut;
+    uint32_t clut_gen;
+    uint8_t  valid;
+    _Alignas(16) uint16_t colors[256];
+} pal256_slot_t;
+
+static pal16_slot_t  g_pal16_cache[PAL16_CACHE_SLOTS];
+static pal256_slot_t g_pal256_cache[PAL256_CACHE_SLOTS];
+
+static uint16_t *get_cached_psx_pal16(uint16_t clut, uint32_t clut_gen) {
+    uint32_t idx = ((uint32_t)clut * 2654435761U) & (PAL16_CACHE_SLOTS - 1);
+    pal16_slot_t *s = NULL;
+    for (uint32_t way = 0; way < 8; way++) {
+        pal16_slot_t *cand = &g_pal16_cache[(idx + way) & (PAL16_CACHE_SLOTS - 1)];
+        if (!cand->valid) { s = cand; break; }
+        if (cand->clut == clut) {
+            if (cand->clut_gen == clut_gen) return cand->colors;
+            s = cand;
+            break;
+        }
+    }
+    if (!s) s = &g_pal16_cache[idx];
     int cx = (int)(clut & 0x3FU) * 16;
     int cy = (int)((clut >> 6) & 0x1FFU);
     const uint16_t *clut_row = &psx_vram[cy * 1024];
+    for (int i = 0; i < 16; i++) {
+        s->colors[i] = psx_bgr555_to_rgba5551(clut_row[(cx + i) & 1023]);
+    }
+    data_cache_hit_writeback(s->colors, sizeof(s->colors));
+    s->clut = clut;
+    s->clut_gen = clut_gen;
+    s->valid = 1;
+    return s->colors;
+}
+
+static uint16_t *get_cached_psx_pal256(uint16_t clut, uint32_t clut_gen) {
+    uint32_t idx = ((uint32_t)clut * 2654435761U) & (PAL256_CACHE_SLOTS - 1);
+    pal256_slot_t *s = NULL;
+    for (uint32_t way = 0; way < 4; way++) {
+        pal256_slot_t *cand = &g_pal256_cache[(idx + way) & (PAL256_CACHE_SLOTS - 1)];
+        if (!cand->valid) { s = cand; break; }
+        if (cand->clut == clut) {
+            if (cand->clut_gen == clut_gen) return cand->colors;
+            s = cand;
+            break;
+        }
+    }
+    if (!s) s = &g_pal256_cache[idx];
+    int cx = (int)(clut & 0x3FU) * 16;
+    int cy = (int)((clut >> 6) & 0x1FFU);
+    const uint16_t *clut_row = &psx_vram[cy * 1024];
+    for (int i = 0; i < 256; i++) {
+        s->colors[i] = psx_bgr555_to_rgba5551(clut_row[(cx + i) & 1023]);
+    }
+    data_cache_hit_writeback(s->colors, sizeof(s->colors));
+    s->clut = clut;
+    s->clut_gen = clut_gen;
+    s->valid = 1;
+    return s->colors;
+}
+
+static void decode_psx_sprite_ci(uint8_t *dst, int w, int h, uint32_t tpage, int u0, int v0, uint16_t *out_stride) {
+    int tp = (tpage >> 7) & 3;
+    int tx = (int)(tpage & 0xFU) * 64;
+    int ty = (int)((tpage >> 4) & 1U) * 256;
+    uint16_t stride = (tp == 0) ? (uint16_t)((w + 1) >> 1) : ((tp == 1) ? (uint16_t)w : (uint16_t)(w * 2));
+    *out_stride = stride;
     for (int y = 0; y < h; y++) {
         int vy = (ty + ((v0 + y) & 0xFF)) & 511;
         const uint16_t *vram_row = &psx_vram[vy * 1024];
-        uint16_t *drow = &dst[y * w];
         if (tp == 0) {
-            for (int x = 0; x < w; x++) {
-                int ux = (u0 + x) & 0xFF;
-                uint16_t word = vram_row[(tx + (ux >> 2)) & 1023];
-                uint16_t idx = (word >> ((ux & 3) * 4)) & 0xFU;
-                drow[x] = psx_bgr555_to_rgba5551(clut_row[(cx + idx) & 1023]);
+            uint8_t *drow = dst + y * stride;
+            for (int x = 0; x < w; x += 2) {
+                int ux0 = (u0 + x) & 0xFF;
+                uint16_t w0 = vram_row[(tx + (ux0 >> 2)) & 1023];
+                uint8_t p0 = (uint8_t)((w0 >> ((ux0 & 3) * 4)) & 0xFU);
+                uint8_t p1 = 0;
+                if (x + 1 < w) {
+                    int ux1 = (u0 + x + 1) & 0xFF;
+                    uint16_t w1 = vram_row[(tx + (ux1 >> 2)) & 1023];
+                    p1 = (uint8_t)((w1 >> ((ux1 & 3) * 4)) & 0xFU);
+                }
+                drow[x >> 1] = (uint8_t)((p0 << 4) | p1);
             }
         } else if (tp == 1) {
+            uint8_t *drow = dst + y * stride;
             for (int x = 0; x < w; x++) {
                 int ux = (u0 + x) & 0xFF;
                 uint16_t word = vram_row[(tx + (ux >> 1)) & 1023];
-                uint16_t idx = (ux & 1) ? (word >> 8) : (word & 0xFFU);
-                drow[x] = psx_bgr555_to_rgba5551(clut_row[(cx + idx) & 1023]);
+                drow[x] = (uint8_t)((ux & 1) ? (word >> 8) : (word & 0xFFU));
             }
         } else {
+            uint16_t *drow = (uint16_t *)(dst + y * stride);
             for (int x = 0; x < w; x++) {
                 int ux = (u0 + x) & 0xFF;
                 drow[x] = psx_bgr555_to_rgba5551(vram_row[(tx + ux) & 1023]);
             }
         }
     }
-    data_cache_hit_writeback(dst, (unsigned long)(w * h * 2));
+    data_cache_hit_writeback(dst, (unsigned long)(stride * h));
 }
 
-static uint16_t *get_cached_psx_sprite(int w, int h, uint32_t tpage, uint16_t clut, uint8_t u0, uint8_t v0, bool *out_decoded) {
+static uint8_t *get_cached_psx_sprite(int w, int h, uint32_t tpage, uint8_t u0, uint8_t v0,
+                                      int *out_tp, uint16_t *out_stride, bool *out_decoded) {
     uint16_t tpage_base = (uint16_t)(tpage & 0x19FU);
     int tp = (tpage >> 7) & 3;
     int ty = (int)((tpage >> 4) & 1U) * 256;
-    int cy = (int)((clut >> 6) & 0x1FFU);
+    *out_tp = tp;
     uint32_t tex_gen = 0;
     for (int y = 0; y < h; y += 4) {
         int vy = (ty + ((v0 + y) & 0xFF)) & 511;
         tex_gen += g_vram_row_gen[vy] * (uint32_t)(y + 1);
     }
-    uint32_t clut_gen = (tp < 2) ? g_vram_row_gen[cy] : 0;
 
-    uint32_t hval = ((uint32_t)tpage_base * 73856093U) ^ ((uint32_t)clut * 19349663U) ^
+    uint32_t hval = ((uint32_t)tpage_base * 73856093U) ^
                     (((uint32_t)u0 << 8) | v0) ^ (((uint32_t)w << 16) | (uint32_t)h);
     uint32_t base_idx = hval & (TEX_CACHE_SLOTS - 1);
 
     for (uint32_t way = 0; way < 16; way++) {
         tex_cache_slot_t *s = &g_tex_cache[(base_idx + way) & (TEX_CACHE_SLOTS - 1)];
         if (!s->valid) break;
-        if (s->tpage_base == tpage_base && s->clut == clut &&
+        if (s->tpage_base == tpage_base &&
             s->u0 == u0 && s->v0 == v0 && s->w == (uint16_t)w && s->h == (uint16_t)h) {
-            if (s->tex_gen == tex_gen && s->clut_gen == clut_gen) {
+            if (s->tex_gen == tex_gen) {
                 g_m24_prof.cache_hits++;
+                *out_stride = s->stride;
                 *out_decoded = false;
                 return s->buf;
             }
             g_m24_prof.cache_invals++;
             g_m24_prof.cache_misses++;
-            decode_psx_sprite(s->buf, w, h, tpage, clut, u0, v0);
+            decode_psx_sprite_ci(s->buf, w, h, tpage, u0, v0, &s->stride);
             s->tex_gen = tex_gen;
-            s->clut_gen = clut_gen;
+            *out_stride = s->stride;
             *out_decoded = true;
             return s->buf;
         }
@@ -1087,32 +1166,33 @@ static uint16_t *get_cached_psx_sprite(int w, int h, uint32_t tpage, uint16_t cl
             break;
         }
     }
-    uint32_t need = ((uint32_t)(w * h * 2) + 15U) & ~15U;
+    uint16_t stride = (tp == 0) ? (uint16_t)((w + 1) >> 1) : ((tp == 1) ? (uint16_t)w : (uint16_t)(w * 2));
+    uint32_t need = ((uint32_t)(stride * h) + 15U) & ~15U;
     if (!s->buf || s->cap_bytes < need) {
         if (g_tex_arena && g_tex_cache_arena_off + need <= TEX_CACHE_ARENA_SIZE) {
-            s->buf = (uint16_t *)(g_tex_arena + g_tex_cache_arena_off);
+            s->buf = (uint8_t *)(g_tex_arena + g_tex_cache_arena_off);
             s->cap_bytes = need;
             g_tex_cache_arena_off += need;
         } else {
-            uint16_t *fb = alloc_tex_buf(w, h);
+            uint8_t *fb = (uint8_t *)alloc_tex_buf((stride * h + 1) / 2, 1);
             if (!fb) return NULL;
             g_m24_prof.cache_misses++;
-            decode_psx_sprite(fb, w, h, tpage, clut, u0, v0);
+            decode_psx_sprite_ci(fb, w, h, tpage, u0, v0, out_stride);
             *out_decoded = true;
             return fb;
         }
     }
     g_m24_prof.cache_misses++;
-    decode_psx_sprite(s->buf, w, h, tpage, clut, u0, v0);
+    decode_psx_sprite_ci(s->buf, w, h, tpage, u0, v0, &s->stride);
     s->tpage_base = tpage_base;
-    s->clut = clut;
     s->u0 = u0;
     s->v0 = v0;
     s->w = (uint16_t)w;
     s->h = (uint16_t)h;
+    s->tp = (uint8_t)tp;
     s->tex_gen = tex_gen;
-    s->clut_gen = clut_gen;
     s->valid = 1;
+    *out_stride = s->stride;
     *out_decoded = true;
     return s->buf;
 }
@@ -1171,7 +1251,15 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     uint32_t cur_tpage = 0;
     uint32_t cur_abr = 0;
     int rdp_mode_id = 0;
-    const uint16_t *last_tb = NULL;
+    int rdp_tlut_mode = -1;
+    const uint8_t *last_tb = NULL;
+    int last_pal_slot = -1;
+    uint16_t tmem_tlut_clut[16];
+    uint32_t tmem_tlut_gen[16];
+    for (int _ti = 0; _ti < 16; _ti++) { tmem_tlut_clut[_ti] = 0xFFFFU; tmem_tlut_gen[_ti] = 0; }
+    int tmem_tlut_next = 0;
+    uint16_t tmem_ci8_clut = 0xFFFFU;
+    uint32_t tmem_ci8_gen = 0;
     int off_x = 0, off_y = 0;
     uint32_t p = ot_addr & 0x00FFFFFFU;
     int guard = 0;
@@ -1207,23 +1295,28 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                     c->sprt_discarded++; c->discard_bad_tex++;
                 } else {
                     bool did_dec = false;
+                    int tp = 0;
+                    uint16_t stride = 0;
                     uint64_t t_dec0 = timer_ticks();
-                    uint16_t *tb = get_cached_psx_sprite(w, h, cur_tpage, clut, u0, v0, &did_dec);
+                    uint8_t *tb = get_cached_psx_sprite(w, h, cur_tpage, u0, v0, &tp, &stride, &did_dec);
                     uint64_t t_dec1 = timer_ticks();
                     if (did_dec) {
                         g_prof_cur_decode_ticks += t_dec1 - t_dec0;
                         g_prof_cur_sprt_dec++;
-                        g_prof_cur_tex_bytes += (uint32_t)(w * h * 2);
+                        g_prof_cur_tex_bytes += (uint32_t)(stride * h);
                     }
                     if (!tb) {
                         c->sprt_discarded++; c->discard_bad_tex++;
                     } else {
                         uint64_t t_tb0 = timer_ticks();
-                        surface_t surf = surface_make_linear(tb, FMT_RGBA16, w, h);
+                        tex_format_t fmt = (tp == 0) ? FMT_CI4 : ((tp == 1) ? FMT_CI8 : FMT_RGBA16);
+                        surface_t surf = surface_make(tb, fmt, w, h, stride);
+                        rdpq_tlut_t want_tlut = (tp < 2) ? TLUT_RGBA16 : TLUT_NONE;
                         int want_mode = (code & 0x02U) ? ((cur_abr == 3U) ? 3 : 2) : 1;
-                        if (rdp_mode_id != want_mode) {
+                        if (rdp_mode_id != want_mode || rdp_tlut_mode != (int)want_tlut) {
                             rdpq_set_mode_standard();
                             rdpq_mode_alphacompare(1);
+                            rdpq_mode_tlut(want_tlut);
                             if (want_mode != 1) {
                                 rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
                                 rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
@@ -1231,16 +1324,68 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                                 rdpq_set_prim_color(RGBA32(255, 255, 255, a));
                             }
                             rdp_mode_id = want_mode;
+                            rdp_tlut_mode = (int)want_tlut;
                         }
-                        if (x0 >= 0 && y0 >= 0 && x0 + w <= 320 && y0 + h <= 240 && (w * h * 2) <= 4096) {
-                            if (tb != last_tb) {
-                                rdpq_tex_upload(TILE0, &surf, NULL);
-                                last_tb = tb;
+                        int pal_slot = 0;
+                        if (tp == 0) {
+                            int cy = (int)((clut >> 6) & 0x1FFU);
+                            uint32_t cgen = g_vram_row_gen[cy];
+                            int hit_slot = -1;
+                            for (int _si = 0; _si < 16; _si++) {
+                                if (tmem_tlut_clut[_si] == clut && tmem_tlut_gen[_si] == cgen) {
+                                    hit_slot = _si;
+                                    break;
+                                }
                             }
-                            rdpq_texture_rectangle(TILE0, x0, y0, x0 + w, y0 + h, 0, 0);
+                            if (hit_slot >= 0) {
+                                pal_slot = hit_slot;
+                            } else {
+                                pal_slot = tmem_tlut_next;
+                                tmem_tlut_next = (tmem_tlut_next + 1) & 15;
+                                uint16_t *pal16 = get_cached_psx_pal16(clut, cgen);
+                                rdpq_tex_upload_tlut(pal16, pal_slot * 16, 16);
+                                tmem_tlut_clut[pal_slot] = clut;
+                                tmem_tlut_gen[pal_slot] = cgen;
+                                tmem_ci8_clut = 0xFFFFU;
+                            }
+                        } else if (tp == 1) {
+                            int cy = (int)((clut >> 6) & 0x1FFU);
+                            uint32_t cgen = g_vram_row_gen[cy];
+                            if (tmem_ci8_clut != clut || tmem_ci8_gen != cgen) {
+                                uint16_t *pal256 = get_cached_psx_pal256(clut, cgen);
+                                rdpq_tex_upload_tlut(pal256, 0, 256);
+                                tmem_ci8_clut = clut;
+                                tmem_ci8_gen = cgen;
+                                for (int _si = 0; _si < 16; _si++) tmem_tlut_clut[_si] = 0xFFFFU;
+                            }
+                            pal_slot = 0;
+                        }
+                        rdpq_texparms_t parms = { .palette = pal_slot };
+                        uint32_t tmem_limit = (tp < 2) ? 2048U : 4096U;
+                        if (((uint32_t)stride * (uint32_t)h) <= tmem_limit) {
+                            if (tb != last_tb || last_pal_slot != pal_slot) {
+                                rdpq_tex_upload(TILE0, &surf, &parms);
+                                last_tb = tb;
+                                last_pal_slot = pal_slot;
+                            }
+                            int dx0 = x0 < 0 ? 0 : x0;
+                            int dy0 = y0 < 0 ? 0 : y0;
+                            int dx1 = (x0 + w) > 320 ? 320 : (x0 + w);
+                            int dy1 = (y0 + h) > 240 ? 240 : (y0 + h);
+                            rdpq_texture_rectangle(TILE0, dx0, dy0, dx1, dy1, dx0 - x0, dy0 - y0);
                         } else {
+                            if (tp == 0 && pal_slot != 0) {
+                                int cy = (int)((clut >> 6) & 0x1FFU);
+                                uint32_t cgen = g_vram_row_gen[cy];
+                                uint16_t *pal16 = get_cached_psx_pal16(clut, cgen);
+                                rdpq_tex_upload_tlut(pal16, 0, 16);
+                                tmem_tlut_clut[0] = clut;
+                                tmem_tlut_gen[0] = cgen;
+                                tmem_ci8_clut = 0xFFFFU;
+                            }
                             rdpq_tex_blit(&surf, x0, y0, NULL);
                             last_tb = NULL;
+                            last_pal_slot = -1;
                         }
                         g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
                         g_prof_cur_blits++;
@@ -1265,7 +1410,9 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                     int cx0 = x0 < 0 ? 0 : x0, cy0 = y0 < 0 ? 0 : y0;
                     int cx1 = (x0 + w) > 320 ? 320 : (x0 + w), cy1 = (y0 + h) > 240 ? 240 : (y0 + h);
                     rdp_mode_id = 0;
+                    rdp_tlut_mode = -1;
                     last_tb = NULL;
+                    last_pal_slot = -1;
                     if (code & 0x02U) {
                         rdpq_set_mode_standard();
                         rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -1304,7 +1451,9 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 float v1[] = { (float)x1, (float)y1, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                 float v2[] = { (float)x2, (float)y2, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                 rdp_mode_id = 0;
+                rdp_tlut_mode = -1;
                 last_tb = NULL;
+                last_pal_slot = -1;
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
                 if (code & 0x02U) rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
@@ -1442,6 +1591,11 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             data_cache_hit_writeback((void *)&g_m24_prof, sizeof(g_m24_prof));
 #ifdef M24_AUTO_WALK
             if (g_m24_prof.frames == 300) {
+                rspq_wait();
+                if (g_m23_fb_addr) {
+                    data_cache_hit_invalidate((void *)(uintptr_t)g_m23_fb_addr, 320U * 240U * 2U);
+                }
+                uint32_t fb_hash = g_m23_fb_addr ? fnv1a_32((const uint8_t *)(uintptr_t)g_m23_fb_addr, 320U * 240U * 2U) : 0;
                 uint32_t h128 = 2166136261U, h8 = 2166136261U;
                 for (uint32_t _i = 0; _i < 128U * 1024U; _i++) {
                     h128 = (h128 ^ psx_ram[0x20000U + _i]) * 16777619U;
@@ -1461,13 +1615,13 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                        tot_ms, 1000.0 / tot_ms, (double)g_m24_prof.worst_total_us / 1000.0,
                        (unsigned long)g_m24_prof.over_33ms_frames,
                        aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
-                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX xy=(%u,%u)\n",
+                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
                        (double)g_m24_prof.sum_sprt_drawn / nf, (double)g_m24_prof.sum_sprt_total / nf,
                        (double)g_m24_prof.sum_tile_drawn / nf, (double)g_m24_prof.sum_tile_total / nf,
                        (double)g_m24_prof.sum_poly_drawn / nf, (double)g_m24_prof.sum_poly_total / nf,
                        (double)g_m24_prof.sum_mode_count / nf,
                        (double)g_m24_prof.sum_dispatches / nf,
-                       (unsigned long)h128, (unsigned long)h8,
+                       (unsigned long)h128, (unsigned long)h8, (unsigned long)fb_hash,
                        (unsigned)psx_rd16(0x8002F800U + 0x02U), (unsigned)psx_rd16(0x8002F880U + 0x02U));
 #ifdef M24_DEEP_PROF
                 double tps = (double)TICKS_PER_SECOND;
@@ -1948,6 +2102,8 @@ void psx_aot_init(void) {
     g_ovl_trace_count = 0;
     memset(g_vram_row_gen, 0, sizeof(g_vram_row_gen));
     memset(g_tex_cache, 0, sizeof(g_tex_cache));
+    memset(g_pal16_cache, 0, sizeof(g_pal16_cache));
+    memset(g_pal256_cache, 0, sizeof(g_pal256_cache));
     g_tex_cache_arena_off = 0;
     memset((void *)&g_m24_prof, 0, sizeof(g_m24_prof));
 #ifdef M24_DEEP_PROF
