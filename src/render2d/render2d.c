@@ -90,10 +90,11 @@ static void ensure_baked(const ctn_loaded_map_t *map, int off_x, int off_y) {
     if (!buf) return;
 
     uint32_t cnt = 0;
-    bake_layer_pass(map, map->layer1, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 0, 0, 0, off_x, off_y, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer2, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 1, 0, 0, off_x, off_y, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer1, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 2, 0, 1, off_x, off_y, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer2, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 3, 0, 1, off_x, off_y, buf, &cnt, max_tiles);
+    /* SNES Mode 1 priority: BG2(L2) prio 0 -> BG1(L1) prio 0 -> BG2(L2) prio 1 -> BG1(L1) prio 1 -> L3 */
+    bake_layer_pass(map, map->layer2, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 0, 0, 0, off_x, off_y, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer1, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 1, 0, 0, off_x, off_y, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer2, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 2, 0, 1, off_x, off_y, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer1, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 3, 0, 1, off_x, off_y, buf, &cnt, max_tiles);
     bake_layer_pass(map, map->layer3, map->quads_l3,  map->n_meta_l3,  map->n_pages_l3,  4, 1, 0, off_x, off_y, buf, &cnt, max_tiles);
     bake_layer_pass(map, map->layer3, map->quads_l3,  map->n_meta_l3,  map->n_pages_l3,  5, 1, 1, off_x, off_y, buf, &cnt, max_tiles);
 

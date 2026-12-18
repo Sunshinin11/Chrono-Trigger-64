@@ -219,7 +219,7 @@ def pack_map_package(map_id, submap_raw, rom):
     pal_base = 0x3624C0 + pal_id * 210
     for p_idx in range(8):
         pal_buf.extend(struct.pack(">H", 0))
-        src_p = pal_base + ((p_idx - 1) if p_idx > 0 else 0) * 30
+        src_p = pal_base + min(p_idx, 6) * 30
         for c in range(15):
             w = struct.unpack_from("<H", rom, src_p + c * 2)[0]
             pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))

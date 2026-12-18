@@ -33,6 +33,8 @@ void n1_run_crono_room(n1_stats_t *out)
     render2d_stats_t last_stats;
     memset(&last_stats, 0, sizeof(last_stats));
     uint32_t fb_hash = 0;
+    uint32_t vp_hash = 0x811C9DC5u;
+    (void)vp_hash;
     uint32_t nonblack_px = 0;
 
     uint64_t t_run_start = plat_ticks_now();
@@ -64,6 +66,13 @@ void n1_run_crono_room(n1_stats_t *out)
                 data_cache_hit_invalidate(fb_ptr, 320u * 240u * 2u);
                 const uint16_t *fb = (const uint16_t *)fb_ptr;
                 fb_hash = plat_fnv1a_32(fb, 320u * 240u * 2u);
+                for (int y = 0; y < 224; y++) {
+                    const uint8_t *row = (const uint8_t *)(fb + (off_y + y) * 320 + off_x);
+                    for (int x = 0; x < 256 * 2; x++) {
+                        vp_hash ^= row[x];
+                        vp_hash *= 0x01000193u;
+                    }
+                }
                 for (uint32_t p = 0; p < 320u * 240u; p++) {
                     if ((fb[p] & 0xFFFEu) != 0) nonblack_px++;
                 }
@@ -103,10 +112,10 @@ void n1_run_crono_room(n1_stats_t *out)
     debugf("[N1] frames=%lu logic_fps=%.2f draw_fps=%.2f work_avg_ms=%.3f work_worst_ms=%.3f wall_avg_ms=%.3f over16=%lu\n",
            (unsigned long)out->frames, out->logic_fps, out->draw_fps,
            out->avg_ms, out->worst_ms, out->wall_avg_ms, (unsigned long)out->over16);
-    debugf("[N1] uploads=%lu rdp_cmds=%lu tiles=%lu fb_hash=0x%08lX nonblack_px=%lu\n",
+    debugf("[N1] uploads=%lu rdp_cmds=%lu tiles=%lu fb_hash=0x%08lX vp_hash=0x%08lX nonblack_px=%lu\n",
            (unsigned long)out->uploads, (unsigned long)out->rdp_cmds,
            (unsigned long)out->tiles_drawn, (unsigned long)out->fb_hash,
-           (unsigned long)out->nonblack_px);
+           (unsigned long)vp_hash, (unsigned long)out->nonblack_px);
     for (int i = 0; i < ARENA_COUNT && i < 6; i++) {
         debugf("[N1] arena %-10s used=%lu / cap=%lu\n",
                plat_arena_name((plat_arena_id_t)i),
