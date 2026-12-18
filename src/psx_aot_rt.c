@@ -546,17 +546,36 @@ static uint32_t fnv1a_32(const uint8_t *data, size_t len) {
     return h;
 }
 
-static void render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
+static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
+    psx_frame_census_t local_census;
+    if (!c) c = &local_census;
     memset(c, 0, sizeof(*c));
     c->otag_num = g_otag_draws;
     c->ot_addr = ot_addr;
+    if (!psx_ram || !psx_vram || !ot_addr) {
+        c->error_code = 6;
+        snprintf(c->stage_name, sizeof(c->stage_name), "Redraw/Render RDP");
+        snprintf(c->error_msg, sizeof(c->error_msg), "NULL ptr: ram=%p vram=%p ot=0x%lX",
+                 (void *)psx_ram, (void *)psx_vram, (unsigned long)ot_addr);
+        return false;
+    }
     if (!g_tex_arena) g_tex_arena = (uint8_t *)memalign(16, TEX_ARENA_SIZE);
     g_tex_arena_off = 0;
     if (!g_tex_arena) {
-        debugf("[M23 RDP] WARN: tex_arena alloc failed (%d B)\n", TEX_ARENA_SIZE);
+        debugf("[M23 RDP] ERR: tex_arena alloc failed (%d B)\n", TEX_ARENA_SIZE);
+        c->error_code = 6;
+        snprintf(c->stage_name, sizeof(c->stage_name), "Redraw/Render RDP");
+        snprintf(c->error_msg, sizeof(c->error_msg), "NULL g_tex_arena (%d B)", TEX_ARENA_SIZE);
+        return false;
     }
 
     display_context_t disp = display_get();
+    if (!disp) {
+        c->error_code = 6;
+        snprintf(c->stage_name, sizeof(c->stage_name), "Redraw/Render RDP");
+        snprintf(c->error_msg, sizeof(c->error_msg), "NULL display_get()");
+        return false;
+    }
     rdpq_attach(disp, NULL);
     rdpq_clear(RGBA32(0, 0, 0, 255));
 
@@ -667,6 +686,7 @@ static void render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     }
     rdpq_sync_pipe();
     rdpq_detach_show();
+    return true;
 }
 
 static void stub_draw_otag(psx_cpu_t *cpu) {
@@ -683,7 +703,9 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         m23_set_stage("10/11: Building Field OT");
         m23_set_stage("11/11: Rendering RDP Frame");
         psx_frame_census_t c;
-        render_otag_rdp(cpu->r[4], &c);
+        if (!render_otag_rdp(cpu->r[4], &c)) {
+            m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
+        }
         c.wram_fnv1a_128k = fnv1a_32(psx_ram + 0x10000U, 0x20000U);
         c.wram_fnv1a_8k   = fnv1a_32(psx_ram + 0x2E000U, 0x2000U);
         c.boot_to_frame_ms = (double)(timer_ticks() - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND;
@@ -910,9 +932,17 @@ void psx_aot_init(void) {
     psx_register_n64_stubs();
 }
 
-void psx_redraw_marco23_frame(uint32_t ot_addr) {
-    if (psx_ram && psx_vram && ot_addr) {
-        render_otag_rdp(ot_addr, NULL);
+void psx_redraw_marco23_frame(psx_frame_census_t *census) {
+    if (!census) return;
+    psx_frame_census_t tmp;
+    if (!render_otag_rdp(census->ot_addr, &tmp)) {
+        census->error_code = tmp.error_code;
+        snprintf(census->stage_name, sizeof(census->stage_name), "%s", tmp.stage_name);
+        snprintf(census->error_msg, sizeof(census->error_msg), "%s", tmp.error_msg);
+        census->last_fn = g_last_fn;
+        census->last_ra = g_last_ra;
+        census->insn_blocks = g_psx_tick_fast;
+        census->dispatch_cnt = g_total_dispatches;
     }
 }
 

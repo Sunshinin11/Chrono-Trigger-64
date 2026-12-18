@@ -212,7 +212,7 @@ int main(void) {
             } else if (btn.a && g_m23.error_code == 0) {
                 m23_stats = !m23_stats;
                 if (!m23_stats) {
-                    psx_redraw_marco23_frame(g_m23.ot_addr);
+                    psx_redraw_marco23_frame(&g_m23);
                 }
             }
             if (!m23_stats) {
