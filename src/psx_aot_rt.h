@@ -57,8 +57,13 @@ void     psx_wr8(uint32_t addr, uint8_t v);
 void     psx_wr16(uint32_t addr, uint16_t v);
 void     psx_wr32(uint32_t addr, uint32_t v);
 
-#ifdef PSX_FAST_INLINE
+#if defined(PSX_FAST_INLINE) || defined(PSX_FAST_INLINE_SEL) || defined(PSX_FAST_INLINE_ALL)
 uint8_t  psx_rd8_slow(uint32_t addr);
+uint16_t psx_rd16_slow(uint32_t addr);
+uint32_t psx_rd32_slow(uint32_t addr);
+void     psx_wr8_slow(uint32_t addr, uint8_t v);
+void     psx_wr16_slow(uint32_t addr, uint16_t v);
+void     psx_wr32_slow(uint32_t addr, uint32_t v);
 #ifdef M24_DEEP_PROF
 extern uint32_t g_deep_rd8_fast;
 #endif
@@ -71,7 +76,58 @@ static inline uint8_t psx_fast_rd8(uint32_t addr) {
         return psx_ram[addr & 0x001FFFFFU];
     return psx_rd8_slow(addr);
 }
+#ifndef PSX_AOT_RT_IMPL
 #define psx_rd8  psx_fast_rd8
+#endif
+
+#if defined(PSX_FAST_INLINE_SEL) || defined(PSX_FAST_INLINE_ALL)
+static inline void psx_fast_wr8(uint32_t addr, uint8_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        psx_ram[addr & 0x001FFFFFU] = v;
+        return;
+    }
+    psx_wr8_slow(addr, v);
+}
+#ifndef PSX_AOT_RT_IMPL
+#define psx_wr8  psx_fast_wr8
+#endif
+#endif
+
+#ifdef PSX_FAST_INLINE_ALL
+static inline uint16_t psx_fast_rd16(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1))
+        return __builtin_bswap16(*(const uint16_t *)(psx_ram + (addr & 0x001FFFFEU)));
+    return psx_rd16_slow(addr);
+}
+
+static inline uint32_t psx_fast_rd32(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1))
+        return __builtin_bswap32(*(const uint32_t *)(psx_ram + (addr & 0x001FFFFCU)));
+    return psx_rd32_slow(addr);
+}
+
+static inline void psx_fast_wr16(uint32_t addr, uint16_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        *(uint16_t *)(psx_ram + (addr & 0x001FFFFEU)) = __builtin_bswap16(v);
+        return;
+    }
+    psx_wr16_slow(addr, v);
+}
+
+static inline void psx_fast_wr32(uint32_t addr, uint32_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        *(uint32_t *)(psx_ram + (addr & 0x001FFFFCU)) = __builtin_bswap32(v);
+        return;
+    }
+    psx_wr32_slow(addr, v);
+}
+#ifndef PSX_AOT_RT_IMPL
+#define psx_rd16 psx_fast_rd16
+#define psx_rd32 psx_fast_rd32
+#define psx_wr16 psx_fast_wr16
+#define psx_wr32 psx_fast_wr32
+#endif
+#endif
 #endif
 
 uint32_t psx_lwl(uint32_t rt, uint32_t addr);

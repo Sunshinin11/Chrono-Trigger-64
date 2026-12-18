@@ -1,3 +1,4 @@
+#define PSX_AOT_RT_IMPL
 #include "psx_aot_rt.h"
 #include "slus_aot.h"
 #include <libdragon.h>
@@ -44,6 +45,14 @@ static uint32_t g_deep_tick_blocks_sum = 0;
 static uint32_t g_deep_tick_blocks_base = 0;
 static uint32_t g_deep_timer_pair_ticks_x1000 = 0;
 static int g_deep_in_mem = 0;
+typedef struct {
+    uint32_t addr;
+    uint32_t calls;
+    uint64_t ticks;
+} stub_prof_t;
+#define MAX_STUB_PROF 48
+static stub_prof_t g_stub_prof[MAX_STUB_PROF];
+static int g_num_stub_prof = 0;
 #endif
 
 /* Open-addressing hash table for O(1) PSX address -> C function dispatch */
@@ -482,6 +491,9 @@ static void stub_nop_ret0(psx_cpu_t *cpu) { cpu->r[2] = 0; }
 static void stub_nop_ret1(psx_cpu_t *cpu) { cpu->r[2] = 1; }
 
 static uint32_t g_vsync_cb = 0;
+static int g_joypad_polled_this_frame = 0;
+static uint16_t g_cached_snes = 0;
+static int g_cached_exit_btn = 0;
 static int g_vrambin_loaded = 0;
 static int g_kok_bypass_done = 0;
 
@@ -503,6 +515,7 @@ typedef struct {
     uint32_t frames;
     uint32_t sum_total_us;
     uint32_t worst_total_us;
+    uint32_t over_33ms_frames;
     uint32_t sum_aot_us;
     uint32_t worst_aot_us;
     uint32_t sum_render_ot_us;
@@ -696,18 +709,23 @@ static void stub_vsync(psx_cpu_t *cpu) {
         psx_dispatch_call(&cb_cpu, g_vsync_cb);
 #endif
     }
-    /* Poll N64 controller -> SNES pad latch at 0x8002E0F0 / 0x80032218 */
-    joypad_poll();
-    joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
-    joypad_buttons_t held = inp.btn;
-    uint16_t snes = 0;
-    if (held.b)      snes |= 0x8000; /* B / Run / Cancel */
-    if (held.a)      snes |= 0x0080; /* A / Confirm */
-    if (held.start)  snes |= 0x1000;
-    if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
-    if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
-    if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
-    if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
+    if (!g_joypad_polled_this_frame) {
+        g_joypad_polled_this_frame = 1;
+        joypad_poll();
+        joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
+        joypad_buttons_t held = inp.btn;
+        uint16_t snes = 0;
+        if (held.b)      snes |= 0x8000; /* B / Run / Cancel */
+        if (held.a)      snes |= 0x0080; /* A / Confirm */
+        if (held.start)  snes |= 0x1000;
+        if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
+        if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
+        if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
+        if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
+        g_cached_snes = snes;
+        g_cached_exit_btn = (held.z || (held.l && held.r)) ? 1 : 0;
+    }
+    uint16_t snes = g_cached_snes;
 #ifdef M24_AUTO_WALK
     if (g_marco24_active && g_kok_bypass_done && g_marco24_stats && g_marco24_stats->frames >= 60) {
         uint32_t wf = g_marco24_stats->frames - 60U;
@@ -720,7 +738,7 @@ static void stub_vsync(psx_cpu_t *cpu) {
     psx_wr16(0x8002E0F0U, snes);
     psx_wr8(0x8002E0F6U, (uint8_t)(snes >> 8)); /* KOK D-Pad/B/Start byte */
     psx_wr16(0x80032218U, snes);
-    if (g_marco24_active && (held.z || (held.l && held.r))) {
+    if (g_marco24_active && g_cached_exit_btn) {
         g_marco24_active = 0;
         longjmp(g_marco23_exit_jb, 1);
     }
@@ -888,10 +906,22 @@ static void stub_load_image(psx_cpu_t *cpu) {
     int16_t rx = (int16_t)psx_rd16(rect + 0), ry = (int16_t)psx_rd16(rect + 2);
     int16_t rw = (int16_t)psx_rd16(rect + 4), rh = (int16_t)psx_rd16(rect + 6);
     if (psx_vram && rx >= 0 && ry >= 0 && rx + rw <= 1024 && ry + rh <= 512) {
-        uint32_t idx = 0;
-        for (int y = 0; y < rh; y++)
-            for (int x = 0; x < rw; x++)
-                psx_vram[(ry + y) * 1024 + (rx + x)] = psx_rd16(src + (idx++) * 2);
+        uint32_t npix = (uint32_t)rw * (uint32_t)rh;
+        if ((src & 0xFFE00000U) == 0x80000000U && (src & 0x001FFFFFU) + npix * 2U <= PSX_RAM_SIZE) {
+            const uint16_t *sp = (const uint16_t *)(psx_ram + (src & 0x001FFFFEU));
+            uint32_t idx = 0;
+            for (int y = 0; y < rh; y++) {
+                uint16_t *vp = psx_vram + (ry + y) * 1024 + rx;
+                for (int x = 0; x < rw; x++) {
+                    vp[x] = __builtin_bswap16(sp[idx++]);
+                }
+            }
+        } else {
+            uint32_t idx = 0;
+            for (int y = 0; y < rh; y++)
+                for (int x = 0; x < rw; x++)
+                    psx_vram[(ry + y) * 1024 + (rx + x)] = psx_rd16(src + (idx++) * 2);
+        }
         vram_mark_dirty(ry, rh);
     }
     cpu->r[2] = 0;
@@ -928,10 +958,18 @@ static void stub_move_image(psx_cpu_t *cpu) {
 static void stub_clear_otag(psx_cpu_t *cpu) {
     uint32_t ot = cpu->r[4];
     int32_t n = (int32_t)cpu->r[5];
-    for (int32_t i = 0; i < n - 1; i++) {
-        psx_wr32(ot + (uint32_t)i * 4U, (ot + (uint32_t)(i + 1) * 4U) & 0x00FFFFFFU);
+    if (n > 0 && (ot & 0xFFE00000U) == 0x80000000U && (ot & 0x001FFFFFU) + (uint32_t)n * 4U <= PSX_RAM_SIZE) {
+        uint32_t *op = (uint32_t *)(psx_ram + (ot & 0x001FFFFCU));
+        for (int32_t i = 0; i < n - 1; i++) {
+            op[i] = __builtin_bswap32((ot + (uint32_t)(i + 1) * 4U) & 0x00FFFFFFU);
+        }
+        op[n - 1] = __builtin_bswap32(0x00FFFFFFU);
+    } else {
+        for (int32_t i = 0; i < n - 1; i++) {
+            psx_wr32(ot + (uint32_t)i * 4U, (ot + (uint32_t)(i + 1) * 4U) & 0x00FFFFFFU);
+        }
+        if (n > 0) psx_wr32(ot + (uint32_t)(n - 1) * 4U, 0x00FFFFFFU);
     }
-    if (n > 0) psx_wr32(ot + (uint32_t)(n - 1) * 4U, 0x00FFFFFFU);
     cpu->r[2] = ot;
 }
 
@@ -1301,6 +1339,7 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
 
 static void stub_draw_otag(psx_cpu_t *cpu) {
     g_otag_draws++;
+    g_joypad_polled_this_frame = 0;
     uint32_t p = cpu->r[4] & 0x00FFFFFFU;
     int prims = 0, guard = 0;
     uint32_t scan = p;
@@ -1351,6 +1390,7 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             g_m24_prof.frames++;
             g_m24_prof.sum_total_us += tot_us;
             if (tot_us > g_m24_prof.worst_total_us) g_m24_prof.worst_total_us = tot_us;
+            if (tot_us > 33333U) g_m24_prof.over_33ms_frames++;
             g_m24_prof.sum_aot_us += aot_us;
             if (aot_us > g_m24_prof.worst_aot_us) g_m24_prof.worst_aot_us = aot_us;
             g_m24_prof.sum_render_ot_us += ot_us;
@@ -1417,8 +1457,9 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                 double tmem_ms= (double)g_m24_prof.sum_tmem_blit_us / (1000.0 * nf);
                 double vs_ms  = (double)g_m24_prof.sum_vsync_wait_us / (1000.0 * nf);
                 debugf("\n=== M24 300-FRAME WALK PROFILE ===\n");
-                debugf("[M24] frames=300 avg_tot=%.2f ms (%.2f fps) worst_tot=%.2f ms | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
+                debugf("[M24] frames=300 avg_tot=%.2f ms (%.2f fps) worst_tot=%.2f ms over33=%lu/300 | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
                        tot_ms, 1000.0 / tot_ms, (double)g_m24_prof.worst_total_us / 1000.0,
+                       (unsigned long)g_m24_prof.over_33ms_frames,
                        aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
                 debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX xy=(%u,%u)\n",
                        (double)g_m24_prof.sum_sprt_drawn / nf, (double)g_m24_prof.sum_sprt_total / nf,
@@ -1455,6 +1496,23 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                        (double)g_deep_sum.disp_hits / nf, (double)g_deep_sum.disp_misses / nf,
                        (double)g_deep_tick_blocks_sum / nf, (double)g_deep_sum.tick_slow_calls / nf,
                        (double)g_deep_sum.stub_calls / nf, (double)g_deep_sum.unimpl_calls / nf);
+                for (int _si = 0; _si < g_num_stub_prof; _si++) {
+                    for (int _sj = _si + 1; _sj < g_num_stub_prof; _sj++) {
+                        if (g_stub_prof[_sj].ticks > g_stub_prof[_si].ticks) {
+                            stub_prof_t _tmp = g_stub_prof[_si];
+                            g_stub_prof[_si] = g_stub_prof[_sj];
+                            g_stub_prof[_sj] = _tmp;
+                        }
+                    }
+                }
+                int _top = g_num_stub_prof < 5 ? g_num_stub_prof : 5;
+                for (int _si = 0; _si < _top; _si++) {
+                    uint32_t _us = (uint32_t)((g_stub_prof[_si].ticks * 1000000ULL) / (uint64_t)TICKS_PER_SECOND);
+                    debugf("[DEEP STUB #%d] 0x%08lX: %lu calls/300f, %lu us/300f\n",
+                           _si + 1, (unsigned long)g_stub_prof[_si].addr,
+                           (unsigned long)g_stub_prof[_si].calls,
+                           (unsigned long)_us);
+                }
 #endif
                 for (int _fi = 0; _fi < 70; _fi++) {
                     debugf("[FLUSH %02d] ------------------------------------------------------------\n", _fi);
@@ -1773,10 +1831,26 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
 #ifdef M24_DEEP_PROF
         if (mod_id == PSX_MOD_STUB && target_pc != 0x800536BCU) {
             uint64_t _st0 = timer_ticks();
+            uint64_t _prev_sub = g_deep_cur.stub_ticks;
             g_deep_cur.stub_calls++;
             g_deep_cur.stub_timed_calls++;
             fn(cpu);
-            g_deep_cur.stub_ticks += (timer_ticks() - _st0);
+            uint64_t _dt = (timer_ticks() - _st0) + (g_deep_cur.stub_ticks - _prev_sub);
+            g_deep_cur.stub_ticks = _prev_sub + _dt;
+            if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
+                int _found = 0;
+                for (int _k = 0; _k < g_num_stub_prof; _k++) {
+                    if (g_stub_prof[_k].addr == target_pc) {
+                        g_stub_prof[_k].calls++;
+                        g_stub_prof[_k].ticks += _dt;
+                        _found = 1;
+                        break;
+                    }
+                }
+                if (!_found && g_num_stub_prof < MAX_STUB_PROF) {
+                    g_stub_prof[g_num_stub_prof++] = (stub_prof_t){ target_pc, 1, _dt };
+                }
+            }
         } else {
             fn(cpu);
         }
@@ -1885,6 +1959,8 @@ void psx_aot_init(void) {
     g_deep_tick_blocks_sum = 0;
     g_deep_tick_blocks_base = 0;
     g_deep_in_mem = 0;
+    memset(g_stub_prof, 0, sizeof(g_stub_prof));
+    g_num_stub_prof = 0;
     {
         volatile uint64_t sink = 0;
         uint64_t cal0 = timer_ticks();
@@ -1903,6 +1979,9 @@ void psx_aot_init(void) {
     g_otag_draws = 0;
     g_heap_cursor = 0x80180000U;
     g_vsync_cb = 0;
+    g_joypad_polled_this_frame = 0;
+    g_cached_snes = 0;
+    g_cached_exit_btn = 0;
     g_vrambin_loaded = 0;
     g_vrambin_bypassed = 0;
     g_kok_bypass_done = 0;

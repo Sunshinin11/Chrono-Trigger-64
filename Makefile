@@ -52,15 +52,15 @@ $(BUILD_DIR)/%.o: src/%.c
 
 $(BUILD_DIR)/slus_aot.o: build/generated/slus_aot.c src/psx_aot_rt.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
+	$(CC) $(CFLAGS) -DPSX_FAST_INLINE_ALL -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
 
 $(BUILD_DIR)/dso/kok_aot.o: build/generated/kok_aot.c src/psx_aot_rt.h
 	@mkdir -p $(dir $@)
-	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DPSX_FAST_INLINE -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
+	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DPSX_FAST_INLINE_ALL -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
 
 $(BUILD_DIR)/dso/%_aot.o: build/generated/%_aot.c src/psx_aot_rt.h
 	@mkdir -p $(dir $@)
-	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
+	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DPSX_FAST_INLINE_ALL -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
 
 $(N64_MKDFS_ROOT)/ovl/btl.dso: N64_ROM_DSOCOMPRESS = 0
 
