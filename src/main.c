@@ -185,7 +185,6 @@ int main(void) {
 #endif
 #ifndef N1_AUTO_TEST
     run_overlay_benchmark();
-    kok_field_proof_init();
 #endif
 
 #ifdef BLOCO1_OVL_PROOF
@@ -229,7 +228,11 @@ int main(void) {
                     psx_run_marco23_first_frame(&g_m23);
                     screen = SCR_MARCO23;
                 }
-                else if (title_sel == 3) screen = SCR_FIELD_PROOF;
+                else if (title_sel == 3) {
+                    static int kfp_loaded = 0;
+                    if (!kfp_loaded) { kok_field_proof_init(); kfp_loaded = 1; }
+                    screen = SCR_FIELD_PROOF;
+                }
                 else if (title_sel == 4) screen = SCR_EXTRAS;
                 else if (title_sel == 5) screen = SCR_PROOFS;
             }

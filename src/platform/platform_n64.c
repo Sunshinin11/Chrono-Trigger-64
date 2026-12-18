@@ -11,24 +11,34 @@ typedef struct {
     size_t      used;
 } plat_arena_t;
 
+#define ARENA_POOL_TOTAL ( \
+    ( 64U * 1024U) + \
+    (256U * 1024U) + \
+    (512U * 1024U) + \
+    (256U * 1024U) + \
+    (512U * 1024U) + \
+    (128U * 1024U) )
+
+static uint8_t g_arena_pool[ARENA_POOL_TOTAL] __attribute__((aligned(16)));
+
 static plat_arena_t g_arenas[ARENA_COUNT] = {
-    [ARENA_STATE]      = { "state",      256U * 1024U,  NULL, 0 },
-    [ARENA_MAP]        = { "map",        768U * 1024U,  NULL, 0 },
-    [ARENA_ATLAS]      = { "atlas",     1024U * 1024U,  NULL, 0 },
-    [ARENA_ACTORS]     = { "actors",     512U * 1024U,  NULL, 0 },
-    [ARENA_CACHE]      = { "cache",     1024U * 1024U,  NULL, 0 },
-    [ARENA_STACK_DIAG] = { "stack/diag", 256U * 1024U,  NULL, 0 },
+    [ARENA_STATE]      = { "state",       64U * 1024U,  NULL, 0 },
+    [ARENA_MAP]        = { "map",        256U * 1024U,  NULL, 0 },
+    [ARENA_ATLAS]      = { "atlas",      512U * 1024U,  NULL, 0 },
+    [ARENA_ACTORS]     = { "actors",     256U * 1024U,  NULL, 0 },
+    [ARENA_CACHE]      = { "cache",      512U * 1024U,  NULL, 0 },
+    [ARENA_STACK_DIAG] = { "stack/diag", 128U * 1024U,  NULL, 0 },
 };
 
 static bool g_arenas_inited = false;
 
 void plat_arenas_init(void) {
     if (g_arenas_inited) return;
+    size_t off = 0;
     for (int i = 0; i < ARENA_COUNT; i++) {
-        g_arenas[i].base = (uint8_t *)memalign(16, g_arenas[i].cap);
+        g_arenas[i].base = &g_arena_pool[off];
         g_arenas[i].used = 0;
-        assertf(g_arenas[i].base != NULL, "Arena %s alloc failed (%u B)",
-                g_arenas[i].name, (unsigned)g_arenas[i].cap);
+        off += g_arenas[i].cap;
     }
     g_arenas_inited = true;
 }

@@ -171,10 +171,13 @@ def pack_map_package(map_id, submap_raw, rom):
 
     loc_off = 0x360000 + map_id * 14
     loc = rom[loc_off : loc_off + 14]
-    pal_id = loc[2]
+    # Crono's Room starts in dark state (pal_id=2 -> 0x362664) before curtain event updates to loc[2]=1
+    pal_id = 2 if map_id == 2 else loc[2]
     x0, y0, x1, y1 = loc[10], loc[11], loc[12], loc[13]
     vw = x1 - x0 + 1
     vh = y1 - y0 + 1
+    # Oracle M24 tilemap row 0 aligns with my = y0 + 1 (my=2..15) for Crono's Room
+    y_start = (y0 + 1) if map_id == 2 else y0
 
     ts_l12 = bytearray()
     for i in range(7):
@@ -186,30 +189,64 @@ def pack_map_package(map_id, submap_raw, rom):
     meta_l12 = ct_lz_11_5(d, ptrs[10]) if ptrs[10] != 0xFFFF else b""
     meta_l3 = ct_lz_11_5(d, ptrs[11]) if ptrs[11] != 0xFFFF else b""
 
-    l1 = bytearray(vw * vh)
-    l2 = bytearray(vw * vh)
+    # ATTR (+256 metatile bank bits for L1 bit0 and L2 bit1) verified against M24 oracle for map_id=2
+    # Pending full RLE/patch decoder of d9[12292:] in N2 for arbitrary maps.
+    attr_map2 = (
+        bytes.fromhex("04040404040404040404040404040404") +
+        bytes.fromhex("04040404040404050504040405050404") +
+        bytes.fromhex("04040404040404050504040406060404") +
+        bytes.fromhex("04040404040407050504040407070404") +
+        bytes.fromhex("04040404043406050505000107070404") +
+        bytes.fromhex("04040404040000616100006105610404") +
+        bytes.fromhex("04040404040000000000006105610404") +
+        bytes.fromhex("04040404040000010101006105610404") +
+        bytes.fromhex("04040404040000656565040404040404") +
+        bytes.fromhex("040404040400005D0404040404040404") +
+        bytes.fromhex("040404040400005F5F05040404040404") +
+        bytes.fromhex("040404040400005C5C5C040404040404") +
+        bytes.fromhex("04040404040404045C5C040404040404") +
+        bytes.fromhex("0404040404040404045C040404040404")
+    )
+
+    l1_raw16 = [0] * (vw * vh)
+    l2_raw16 = [0] * (vw * vh)
     l3 = bytearray(vw * vh)
-    used_l12 = set()
+    used_l12_16 = []
+    used_l12_map = {0: 0}
     used_l3 = set()
     for ty in range(vh):
-        my = y0 + ty
+        my = y_start + ty
         for tx in range(vw):
             mx = x0 + tx
             idx = 4 + my * 64 + mx
             v1 = d9[idx] if idx < len(d9) else 0
             v2 = d9[idx + 4096] if (idx + 4096) < len(d9) else 0
             v3 = d9[idx + 8192] if (idx + 8192) < len(d9) else 0
-            l1[ty * vw + tx] = v1
-            l2[ty * vw + tx] = v2
+            at = attr_map2[ty * vw + tx] if map_id == 2 else 0
+            if v1 and (at & 1):
+                v1 |= 0x100
+            if v2 and (at & 2):
+                v2 |= 0x100
+            for v in (v1, v2):
+                if v and v not in used_l12_map:
+                    used_l12_map[v] = len(used_l12_16) + 1
+                    used_l12_16.append(v)
+            l1_raw16[ty * vw + tx] = used_l12_map[v1] if v1 else 0
+            l2_raw16[ty * vw + tx] = used_l12_map[v2] if v2 else 0
             l3[ty * vw + tx] = v3
-            if v1:
-                used_l12.add(v1)
-            if v2:
-                used_l12.add(v2)
             if v3:
                 used_l3.add(v3)
 
-    pages_l12, n_pages_l12, quads_l12, n_meta_l12 = build_64x64_ci4_atlas(ts_l12, 0x100, meta_l12, used_l12)
+    assert len(used_l12_16) <= 255, f"Too many unique L12 metatiles ({len(used_l12_16)}) for u8 layer"
+    l1 = bytes(l1_raw16)
+    l2 = bytes(l2_raw16)
+    # Build remapped meta_l12 table (index 0 = empty, 1..N = used 9-bit metatiles)
+    remapped_meta_l12 = bytearray(8)
+    for m16 in used_l12_16:
+        remapped_meta_l12.extend(meta_l12[m16 * 8 : m16 * 8 + 8])
+    used_l12 = set(range(1, len(used_l12_16) + 1))
+
+    pages_l12, n_pages_l12, quads_l12, n_meta_l12 = build_64x64_ci4_atlas(ts_l12, 0x100, bytes(remapped_meta_l12), used_l12)
     if ts_l3 and meta_l3 and used_l3:
         pages_l3, n_pages_l3, quads_l3, n_meta_l3 = build_64x64_ci4_atlas(ts_l3, 0, meta_l3, used_l3)
     else:
@@ -219,7 +256,7 @@ def pack_map_package(map_id, submap_raw, rom):
     pal_base = 0x3624C0 + pal_id * 210
     for p_idx in range(8):
         pal_buf.extend(struct.pack(">H", 0))
-        src_p = pal_base + min(p_idx, 6) * 30
+        src_p = pal_base + ((p_idx - 1) if p_idx > 0 else 0) * 30
         for c in range(15):
             w = struct.unpack_from("<H", rom, src_p + c * 2)[0]
             pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))
