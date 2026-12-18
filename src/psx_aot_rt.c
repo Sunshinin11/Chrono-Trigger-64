@@ -776,6 +776,58 @@ static void stub_put_disp_env(psx_cpu_t *cpu) { cpu->r[2] = cpu->r[4]; }
 
 static void stub_vsync_cb(psx_cpu_t *cpu) { g_vsync_cb = cpu->r[4]; cpu->r[2] = 0; }
 
+static uint16_t get_n64_snes_pad(void) {
+    if (!g_joypad_polled_this_frame) {
+        g_joypad_polled_this_frame = 1;
+        joypad_poll();
+        joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
+        joypad_buttons_t held = inp.btn;
+        uint16_t snes = 0;
+        if (held.b)      snes |= 0x8000; /* B / Run / Cancel */
+        if (held.a)      snes |= 0x0080; /* A / Confirm */
+        if (held.start)  snes |= 0x1000;
+        if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
+        if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
+        if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
+        if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
+        if (held.l)      snes |= 0x0020; /* L */
+        if (held.r)      snes |= 0x0010; /* R */
+        if (held.c_up)   snes |= 0x0040; /* X */
+        if (held.c_left) snes |= 0x0040; /* X */
+        g_cached_snes = snes;
+        g_cached_exit_btn = (held.z || (held.l && held.r)) ? 1 : 0;
+    }
+    uint16_t snes = g_cached_snes;
+#ifdef M24_AUTO_WALK
+    if (g_marco24_active && g_kok_bypass_done && g_marco24_stats && g_marco24_stats->frames >= 60) {
+        uint32_t wf = g_marco24_stats->frames - 60U;
+        if (wf < 75U)       snes = 0x0400; /* Down */
+        else if (wf < 150U) snes = 0x0200; /* Left */
+        else if (wf < 225U) snes = 0x0800; /* Up */
+        else if (wf < 300U) snes = 0x0100; /* Right */
+    }
+#endif
+    return snes;
+}
+
+/* PSX PadRead(0) (0x800515B8): returns active-high PSX pad bitmask for slus_fn_800389E4 */
+static void stub_pad_read(psx_cpu_t *cpu) {
+    uint16_t snes = get_n64_snes_pad();
+    uint32_t p1 = 0;
+    if (snes & 0x0800U) p1 |= 0x1000U; /* Up */
+    if (snes & 0x0400U) p1 |= 0x4000U; /* Down */
+    if (snes & 0x0200U) p1 |= 0x8000U; /* Left */
+    if (snes & 0x0100U) p1 |= 0x2000U; /* Right */
+    if (snes & 0x1000U) p1 |= 0x0800U; /* Start */
+    if (snes & 0x2000U) p1 |= 0x0100U; /* Select */
+    if (snes & 0x8000U) p1 |= 0x0020U; /* B */
+    if (snes & 0x0080U) p1 |= 0x0040U; /* A */
+    if (snes & 0x0040U) p1 |= 0x0010U; /* X */
+    if (snes & 0x0020U) p1 |= 0x0004U; /* L */
+    if (snes & 0x0010U) p1 |= 0x0008U; /* R */
+    cpu->r[2] = p1;
+}
+
 static void stub_vsync(psx_cpu_t *cpu) {
     int32_t mode = (int32_t)cpu->r[4];
     if (mode == 1 || mode < 0) {
@@ -803,32 +855,7 @@ static void stub_vsync(psx_cpu_t *cpu) {
         psx_dispatch_call(&cb_cpu, g_vsync_cb);
 #endif
     }
-    if (!g_joypad_polled_this_frame) {
-        g_joypad_polled_this_frame = 1;
-        joypad_poll();
-        joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
-        joypad_buttons_t held = inp.btn;
-        uint16_t snes = 0;
-        if (held.b)      snes |= 0x8000; /* B / Run / Cancel */
-        if (held.a)      snes |= 0x0080; /* A / Confirm */
-        if (held.start)  snes |= 0x1000;
-        if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
-        if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
-        if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
-        if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
-        g_cached_snes = snes;
-        g_cached_exit_btn = (held.z || (held.l && held.r)) ? 1 : 0;
-    }
-    uint16_t snes = g_cached_snes;
-#ifdef M24_AUTO_WALK
-    if (g_marco24_active && g_kok_bypass_done && g_marco24_stats && g_marco24_stats->frames >= 60) {
-        uint32_t wf = g_marco24_stats->frames - 60U;
-        if (wf < 75U)       snes = 0x0400; /* Down */
-        else if (wf < 150U) snes = 0x0200; /* Left */
-        else if (wf < 225U) snes = 0x0800; /* Up */
-        else if (wf < 300U) snes = 0x0100; /* Right */
-    }
-#endif
+    uint16_t snes = get_n64_snes_pad();
     psx_wr16(0x8002E0F0U, snes);
     psx_wr8(0x8002E0F6U, (uint8_t)(snes >> 8)); /* KOK D-Pad/B/Start byte */
     psx_wr16(0x80032218U, snes);
@@ -2429,7 +2456,7 @@ static void psx_register_n64_stubs(void) {
     psx_register_fn(0x8004AB9CU, stub_nop_ret0);
 
     psx_register_fn(0x80050E0CU, stub_cd_sync);      /* CdSync -> CdlComplete (2) */
-    psx_register_fn(0x800515B8U, stub_nop_ret0);
+    psx_register_fn(0x800515B8U, stub_pad_read);
     psx_register_fn(0x8005160CU, stub_vsync);
     psx_register_fn(0x80051614U, stub_vsync);
     psx_register_fn(0x800518ACU, stub_vsync_cb);
