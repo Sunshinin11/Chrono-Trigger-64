@@ -446,9 +446,10 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC00, extra_seeds=None
         lines_c.append("}\n")
 
     # Emit registration table for this overlay
+    mod_enum = f"PSX_MOD_{name.upper()}"
     lines_c.append(f"void {name}_register_dispatch(void) {{")
     for f_start, _ in funcs:
-        lines_c.append(f"    psx_register_fn(0x{f_start:08X}U, {name}_fn_{f_start:08X});")
+        lines_c.append(f"    psx_register_module_fn({mod_enum}, 0x{f_start:08X}U, {name}_fn_{f_start:08X});")
     lines_c.append("}\n")
 
     os.makedirs(os.path.dirname(out_c), exist_ok=True)
@@ -507,7 +508,12 @@ def main():
                 slus_ovl_seeds.add(tgt)
 
     ovl_slus_seeds = {0x80035E98, 0x80035F54}
-    for ovl_path in (r"build\extracted\GAME1\KOK.BIN", r"build\extracted\GAME1\KAZ.BIN"):
+    for ovl_path in (
+        r"build\extracted\GAME1\KOK.BIN",
+        r"build\extracted\GAME1\KAZ.BIN",
+        r"build\extracted\GAME1\BTL.BIN",
+        r"build\extracted\GAME1\MENU.BIN",
+    ):
         with open(ovl_path, "rb") as f:
             ovl_code = lz16_decompress(f.read())
         for i in range(len(ovl_code) // 4):
@@ -527,6 +533,12 @@ def main():
                  extra_seeds=slus_ovl_seeds)
     kaz_info = emit_overlay("kaz", r"build\extracted\GAME1\KAZ.BIN",
                  os.path.join(args.out, "kaz_aot.c"), os.path.join(args.out, "kaz_aot.h"),
+                 extra_seeds=slus_ovl_seeds)
+    btl_info = emit_overlay("btl", r"build\extracted\GAME1\BTL.BIN",
+                 os.path.join(args.out, "btl_aot.c"), os.path.join(args.out, "btl_aot.h"),
+                 extra_seeds=slus_ovl_seeds)
+    menu_info = emit_overlay("menu", r"build\extracted\GAME1\MENU.BIN",
+                 os.path.join(args.out, "menu_aot.c"), os.path.join(args.out, "menu_aot.h"),
                  extra_seeds=slus_ovl_seeds)
 
     with open(r"build\extracted\GAME2\MOVIE.BIN", "rb") as f:
@@ -568,7 +580,7 @@ def main():
         "| Módulo | Faixa de Código | Funções Geradas | Instruções | `JALR` Indiretos | Opcodes Não Tratados |",
         "|---|---|---:|---:|---:|---:|",
     ]
-    for inf in (slus_info, kok_info, kaz_info, movie_info, mcread_info):
+    for inf in (slus_info, kok_info, kaz_info, btl_info, menu_info, movie_info, mcread_info):
         md.append(f"| `{inf['name']}` | `0x{inf['c_start']:08X}..0x{inf['c_end']:08X}` | {inf['funcs']} | {inf['insns']:,} | {len(inf['jalr_sites'])} | {len(inf['unhandled'])} |")
 
     md += [

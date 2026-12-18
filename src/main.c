@@ -8,8 +8,6 @@
 #include "sntp_player.h"
 #include "psx_aot_rt.h"
 #include "slus_aot.h"
-#include "kok_aot.h"
-#include "kaz_aot.h"
 
 typedef enum {
     SCR_TITLE = 0,
@@ -170,7 +168,7 @@ static void draw_header(surface_t *disp, const char *title) {
 
 int main(void) {
     debug_init_isviewer();
-    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
     joypad_init();
@@ -180,6 +178,10 @@ int main(void) {
 
     run_overlay_benchmark();
     kok_field_proof_init();
+
+#ifdef BLOCO1_OVL_PROOF
+    psx_run_bloco1_ovl_proof();
+#endif
     /* Lazy-load sntp_init (2.1 MiB) and psx_aot_init (3.0 MiB) on demand
      * so 8 MiB Expansion Pak has >2 MiB free RAM during Marco 2.3. */
 

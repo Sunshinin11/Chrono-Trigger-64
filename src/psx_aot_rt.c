@@ -1,7 +1,7 @@
 #include "psx_aot_rt.h"
 #include "slus_aot.h"
-#include "kok_aot.h"
 #include <libdragon.h>
+#include <dlfcn.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,13 +18,41 @@ uint32_t  g_prof_wr_cnt = 0;
 typedef struct {
     uint32_t addr;
     psx_fn_t fn;
+    uint8_t  mod_id;
 } fn_slot_t;
 
 static fn_slot_t g_fn_table[FN_TABLE_CAP];
+static psx_mod_id_t g_active_ovl = PSX_MOD_NONE;
+static void *g_ovl_dl_handle = NULL;
+static int g_ovl_trace = 0;
+static uint32_t g_ovl_trace_count = 0;
 static uint32_t g_unimpl_count = 0;
 static uint32_t g_last_unimpl = 0;
 static uint32_t g_otag_draws = 0;
 static uint32_t g_heap_cursor = 0x80180000U;
+
+const char *psx_mod_name(psx_mod_id_t mod) {
+    switch (mod) {
+        case PSX_MOD_SLUS:    return "SLUS";
+        case PSX_MOD_STUB:    return "STUB";
+        case PSX_MOD_KOK:     return "KOK";
+        case PSX_MOD_KAZ:     return "KAZ";
+        case PSX_MOD_BTL:     return "BTL";
+        case PSX_MOD_MENU:    return "MENU";
+        case PSX_MOD_MOVIE:   return "MOVIE";
+        case PSX_MOD_MC_READ: return "MC_READ";
+        default:              return "NONE";
+    }
+}
+
+psx_mod_id_t psx_get_active_overlay(void) {
+    return g_active_ovl;
+}
+
+void psx_set_ovl_trace(int enable) {
+    g_ovl_trace = enable;
+    g_ovl_trace_count = 0;
+}
 
 static inline uint32_t hash_addr(uint32_t a) {
     a ^= a >> 16;
@@ -34,23 +62,122 @@ static inline uint32_t hash_addr(uint32_t a) {
 
 static fn_slot_t g_disp_cache[256];
 
-void psx_register_fn(uint32_t addr, psx_fn_t fn) {
+void psx_register_module_fn(psx_mod_id_t mod, uint32_t addr, psx_fn_t fn) {
     uint32_t idx = hash_addr(addr);
     while (g_fn_table[idx].addr != 0 && g_fn_table[idx].addr != addr) {
         idx = (idx + 1) & (FN_TABLE_CAP - 1);
     }
     g_fn_table[idx].addr = addr;
     g_fn_table[idx].fn = fn;
+    g_fn_table[idx].mod_id = (uint8_t)mod;
     g_disp_cache[(addr >> 2) & 0xFFU].addr = 0;
 }
 
-static psx_fn_t lookup_fn(uint32_t addr) {
+void psx_register_fn(uint32_t addr, psx_fn_t fn) {
+    psx_register_module_fn(PSX_MOD_STUB, addr, fn);
+}
+
+void psx_unregister_module(psx_mod_id_t mod) {
+    if (mod == PSX_MOD_NONE) return;
+    /* Open-addressing backward-shift deletion (Knuth Algorithm R) to preserve probe chains */
+    uint32_t i = 0;
+    while (i < FN_TABLE_CAP) {
+        if (g_fn_table[i].addr != 0 && g_fn_table[i].mod_id == (uint8_t)mod) {
+            uint32_t j = i;
+            for (;;) {
+                g_fn_table[j].addr = 0;
+                g_fn_table[j].fn = NULL;
+                g_fn_table[j].mod_id = 0;
+                uint32_t k = j;
+                for (;;) {
+                    k = (k + 1) & (FN_TABLE_CAP - 1);
+                    if (g_fn_table[k].addr == 0) break;
+                    uint32_t r = hash_addr(g_fn_table[k].addr);
+                    if ((j <= k) ? (r <= j || r > k) : (r <= j && r > k)) {
+                        g_fn_table[j] = g_fn_table[k];
+                        j = k;
+                        break;
+                    }
+                }
+                if (g_fn_table[k].addr == 0) break;
+            }
+            /* Re-check slot i since another entry may have shifted into i */
+        } else {
+            i++;
+        }
+    }
+    memset(g_disp_cache, 0, sizeof(g_disp_cache));
+}
+
+static void psx_register_n64_stubs(void);
+static void m23_abort(int code, const char *msg);
+
+void psx_switch_overlay(psx_mod_id_t ovl) {
+    psx_mod_id_t prev = g_active_ovl;
+    if (prev != PSX_MOD_NONE) {
+        psx_unregister_module(prev);
+    }
+    if (g_ovl_dl_handle) {
+        dlclose(g_ovl_dl_handle);
+        g_ovl_dl_handle = NULL;
+    }
+    g_active_ovl = ovl;
+
+    const char *dso_path = NULL;
+    const char *reg_sym  = NULL;
+    switch (ovl) {
+        case PSX_MOD_KOK:     dso_path = "rom:/ovl/kok.dso";     reg_sym = "kok_register_dispatch";     break;
+        case PSX_MOD_KAZ:     dso_path = "rom:/ovl/kaz.dso";     reg_sym = "kaz_register_dispatch";     break;
+        case PSX_MOD_BTL:     dso_path = "rom:/ovl/btl.dso";     reg_sym = "btl_register_dispatch";     break;
+        case PSX_MOD_MENU:    dso_path = "rom:/ovl/menu.dso";    reg_sym = "menu_register_dispatch";    break;
+        case PSX_MOD_MOVIE:   dso_path = "rom:/ovl/movie.dso";   reg_sym = "movie_register_dispatch";   break;
+        case PSX_MOD_MC_READ: dso_path = "rom:/ovl/mc_read.dso"; reg_sym = "mc_read_register_dispatch"; break;
+        default: break;
+    }
+
+    if (dso_path && reg_sym) {
+        debugf("[OVL] dlopen(%s)...\n", dso_path);
+        g_ovl_dl_handle = dlopen(dso_path, RTLD_LOCAL);
+        if (!g_ovl_dl_handle) {
+            debugf("[OVL] dlopen FAILED: %s (%s)\n", dso_path, dlerror());
+            char msg[80];
+            snprintf(msg, sizeof(msg), "dlopen failed: %s", dso_path);
+            m23_abort(3, msg);
+            return;
+        }
+        typedef void (*reg_fn_t)(void);
+        reg_fn_t reg_fn = (reg_fn_t)dlsym(g_ovl_dl_handle, reg_sym);
+        if (!reg_fn) {
+            debugf("[OVL] dlsym FAILED: %s (%s)\n", reg_sym, dlerror());
+            char msg[80];
+            snprintf(msg, sizeof(msg), "dlsym failed: %s", reg_sym);
+            m23_abort(3, msg);
+            return;
+        }
+        reg_fn();
+    }
+    psx_register_n64_stubs();
+    debugf("[OVL] Switch %s -> %s (dso=%s)\n",
+           psx_mod_name(prev), psx_mod_name(ovl), dso_path ? dso_path : "none");
+}
+
+static psx_fn_t lookup_fn(uint32_t addr, uint8_t *out_mod) {
     uint32_t idx = hash_addr(addr);
     while (g_fn_table[idx].addr != 0) {
-        if (g_fn_table[idx].addr == addr) return g_fn_table[idx].fn;
+        if (g_fn_table[idx].addr == addr) {
+            if (out_mod) *out_mod = g_fn_table[idx].mod_id;
+            return g_fn_table[idx].fn;
+        }
         idx = (idx + 1) & (FN_TABLE_CAP - 1);
     }
+    if (out_mod) *out_mod = PSX_MOD_NONE;
     return NULL;
+}
+
+psx_mod_id_t psx_lookup_module(uint32_t addr) {
+    uint8_t mod = PSX_MOD_NONE;
+    lookup_fn(addr, &mod);
+    return (psx_mod_id_t)mod;
 }
 
 uint8_t *psx_ptr(uint32_t addr) {
@@ -293,7 +420,7 @@ uint32_t g_psx_tick_fast = 0;
 static uint8_t *g_tex_arena = NULL;
 static uint32_t g_tex_arena_off = 0;
 volatile uint32_t g_m23_fb_addr = 0;
-#define TEX_ARENA_SIZE (512 * 1024)
+#define TEX_ARENA_SIZE (320 * 1024)
 
 static void m23_draw_breadcrumb(void) {
     if (!g_marco23_active) return;
@@ -331,6 +458,9 @@ static void m23_abort(int code, const char *msg) {
     debugf("[M23 ABORT code=%d] stage='%s' msg='%s' fn=0x%08lX ra=0x%08lX disp=%lu ticks=%lu\n",
            code, g_stage_name, g_error_msg, (unsigned long)g_last_fn, (unsigned long)g_last_ra,
            (unsigned long)g_total_dispatches, (unsigned long)g_psx_tick_fast);
+#ifdef BLOCO1_OVL_PROOF
+    for (int i = 0; i < 70; i++) debugf("[FLUSH %02d] ------------------------------------------------------------\n", i);
+#endif
     if (g_marco23_active || g_marco24_active) {
         g_marco23_active = 0;
         g_marco24_active = 0;
@@ -651,7 +781,7 @@ static uint16_t *alloc_tex_buf(int w, int h) {
 }
 
 #define TEX_CACHE_SLOTS      1024
-#define TEX_CACHE_ARENA_SIZE (448 * 1024)
+#define TEX_CACHE_ARENA_SIZE (256 * 1024)
 
 typedef struct {
     uint16_t tpage_base;
@@ -1192,6 +1322,20 @@ static void stub_cd_load(psx_cpu_t *cpu) {
         snprintf(g_marco24_stats->transition_info, sizeof(g_marco24_stats->transition_info),
                  "SUBMAP off=%ld (%u B)", (long)off, (unsigned int)loaded);
     }
+    if (strstr(path, "/kok.bin")) {
+        psx_switch_overlay(PSX_MOD_KOK);
+    } else if (strstr(path, "/kaz.bin")) {
+        psx_switch_overlay(PSX_MOD_KAZ);
+    } else if (strstr(path, "/btl.bin")) {
+        psx_switch_overlay(PSX_MOD_BTL);
+    } else if (strstr(path, "/menu.bin")) {
+        psx_switch_overlay(PSX_MOD_MENU);
+    } else if (strstr(path, "/movie.bin")) {
+        psx_switch_overlay(PSX_MOD_MOVIE);
+    } else if (strstr(path, "/mc_read.bin")) {
+        psx_switch_overlay(PSX_MOD_MC_READ);
+    }
+
     if (strstr(name, "ROGO.TIM")) m23_set_stage("2/11: SLUS Logo (ROGO.TIM)");
     else if (strstr(name, "INIT00.BIN")) m23_set_stage("3/11: Loading INIT00.BIN");
     else if (strstr(name, "SUBMAP.DAT")) m23_set_stage("6/11: Loading SUBMAP.DAT");
@@ -1253,17 +1397,26 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
         }
     }
     psx_fn_t fn = NULL;
+    uint8_t mod_id = PSX_MOD_NONE;
     uint32_t cidx = (target_pc >> 2) & 0xFFU;
     if (g_disp_cache[cidx].addr == target_pc) {
         fn = g_disp_cache[cidx].fn;
+        mod_id = g_disp_cache[cidx].mod_id;
     } else {
-        fn = lookup_fn(target_pc);
+        fn = lookup_fn(target_pc, &mod_id);
         if (fn) {
             g_disp_cache[cidx].addr = target_pc;
             g_disp_cache[cidx].fn = fn;
+            g_disp_cache[cidx].mod_id = mod_id;
         }
     }
     if (fn) {
+        if (g_ovl_trace && target_pc >= 0x8009FC00U && g_ovl_trace_count < 64) {
+            g_ovl_trace_count++;
+            debugf("[OVL TRACE] call 0x%08lX -> %s (active=%s)\n",
+                   (unsigned long)target_pc, psx_mod_name((psx_mod_id_t)mod_id),
+                   psx_mod_name(g_active_ovl));
+        }
         fn(cpu);
         return;
     }
@@ -1275,8 +1428,8 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
     if (g_num_stub_hits < MAX_STUB_HITS) {
         g_stub_hits[g_num_stub_hits++] = (stub_hit_t){ target_pc, 1 };
     }
-    debugf("[STUB] Unimplemented PSX call 0x%08lX (a0=0x%08lX a1=0x%08lX ra=0x%08lX)\n",
-           (unsigned long)target_pc, (unsigned long)cpu->r[4],
+    debugf("[STUB] Unimplemented PSX call 0x%08lX (active=%s a0=0x%08lX a1=0x%08lX ra=0x%08lX)\n",
+           (unsigned long)target_pc, psx_mod_name(g_active_ovl), (unsigned long)cpu->r[4],
            (unsigned long)cpu->r[5], (unsigned long)cpu->r[31]);
     cpu->r[2] = 0;
 }
@@ -1342,6 +1495,12 @@ void psx_aot_init(void) {
     memset(psx_spad, 0, sizeof(psx_spad));
     memset(g_fn_table, 0, sizeof(g_fn_table));
     memset(g_disp_cache, 0, sizeof(g_disp_cache));
+    if (g_ovl_dl_handle) {
+        dlclose(g_ovl_dl_handle);
+        g_ovl_dl_handle = NULL;
+    }
+    g_active_ovl = PSX_MOD_NONE;
+    g_ovl_trace_count = 0;
     memset(g_vram_row_gen, 0, sizeof(g_vram_row_gen));
     memset(g_tex_cache, 0, sizeof(g_tex_cache));
     g_tex_cache_arena_off = 0;
@@ -1399,7 +1558,6 @@ void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
         m23_set_stage("0/11: psx_aot_init");
         psx_aot_init();
         slus_register_dispatch();
-        kok_register_dispatch();
         psx_register_n64_stubs();
 
         FILE *f = fopen("rom:/disc/slus_013.63", "rb");
@@ -1445,6 +1603,68 @@ void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
     if (out_census) data_cache_hit_writeback(out_census, sizeof(*out_census));
 }
 
+void psx_run_bloco1_ovl_proof(void) {
+    psx_frame_census_t c1;
+    memset(&c1, 0, sizeof(c1));
+    debugf("\n=== BLOCO 1 OVERLAY SWITCH PROOF ===\n");
+    psx_set_ovl_trace(1);
+    psx_run_marco23_first_frame(&c1);
+    debugf("[B1] KOK frame1: err=%d otag=%lu prims=%lu sprt=%lu unimpl=%lu wram128=0x%08lX wram8=0x%08lX free=%lu\n",
+           c1.error_code, (unsigned long)c1.otag_num, (unsigned long)c1.total_prims,
+           (unsigned long)c1.sprt_drawn, (unsigned long)psx_get_unimpl_stub_count(),
+           (unsigned long)c1.wram_fnv1a_128k, (unsigned long)c1.wram_fnv1a_8k,
+           (unsigned long)c1.min_free_bytes);
+
+    debugf("[B1] Check while KOK active: 0x800A0604=%s, 0x8009FF18=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A0604U)),
+           psx_mod_name(psx_lookup_module(0x8009FF18U)));
+
+    /* Switch KOK -> KAZ and make a real KAZ call */
+    psx_set_ovl_trace(1);
+    psx_switch_overlay(PSX_MOD_KAZ);
+    debugf("[B1] Check while KAZ active: 0x800A0604=%s, 0x8009FF18=%s, 0x800A032C=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A0604U)),
+           psx_mod_name(psx_lookup_module(0x8009FF18U)),
+           psx_mod_name(psx_lookup_module(0x800A032CU)));
+    psx_cpu_t cpu;
+    memset(&cpu, 0, sizeof(cpu));
+    cpu.r[29] = 0x801FFF00U;
+    psx_dispatch_call(&cpu, 0x800A032CU);
+
+    /* Cycle MENU -> MOVIE -> MC_READ (BTL 2.15 MiB DSO awaits Bloco 2 ROM headroom for uncompressed DSO) */
+    psx_switch_overlay(PSX_MOD_MENU);
+    debugf("[B1] Check while MENU active: 0x800A0488=%s, 0x800A032C=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A0488U)),
+           psx_mod_name(psx_lookup_module(0x800A032CU)));
+    psx_switch_overlay(PSX_MOD_MOVIE);
+    debugf("[B1] Check while MOVIE active: 0x8009FDE4=%s, 0x800A0488=%s\n",
+           psx_mod_name(psx_lookup_module(0x8009FDE4U)),
+           psx_mod_name(psx_lookup_module(0x800A0488U)));
+    psx_switch_overlay(PSX_MOD_MC_READ);
+    debugf("[B1] Check while MC_READ active: 0x800A1360=%s, 0x8009FDE4=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A1360U)),
+           psx_mod_name(psx_lookup_module(0x8009FDE4U)));
+
+    /* Switch back to KOK and re-run frame 1 */
+    psx_frame_census_t c2;
+    memset(&c2, 0, sizeof(c2));
+    psx_set_ovl_trace(1);
+    psx_run_marco23_first_frame(&c2);
+    debugf("[B1] KOK frame2 (after full cycle): err=%d otag=%lu prims=%lu sprt=%lu unimpl=%lu wram128=0x%08lX wram8=0x%08lX free=%lu\n",
+           c2.error_code, (unsigned long)c2.otag_num, (unsigned long)c2.total_prims,
+           (unsigned long)c2.sprt_drawn, (unsigned long)psx_get_unimpl_stub_count(),
+           (unsigned long)c2.wram_fnv1a_128k, (unsigned long)c2.wram_fnv1a_8k,
+           (unsigned long)c2.min_free_bytes);
+    psx_set_ovl_trace(0);
+    debugf("=== END BLOCO 1 PROOF ===\n");
+#ifdef BLOCO1_OVL_PROOF
+    /* Flush ares 4 KiB stdio pipe buffer when stdout is redirected to a file */
+    for (int i = 0; i < 70; i++) {
+        debugf("[FLUSH %02d] ------------------------------------------------------------\n", i);
+    }
+#endif
+}
+
 void psx_run_marco24_field(psx_field_stats_t *out_stats) {
     if (out_stats) memset(out_stats, 0, sizeof(*out_stats));
     g_marco24_stats = out_stats;
@@ -1470,7 +1690,6 @@ void psx_run_marco24_field(psx_field_stats_t *out_stats) {
         snprintf(g_stage_name, sizeof(g_stage_name), "0/11: psx_aot_init");
         psx_aot_init();
         slus_register_dispatch();
-        kok_register_dispatch();
         psx_register_n64_stubs();
 
         FILE *f = fopen("rom:/disc/slus_013.63", "rb");

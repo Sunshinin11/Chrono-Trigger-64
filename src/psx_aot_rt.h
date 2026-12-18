@@ -24,8 +24,29 @@ extern uint16_t *psx_vram;
 extern uint32_t g_prof_rd_cnt;
 extern uint32_t g_prof_wr_cnt;
 
+typedef enum {
+    PSX_MOD_NONE = 0,
+    PSX_MOD_SLUS,
+    PSX_MOD_STUB,
+    PSX_MOD_KOK,
+    PSX_MOD_KAZ,
+    PSX_MOD_BTL,
+    PSX_MOD_MENU,
+    PSX_MOD_MOVIE,
+    PSX_MOD_MC_READ,
+    PSX_MOD_COUNT
+} psx_mod_id_t;
+
 void psx_aot_init(void);
 void psx_register_fn(uint32_t addr, psx_fn_t fn);
+void psx_register_module_fn(psx_mod_id_t mod, uint32_t addr, psx_fn_t fn);
+void psx_unregister_module(psx_mod_id_t mod);
+void psx_switch_overlay(psx_mod_id_t ovl);
+psx_mod_id_t psx_get_active_overlay(void);
+psx_mod_id_t psx_lookup_module(uint32_t addr);
+const char *psx_mod_name(psx_mod_id_t mod);
+void psx_set_ovl_trace(int enable);
+void psx_run_bloco1_ovl_proof(void);
 void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc);
 
 uint8_t *psx_ptr(uint32_t addr);
