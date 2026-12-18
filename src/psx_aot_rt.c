@@ -192,6 +192,7 @@ uint32_t g_psx_tick_fast = 0;
 
 static uint8_t *g_tex_arena = NULL;
 static uint32_t g_tex_arena_off = 0;
+volatile uint32_t g_m23_fb_addr = 0;
 #define TEX_ARENA_SIZE (512 * 1024)
 
 static void m23_draw_breadcrumb(void) {
@@ -580,6 +581,7 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     rdpq_clear(RGBA32(0, 0, 0, 255));
 
     uint32_t cur_tpage = 0;
+    uint32_t cur_abr = 0;
     int off_x = 0, off_y = 0;
     uint32_t p = ot_addr & 0x00FFFFFFU;
     int guard = 0;
@@ -594,7 +596,7 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 c->mode_count++;
                 uint32_t w = psx_rd32(addr + 4);
                 uint8_t cmd = (uint8_t)(w >> 24);
-                if (cmd == 0xE1U) cur_tpage = w & 0x1FFU;
+                if (cmd == 0xE1U) { cur_tpage = w & 0x1FFU; cur_abr = (w >> 5) & 3U; }
                 else if (cmd == 0xE5U) {
                     off_x = (int)(w & 0x7FFU); if (off_x & 0x400) off_x -= 0x800;
                     off_y = (int)((w >> 11) & 0x7FFU); if (off_y & 0x400) off_y -= 0x800;
@@ -643,8 +645,23 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 } else {
                     int cx0 = x0 < 0 ? 0 : x0, cy0 = y0 < 0 ? 0 : y0;
                     int cx1 = (x0 + w) > 320 ? 320 : (x0 + w), cy1 = (y0 + h) > 240 ? 240 : (y0 + h);
-                    rdpq_set_mode_fill(RGBA32(cr, cg, cb, 255));
-                    rdpq_fill_rectangle(cx0, cy0, cx1, cy1);
+                    if (code & 0x02U) {
+                        rdpq_set_mode_standard();
+                        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+                        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+                        if (cur_abr == 2U) {
+                            /* PSX subtractive fade (B - F): blend black with alpha = F */
+                            uint8_t a = (uint8_t)((cr + cg + cb) / 3U);
+                            rdpq_set_prim_color(RGBA32(0, 0, 0, a));
+                        } else {
+                            uint8_t a = (cur_abr == 3U) ? 64 : 128;
+                            rdpq_set_prim_color(RGBA32(cr, cg, cb, a));
+                        }
+                        rdpq_fill_rectangle(cx0, cy0, cx1, cy1);
+                    } else {
+                        rdpq_set_mode_fill(RGBA32(cr, cg, cb, 255));
+                        rdpq_fill_rectangle(cx0, cy0, cx1, cy1);
+                    }
                     c->tile_drawn++;
                 }
             } else if ((code & 0xE0U) == 0x20U) {
@@ -686,6 +703,9 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     }
     rdpq_sync_pipe();
     rdpq_detach_show();
+    rspq_wait();
+    g_m23_fb_addr = (uint32_t)(uintptr_t)disp->buffer;
+    data_cache_hit_writeback((void *)&g_m23_fb_addr, 4);
     return true;
 }
 

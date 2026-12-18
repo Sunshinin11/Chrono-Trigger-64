@@ -281,7 +281,7 @@ int main(void) {
                 graphics_draw_text(disp, 16, 158, line);
                 graphics_draw_text(disp, 16, 212, "B/Start: Back to Title");
             } else {
-                draw_header(disp, "MARCO 2.3 - FIRST FIELD FRAME CENSUS");
+                draw_header(disp, "MARCO 2.3 - FIELD FRAME CENSUS");
             snprintf(line, sizeof(line), "OT #%lu @ 0x%08lX | Prims: %lu",
                      (unsigned long)g_m23.otag_num, (unsigned long)g_m23.ot_addr, (unsigned long)g_m23.total_prims);
             graphics_draw_text(disp, 16, 42, line);
