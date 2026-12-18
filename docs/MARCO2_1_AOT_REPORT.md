@@ -7,8 +7,8 @@ Gerado automaticamente por `tools/mips2c.py` a partir dos blobs locais do usuár
 | Módulo | Faixa de Código | Funções Geradas | Instruções | `JALR` Indiretos | Opcodes Não Tratados |
 |---|---|---:|---:|---:|---:|
 | `SLUS` | `0x80035E90..0x80047F30` | 317 | 17,672 | 9 | 0 |
-| `KOK` | `0x800A0604..0x80110564` | 1248 | 114,619 | 8 | 0 |
-| `KAZ` | `0x8009FF18..0x800DA328` | 778 | 59,631 | 1 | 0 |
+| `KOK` | `0x800A0604..0x80110564` | 1250 | 114,619 | 8 | 0 |
+| `KAZ` | `0x8009FF18..0x800DA328` | 783 | 59,631 | 1 | 0 |
 | `MOVIE` | `0x8009FDE4..0x800A0DC4` | 11 | 1,014 | 1 | 0 |
 | `MC_READ` | `0x800A1360..0x800ABA1C` | 172 | 10,502 | 12 | 0 |
 

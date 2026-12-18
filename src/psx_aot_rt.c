@@ -192,6 +192,7 @@ static psx_cpu_t *g_irq_cpu_ptr = NULL;
 static char g_stage_name[48] = "0/11: Init";
 static char g_error_msg[80] = "";
 static int g_error_code = 0;
+
 uint32_t g_psx_tick_fast = 0;
 
 static uint8_t *g_tex_arena = NULL;
@@ -320,6 +321,7 @@ static void stub_vsync(psx_cpu_t *cpu) {
     if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
     if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
     psx_wr16(0x8002E0F0U, snes);
+    psx_wr8(0x8002E0F6U, (uint8_t)(snes >> 8)); /* KOK D-Pad/B/Start byte */
     psx_wr16(0x80032218U, snes);
     if (g_marco24_active && (held.z || (held.l && held.r))) {
         g_marco24_active = 0;
@@ -781,9 +783,11 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
         }
         if (g_marco24_stats) {
+            uint8_t p_off = psx_rd8(0x8002E197U);
+            if (p_off >= 0x80U) p_off = 0x02U;
             g_marco24_stats->current_map_id = psx_rd16(0x8002E100U);
-            g_marco24_stats->player_x = psx_rd16(0x8002F802U);
-            g_marco24_stats->player_y = psx_rd16(0x8002F882U);
+            g_marco24_stats->player_x = psx_rd16(0x8002F800U + p_off);
+            g_marco24_stats->player_y = psx_rd16(0x8002F880U + p_off);
             struct mallinfo mi = mallinfo();
             uint32_t free_b = (uint32_t)mi.fordblks;
             if (g_marco24_stats->min_free_bytes == 0 || free_b < g_marco24_stats->min_free_bytes) {
@@ -896,7 +900,12 @@ static void stub_cd_load(psx_cpu_t *cpu) {
     else if (strstr(name, "SUBMAP.DAT")) m23_set_stage("6/11: Loading SUBMAP.DAT");
     else if (strstr(name, "MONSTER.DAT")) m23_set_stage("7/11: Loading MONSTER.DAT");
     else if (strstr(name, "ROM.BIN")) m23_set_stage("8/11: Loading ROM.BIN");
-    else if (strstr(name, "PLYRCHR.BIN")) m23_set_stage("9/11: Loading PLYRCHR.BIN");
+    else if (strstr(name, "PLYRCHR.BIN")) {
+        m23_set_stage("9/11: Loading PLYRCHR.BIN");
+        if (g_vrambin_bypassed) {
+            psx_wr8(0x80010000U, 0x0CU); /* WRAM2 7F0000 storyline = 0x0C (awake, free movement) */
+        }
+    }
 
     /* TODO(Marco 2.3-bypass): Temporary Option A bypass of MOVIE.BIN / MC_READ.BIN.
      * Injects documented New Game WRAM state after VRAMBIN.BIN loads. */
@@ -906,12 +915,19 @@ static void stub_cd_load(psx_cpu_t *cpu) {
         if (!g_vrambin_bypassed) {
             g_vrambin_bypassed = 1;
             psx_wr32(0x8006258CU, 255U);
-            psx_wr16(0x8002E100U, 0x0002U); /* WRAM0 map_id = 0x0002 (Crono's House) */
+            psx_wr16(0x8002E100U, 0x0002U); /* WRAM0 map_id = 0x0002 (Crono's Room) */
+            psx_wr8(0x8002E102U, 0x18U);    /* WRAM0 spawn X tile = 24 (open floor in Crono's Room) */
+            psx_wr8(0x8002E103U, 0x08U);    /* WRAM0 spawn Y tile = 8 */
+            psx_wr8(0x8002E104U, 0x01U);    /* WRAM0 facing = down */
             psx_wr8(0x8002E117U, 0x20U);    /* WRAM0 field active (no transition pending) */
             psx_wr8(0x8002E19DU, 0x80U);    /* WRAM0 no map exit pending */
-            psx_wr8(0x80020980U, 0x00U);    /* WRAM2 party[0] = Crono */
-            psx_wr8(0x80020981U, 0xFFU);    /* WRAM2 party[1] = empty */
-            psx_wr8(0x80020982U, 0xFFU);    /* WRAM2 party[2] = empty */
+            psx_wr8(0x8002E197U, 0x00U);    /* WRAM0 party[0] = Crono (KOK updates entity offset) */
+            psx_wr8(0x8002E199U, 0x80U);    /* WRAM0 party[1] = empty */
+            psx_wr8(0x8002E19BU, 0x80U);    /* WRAM0 party[2] = empty */
+            psx_wr8(0x80010000U, 0x0CU);    /* WRAM2 7F0000 storyline = 0x0C (awake, free movement) */
+            psx_wr8(0x8002E980U, 0x00U);    /* WRAM0 7E2980 party[0] = Crono */
+            psx_wr8(0x8002E981U, 0xFFU);    /* WRAM0 7E2981 party[1] = empty */
+            psx_wr8(0x8002E982U, 0xFFU);    /* WRAM0 7E2982 party[2] = empty */
             psx_wr8(0x8002098FU, 0x00U);    /* CFG_MUSIC = SNES echo */
             psx_wr8(0x80020990U, 0x20U);    /* CFG_FLAGS = cursor memory */
             psx_wr8(0x80020991U, 0x03U);    /* CFG_MSG = speed 3 */

@@ -297,6 +297,23 @@ def translate_insn(insn, pc, f_start, f_end, ext_calls, unhandled, jalr_sites, r
 def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC00, extra_seeds=None):
     funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
     func_set = {s for s, _ in funcs}
+    # Ensure any cross-function J/branch target inside [c_start, c_end) is also a registered function entry
+    cross_seeds = set(extra_seeds or [])
+    for f_start, f_end in funcs:
+        for i in range((f_start - base_addr) // 4, (f_end - base_addr) // 4):
+            insn = struct.unpack_from("<I", code, i * 4)[0]
+            pc = base_addr + i * 4
+            op = (insn >> 26) & 0x3F
+            tgt = None
+            if op in (0x01, 0x04, 0x05, 0x06, 0x07):
+                tgt = pc + 4 + s16(insn & 0xFFFF) * 4
+            elif op == 0x02:
+                tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
+            if tgt is not None and c_start <= tgt < c_end and not (f_start <= tgt < f_end) and tgt not in func_set:
+                cross_seeds.add(tgt)
+    if cross_seeds - set(extra_seeds or []):
+        funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=cross_seeds)
+        func_set = {s for s, _ in funcs}
     ext_calls = Counter()
     unhandled = []
     jalr_sites = []
