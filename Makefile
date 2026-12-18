@@ -11,7 +11,7 @@ N64_ROM_EXPANSIONPAK = required
 N64_MKDFS_ROOT = build/romfs
 
 CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
-N64_CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
+N64_CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated
 
 OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o $(BUILD_DIR)/psx_snes_bridge.o $(BUILD_DIR)/sntp_player.o \
        $(BUILD_DIR)/psx_aot_rt.o $(BUILD_DIR)/slus_aot.o
@@ -19,11 +19,20 @@ OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o $(BUILD_DIR)/psx_snes_bridge.
 OVL_NAMES = kok kaz btl menu movie mc_read
 DSOS      = $(patsubst %,$(N64_MKDFS_ROOT)/ovl/%.dso,$(OVL_NAMES))
 
-all: ct64.z64 verify_rom
+all: romfs aot ct64.z64 verify_rom
+
+romfs:
+	py tools/build_romfs.py
+
+aot: build/generated/slus_aot.c
+
+build/generated/slus_aot.c:
+	py tools/mips2c.py
 
 ct64.z64: $(BUILD_DIR)/ct64.elf $(BUILD_DIR)/ct64.dfs $(BUILD_DIR)/ct64.msym
 
-$(BUILD_DIR)/ct64.dfs: $(DSOS)
+DFS_MEDIA := $(sort $(wildcard $(N64_MKDFS_ROOT)/* $(N64_MKDFS_ROOT)/*/* $(N64_MKDFS_ROOT)/*/*/*))
+$(BUILD_DIR)/ct64.dfs: $(DSOS) $(DFS_MEDIA)
 
 $(BUILD_DIR)/ct64.externs: $(DSOS)
 	@mkdir -p $(dir $@)
@@ -53,6 +62,8 @@ $(BUILD_DIR)/dso/%_aot.o: build/generated/%_aot.c src/psx_aot_rt.h
 	@mkdir -p $(dir $@)
 	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
 
+$(N64_MKDFS_ROOT)/ovl/btl.dso: N64_ROM_DSOCOMPRESS = 0
+
 $(DSOS): $(N64_MKDFS_ROOT)/ovl/%.dso: $(BUILD_DIR)/dso/%_aot.o $(N64_LIBDIR)/dso.ld
 	$(eval DSO_ELF=$(BUILD_DIR)/dso_elf/$*.elf)
 	@mkdir -p $(dir $@) $(dir $(DSO_ELF))
@@ -63,7 +74,7 @@ $(DSOS): $(N64_MKDFS_ROOT)/ovl/%.dso: $(BUILD_DIR)/dso/%_aot.o $(N64_LIBDIR)/dso
 	$(N64_SYM) --all $(DSO_ELF) $(BUILD_DIR)/dso_elf/$*.dso.sym
 
 verify_rom: ct64.z64
-	py tools/verify_rom.py ct64.z64
+	py tools/verify_rom.py ct64.z64 $(N64_MKDFS_ROOT)
 
 clean:
 	rm -rf $(BUILD_DIR) ct64.z64 $(N64_MKDFS_ROOT)/ovl

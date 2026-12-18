@@ -477,6 +477,7 @@ static void m23_abort(int code, const char *msg) {
     if (g_marco23_active || g_marco24_active) {
         g_marco23_active = 0;
         g_marco24_active = 0;
+        g_ovl_call_depth = 0;
         longjmp(g_marco23_exit_jb, code ? code : 2);
     }
 }
@@ -1298,6 +1299,80 @@ static void stub_cd_load(psx_cpu_t *cpu) {
         if (*q == '\\') *q = '/';
         else if (*q >= 'A' && *q <= 'Z') *q += 32;
     }
+    if (strstr(path, "/submap.dat") || strstr(path, "/monster.dat")) {
+        const char *pak_path = strstr(path, "/submap.dat")
+                                   ? "/disc/data/submap.pak"
+                                   : "/disc/data/monster.pak";
+        int fd = dfs_open(pak_path);
+        if (fd < 0) {
+            char msg[80];
+            snprintf(msg, sizeof(msg), "Missing CTPK file: %.48s", pak_path);
+            m23_abort(3, msg);
+            return;
+        }
+        uint32_t hdr[4];
+        if (dfs_read(hdr, 4, 4, fd) != 16 || hdr[0] != 0x4354504BU) {
+            dfs_close(fd);
+            m23_abort(3, "Invalid CTPK header");
+            return;
+        }
+        uint32_t rec_sect = hdr[1];
+        uint32_t nrec     = hdr[2];
+        uint32_t uniq_cnt = hdr[3];
+        if (dst == 0) { dst = g_heap_cursor; g_heap_cursor += 64 * 1024; }
+        uint8_t *dp = psx_ptr(dst);
+        size_t loaded = 0;
+        if (dp && nsect > 0) {
+            uint32_t rec_bytes = rec_sect * 2048U;
+            static uint8_t s_pak_raw[23 * 2048];
+            uint32_t req_off = (uint32_t)off;
+            uint32_t rem_sect = (uint32_t)nsect;
+            while (rem_sect > 0) {
+                uint32_t rec_idx = req_off / rec_sect;
+                uint32_t sub_sect = req_off % rec_sect;
+                uint32_t take_sect = rec_sect - sub_sect;
+                if (take_sect > rem_sect) take_sect = rem_sect;
+                if (rec_idx >= nrec) break;
+
+                uint32_t uidx = 0;
+                dfs_seek(fd, (int)(16U + rec_idx * 4U), SEEK_SET);
+                dfs_read(&uidx, 1, 4, fd);
+
+                uint32_t uoff = 0, ucsize = 0;
+                uint32_t tbl_base = 16U + nrec * 4U;
+                dfs_seek(fd, (int)(tbl_base + uidx * 4U), SEEK_SET);
+                dfs_read(&uoff, 1, 4, fd);
+                dfs_seek(fd, (int)(tbl_base + uniq_cnt * 4U + uidx * 4U), SEEK_SET);
+                dfs_read(&ucsize, 1, 4, fd);
+
+                memset(s_pak_raw, 0, rec_bytes);
+                if (ucsize > 0 && ucsize <= rec_bytes) {
+                    dfs_seek(fd, (int)uoff, SEEK_SET);
+                    dfs_read(s_pak_raw, 1, (int)ucsize, fd);
+                }
+                size_t copy_bytes = take_sect * 2048U;
+                memcpy(dp + loaded, s_pak_raw + sub_sect * 2048U, copy_bytes);
+                loaded += copy_bytes;
+                req_off += take_sect;
+                rem_sect -= take_sect;
+            }
+        }
+        dfs_close(fd);
+        debugf("[CD->CART] '%s' (CTPK) -> 0x%08lX nsect=%ld off=%ld (%u B) head=%08lX\n",
+               name, (unsigned long)dst, (long)nsect, (long)off, (unsigned int)loaded,
+               (unsigned long)psx_rd32(dst));
+        if (g_marco24_active && g_kok_bypass_done && g_marco24_stats &&
+            g_marco24_stats->frames > 2 && strstr(name, "SUBMAP.DAT")) {
+            g_marco24_stats->transition_detected = true;
+            snprintf(g_marco24_stats->transition_info, sizeof(g_marco24_stats->transition_info),
+                     "SUBMAP off=%ld (%u B)", (long)off, (unsigned int)loaded);
+        }
+        if (strstr(name, "SUBMAP.DAT")) m23_set_stage("6/11: Loading SUBMAP.DAT");
+        else if (strstr(name, "MONSTER.DAT")) m23_set_stage("7/11: Loading MONSTER.DAT");
+        cpu->r[2] = dst;
+        return;
+    }
+
     FILE *f = fopen(path, "rb");
     if (!f) {
         char msg[80];
@@ -1618,6 +1693,7 @@ void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
     }
     g_irq_cpu_ptr = NULL;
     g_marco23_active = 0;
+    g_ovl_call_depth = 0;
     if (out_census) data_cache_hit_writeback(out_census, sizeof(*out_census));
 }
 
@@ -1649,11 +1725,15 @@ void psx_run_bloco1_ovl_proof(void) {
     cpu.r[29] = 0x801FFF00U;
     psx_dispatch_call(&cpu, 0x800A032CU);
 
-    /* Cycle MENU -> MOVIE -> MC_READ (BTL 2.15 MiB DSO awaits Bloco 2 ROM headroom for uncompressed DSO) */
-    psx_switch_overlay(PSX_MOD_MENU);
-    debugf("[B1] Check while MENU active: 0x800A0488=%s, 0x800A032C=%s\n",
-           psx_mod_name(psx_lookup_module(0x800A0488U)),
+    /* Cycle BTL -> MENU -> MOVIE -> MC_READ */
+    psx_switch_overlay(PSX_MOD_BTL);
+    debugf("[B1] Check while BTL active: 0x800A1474=%s, 0x800A032C=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A1474U)),
            psx_mod_name(psx_lookup_module(0x800A032CU)));
+    psx_switch_overlay(PSX_MOD_MENU);
+    debugf("[B1] Check while MENU active: 0x800A0488=%s, 0x800A1474=%s\n",
+           psx_mod_name(psx_lookup_module(0x800A0488U)),
+           psx_mod_name(psx_lookup_module(0x800A1474U)));
     psx_switch_overlay(PSX_MOD_MOVIE);
     debugf("[B1] Check while MOVIE active: 0x8009FDE4=%s, 0x800A0488=%s\n",
            psx_mod_name(psx_lookup_module(0x8009FDE4U)),
@@ -1730,6 +1810,7 @@ void psx_run_marco24_field(psx_field_stats_t *out_stats) {
         out_stats->last_fn = g_last_fn;
         out_stats->last_ra = g_last_ra;
     }
+    g_ovl_call_depth = 0;
     if (out_stats) {
         out_stats->unimpl_count = g_unimpl_count;
         out_stats->last_unimpl = g_last_unimpl;
