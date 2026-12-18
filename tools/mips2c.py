@@ -130,6 +130,45 @@ def discover_functions(code, base_addr, extra_seeds=None):
         if base_addr + code_start_idx * 4 <= val < base_addr + code_end_idx * 4 and (val & 3) == 0:
             starts.add(val)
 
+    # Second pass: add any J / intra-module branch target that falls outside its function
+    c_lo = base_addr + code_start_idx * 4
+    c_hi = base_addr + code_end_idx * 4
+    for _pass in range(2):
+        sorted_starts = sorted(starts)
+        extra_tgts = set()
+        for idx, f_start in enumerate(sorted_starts):
+            f_limit = sorted_starts[idx + 1] if idx + 1 < len(sorted_starts) else c_hi
+            i_start = (f_start - base_addr) // 4
+            i_limit = (f_limit - base_addr) // 4
+            max_branch = i_start
+            i_end = i_limit
+            for i in range(i_start, i_limit):
+                insn = struct.unpack_from("<I", code, i * 4)[0]
+                op = (insn >> 26) & 0x3F
+                if op in (0x01, 0x04, 0x05, 0x06, 0x07):
+                    tgt = i + 1 + s16(insn & 0xFFFF)
+                    if i_start <= tgt < i_limit and tgt > max_branch:
+                        max_branch = tgt
+                elif insn == 0x03E00008 and i >= max_branch:
+                    i_end = min(i_limit, i + 2)
+                    break
+            f_end = base_addr + i_end * 4
+            for i in range(i_start, i_end):
+                insn = struct.unpack_from("<I", code, i * 4)[0]
+                pc = base_addr + i * 4
+                op = (insn >> 26) & 0x3F
+                if op in (0x01, 0x04, 0x05, 0x06, 0x07):
+                    tgt = pc + 4 + s16(insn & 0xFFFF) * 4
+                    if c_lo <= tgt < c_hi and not (f_start <= tgt < f_end):
+                        extra_tgts.add(tgt)
+                elif op == 0x02:
+                    tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
+                    if c_lo <= tgt < c_hi and not (f_start <= tgt < f_end):
+                        extra_tgts.add(tgt)
+        if not extra_tgts:
+            break
+        starts |= extra_tgts
+
     sorted_starts = sorted(starts)
     funcs = []
     for idx, f_start in enumerate(sorted_starts):
@@ -255,13 +294,20 @@ def translate_insn(insn, pc, f_start, f_end, ext_calls, unhandled, jalr_sites, r
     unhandled.append((pc, insn, f"OP_0x{op:02X}"))
     return f"PSX_UNHANDLED_OP(0x{pc:08X}U, 0x{insn:08X}U);", None
 
-def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None):
+def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC00, extra_seeds=None):
     funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
     func_set = {s for s, _ in funcs}
     ext_calls = Counter()
     unhandled = []
     jalr_sites = []
     total_insns = 0
+
+    # Collect all code-address pointers stored in .rdata (before c_start) for JR switch tables
+    rdata_ptrs = set()
+    for off in range(0, max(0, c_start - base_addr), 4):
+        w = struct.unpack_from("<I", code, off)[0]
+        if c_start <= w < c_end and (w & 3) == 0:
+            rdata_ptrs.add(w)
 
     lines_h = [
         f"#ifndef GENERATED_{name.upper()}_H",
@@ -284,15 +330,19 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
         lines_c.append(f"void {name}_fn_{f_start:08X}(psx_cpu_t *cpu) {{")
         lines_c.append("    uint32_t *r = cpu->r;")
         lines_c.append("    r[0] = 0;")
+        lines_c.append("    PSX_TICK_INSN();")
 
-        # Collect local label targets
-        labels = set()
+        # Collect local label targets (branches, J, and .rdata switch-table pointers inside [f_start, f_end))
+        labels = {p for p in rdata_ptrs if f_start <= p < f_end}
+        has_jr = False
         i_s = (f_start - base_addr) // 4
         i_e = (f_end - base_addr) // 4
         for i in range(i_s, i_e):
             insn = struct.unpack_from("<I", code, i * 4)[0]
             pc = base_addr + i * 4
             op = (insn >> 26) & 0x3F
+            if op == 0x00 and (insn & 0x3F) == 0x08 and ((insn >> 21) & 0x1F) != 31:
+                has_jr = True
             if op in (0x01, 0x04, 0x05, 0x06, 0x07):
                 tgt = pc + 4 + s16(insn & 0xFFFF) * 4
                 if f_start <= tgt < f_end:
@@ -306,7 +356,7 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
         while i < i_e:
             pc = base_addr + i * 4
             if pc in labels:
-                lines_c.append(f"L_{pc:08X}:;")
+                lines_c.append(f"L_{pc:08X}:; PSX_TICK_INSN();")
             insn = struct.unpack_from("<I", code, i * 4)[0]
             total_insns += 1
             stmt, ctrl = translate_insn(insn, pc, f_start, f_end, ext_calls, unhandled, jalr_sites)
@@ -335,7 +385,12 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
                 lines_c.append("    return;")
             elif kind == "JR":
                 rs = stmt[1]
-                lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds_stmt} psx_dispatch_call(cpu, _tgt); return; }}")
+                sw_cases = sorted(p for p in rdata_ptrs if f_start <= p < f_end)
+                if sw_cases:
+                    cases_str = " ".join(f"case 0x{p:08X}U: goto L_{p:08X};" for p in sw_cases)
+                    lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds_stmt} switch (_tgt) {{ {cases_str} default: psx_dispatch_call(cpu, _tgt); return; }} }}")
+                else:
+                    lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds_stmt} psx_dispatch_call(cpu, _tgt); return; }}")
             elif kind == "JALR":
                 rs, rd = stmt[1], stmt[2]
                 lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; r[{rd}] = 0x{pc+8:08X}U; {ds_stmt} psx_dispatch_call(cpu, _tgt); }}")
@@ -350,7 +405,9 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
                 tgt = stmt[1]
                 lines_c.append(f"    r[31] = 0x{pc+8:08X}U;")
                 lines_c.append(f"    {ds_stmt}")
-                if tgt in func_set and tgt not in OVERRIDDEN_SLUS_FUNCS:
+                if tgt == 0x8004AAEC:
+                    lines_c.append("    { psx_jmpbuf_t *_jb = psx_get_jmpbuf(r[4]); _jb->saved = *cpu; int _jr = setjmp(_jb->jb); if (_jr != 0) { *cpu = _jb->saved; } r[2] = (uint32_t)_jr; }")
+                elif tgt in func_set and tgt not in OVERRIDDEN_SLUS_FUNCS:
                     lines_c.append(f"    {name}_fn_{tgt:08X}(cpu);")
                 else:
                     lines_c.append(f"    psx_dispatch_call(cpu, 0x{tgt:08X}U);")
@@ -366,6 +423,9 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
                 lines_c.append("    } }")
             i += 1 if (ds_pc in labels) else 2
 
+        # If function falls through into the next function without JR/J/return, tail-call it
+        if i >= i_e and f_end in func_set:
+            lines_c.append(f"    {name}_fn_{f_end:08X}(cpu);")
         lines_c.append("}\n")
 
     # Emit registration table for this overlay
@@ -406,7 +466,7 @@ def emit_binary(name, code, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None
         "ext_slus": ext_slus,
     }
 
-def emit_overlay(name, bin_path, out_c, out_h, base_addr=0x8009FC30, extra_seeds=None):
+def emit_overlay(name, bin_path, out_c, out_h, base_addr=0x8009FC00, extra_seeds=None):
     with open(bin_path, "rb") as f:
         code = lz16_decompress(f.read())
     return emit_binary(name, code, out_c, out_h, base_addr, extra_seeds=extra_seeds)
@@ -419,19 +479,31 @@ def main():
     with open(r"build\extracted\SLUS_013.63", "rb") as f:
         slus_core = f.read()[0x800 : 0x800 + 0x13B00]
 
-    # Collect SLUS -> overlay JAL targets as seeds
+    # Collect SLUS -> overlay JAL targets AND overlay -> SLUS JAL targets as seeds
     slus_ovl_seeds = set()
     for i in range(len(slus_core) // 4):
         insn = struct.unpack_from("<I", slus_core, i * 4)[0]
         if ((insn >> 26) & 0x3F) in (0x02, 0x03):
             pc = 0x80034500 + i * 4
             tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
-            if 0x8009FC30 <= tgt <= 0x80120000:
+            if 0x8009FC00 <= tgt <= 0x80120000:
                 slus_ovl_seeds.add(tgt)
+
+    ovl_slus_seeds = {0x80035E98, 0x80035F54}
+    for ovl_path in (r"build\extracted\GAME1\KOK.BIN", r"build\extracted\GAME1\KAZ.BIN"):
+        with open(ovl_path, "rb") as f:
+            ovl_code = lz16_decompress(f.read())
+        for i in range(len(ovl_code) // 4):
+            insn = struct.unpack_from("<I", ovl_code, i * 4)[0]
+            if ((insn >> 26) & 0x3F) == 0x03:
+                pc = 0x8009FC00 + i * 4
+                tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
+                if 0x80035E90 <= tgt < 0x80048000:
+                    ovl_slus_seeds.add(tgt)
 
     slus_info = emit_binary("slus", slus_core,
                 os.path.join(args.out, "slus_aot.c"), os.path.join(args.out, "slus_aot.h"),
-                base_addr=0x80034500)
+                base_addr=0x80034500, extra_seeds=ovl_slus_seeds)
 
     kok_info = emit_overlay("kok", r"build\extracted\GAME1\KOK.BIN",
                  os.path.join(args.out, "kok_aot.c"), os.path.join(args.out, "kok_aot.h"),
@@ -439,6 +511,18 @@ def main():
     kaz_info = emit_overlay("kaz", r"build\extracted\GAME1\KAZ.BIN",
                  os.path.join(args.out, "kaz_aot.c"), os.path.join(args.out, "kaz_aot.h"),
                  extra_seeds=slus_ovl_seeds)
+
+    with open(r"build\extracted\GAME2\MOVIE.BIN", "rb") as f:
+        movie_raw = f.read()
+    movie_info = emit_binary("movie", movie_raw,
+                 os.path.join(args.out, "movie_aot.c"), os.path.join(args.out, "movie_aot.h"),
+                 base_addr=0x8009FC00)
+
+    with open(r"build\extracted\GAME2\MC_READ.BIN", "rb") as f:
+        mc_read_raw = f.read()
+    mcread_info = emit_binary("mc_read", mc_read_raw,
+                 os.path.join(args.out, "mc_read_aot.c"), os.path.join(args.out, "mc_read_aot.h"),
+                 base_addr=0x8009FC00)
 
     # Write formal Marco 2.1 AOT coverage report
     slus_lifted_set = set()
@@ -467,7 +551,7 @@ def main():
         "| Módulo | Faixa de Código | Funções Geradas | Instruções | `JALR` Indiretos | Opcodes Não Tratados |",
         "|---|---|---:|---:|---:|---:|",
     ]
-    for inf in (slus_info, kok_info, kaz_info):
+    for inf in (slus_info, kok_info, kaz_info, movie_info, mcread_info):
         md.append(f"| `{inf['name']}` | `0x{inf['c_start']:08X}..0x{inf['c_end']:08X}` | {inf['funcs']} | {inf['insns']:,} | {len(inf['jalr_sites'])} | {len(inf['unhandled'])} |")
 
     md += [

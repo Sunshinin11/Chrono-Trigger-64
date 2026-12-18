@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <setjmp.h>
 
 #define PSX_RAM_SIZE  (2 * 1024 * 1024)
 #define PSX_SPAD_SIZE 1024
@@ -41,8 +42,45 @@ void     psx_swr(uint32_t addr, uint32_t rt);
 void PSX_SYSCALL(uint32_t pc);
 void PSX_UNHANDLED_OP(uint32_t pc, uint32_t insn);
 
+#ifdef PSX_HOST_TRACE
+void psx_host_tick_insn(void);
+#define PSX_TICK_INSN() psx_host_tick_insn()
+#else
+#define PSX_TICK_INSN() ((void)0)
+#endif
+
 uint32_t psx_get_unimpl_stub_count(void);
 uint32_t psx_get_last_unimpl_stub(void);
 uint32_t psx_get_otag_draw_count(void);
+
+typedef struct {
+    uint32_t addr;
+    psx_cpu_t saved;
+    jmp_buf jb;
+} psx_jmpbuf_t;
+
+psx_jmpbuf_t *psx_get_jmpbuf(uint32_t addr);
+
+typedef struct {
+    uint32_t otag_num;
+    uint32_t ot_addr;
+    uint32_t total_prims;
+    uint32_t sprt_total, sprt_drawn, sprt_discarded;
+    uint32_t tile_total, tile_drawn, tile_discarded;
+    uint32_t poly_total, poly_drawn, poly_discarded;
+    uint32_t line_total, line_drawn, line_discarded;
+    uint32_t mode_count;
+    uint32_t other_count;
+    uint32_t discard_offscreen;
+    uint32_t discard_zero_size;
+    uint32_t discard_bad_tex;
+    uint32_t discard_unsupported;
+    uint32_t wram_fnv1a_128k;
+    uint32_t wram_fnv1a_8k;
+    double   boot_to_frame_ms;
+    uint32_t min_free_bytes;
+} psx_frame_census_t;
+
+void psx_run_marco23_first_frame(psx_frame_census_t *out_census);
 
 #endif

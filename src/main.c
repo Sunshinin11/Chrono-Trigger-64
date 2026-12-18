@@ -13,18 +13,22 @@
 
 typedef enum {
     SCR_TITLE = 0,
+    SCR_MARCO23,
     SCR_FIELD_PROOF,
     SCR_EXTRAS,
     SCR_EXTRA_DETAIL,
     SCR_PROOFS,
 } screen_t;
 
+static psx_frame_census_t g_m23;
+
 static const char *k_title_items[] = {
+    "Marco 2.3: KOK AOT First Frame",
     "Field RDP Proof (KOK + SUBMAP[0])",
     "Extras",
     "Spike Proofs & Benchmarks",
 };
-#define NUM_TITLE_ITEMS 3
+#define NUM_TITLE_ITEMS 4
 
 static const char *k_extras_items[] = {
     "Theater (FMV Proof: OP 60s 15fps)",
@@ -173,11 +177,8 @@ int main(void) {
 
     run_overlay_benchmark();
     kok_field_proof_init();
-    sntp_init("rom:/crobgm_s0.bin");
-    psx_aot_init();
-    slus_register_dispatch();
-    kok_register_dispatch();
-    kaz_register_dispatch();
+    /* Lazy-load sntp_init (2.1 MiB) and psx_aot_init (3.0 MiB) on demand
+     * so 8 MiB Expansion Pak has >2 MiB free RAM during Marco 2.3. */
 
     screen_t screen = SCR_TITLE;
     int title_sel = 0;
@@ -193,9 +194,29 @@ int main(void) {
             if (btn.d_up)   title_sel = (title_sel + NUM_TITLE_ITEMS - 1) % NUM_TITLE_ITEMS;
             if (btn.d_down) title_sel = (title_sel + 1) % NUM_TITLE_ITEMS;
             if (btn.a || btn.start) {
-                if (title_sel == 0) screen = SCR_FIELD_PROOF;
-                else if (title_sel == 1) screen = SCR_EXTRAS;
-                else if (title_sel == 2) screen = SCR_PROOFS;
+                if (title_sel == 0) {
+                    if (sntp_is_playing()) sntp_stop();
+                    psx_run_marco23_first_frame(&g_m23);
+                    screen = SCR_MARCO23;
+                }
+                else if (title_sel == 1) screen = SCR_FIELD_PROOF;
+                else if (title_sel == 2) screen = SCR_EXTRAS;
+                else if (title_sel == 3) screen = SCR_PROOFS;
+            }
+        } else if (screen == SCR_MARCO23) {
+            static int m23_stats = 0;
+            if (btn.b || btn.start) {
+                m23_stats = 0;
+                screen = SCR_TITLE;
+            } else if (btn.a) {
+                m23_stats = !m23_stats;
+                if (!m23_stats) {
+                    psx_run_marco23_first_frame(&g_m23);
+                }
+            }
+            if (!m23_stats) {
+                wait_ms(16);
+                continue;
             }
         } else if (screen == SCR_FIELD_PROOF) {
             if (btn.b || btn.start) screen = SCR_TITLE;
@@ -207,6 +228,8 @@ int main(void) {
                 if (extras_sel == 0) {
                     play_fmv_proof();
                 } else if (extras_sel == 1) {
+                    static int sntp_loaded = 0;
+                    if (!sntp_loaded) { sntp_init("rom:/crobgm_s0.bin"); sntp_loaded = 1; }
                     if (sntp_is_playing()) sntp_stop();
                     else sntp_start();
                 } else {
@@ -225,7 +248,35 @@ int main(void) {
         surface_t *disp = display_get();
         char line[96];
 
-        if (screen == SCR_FIELD_PROOF) {
+        if (screen == SCR_MARCO23) {
+            draw_header(disp, "MARCO 2.3 - FIRST FIELD FRAME CENSUS");
+            snprintf(line, sizeof(line), "OT #%lu @ 0x%08lX | Prims: %lu",
+                     (unsigned long)g_m23.otag_num, (unsigned long)g_m23.ot_addr, (unsigned long)g_m23.total_prims);
+            graphics_draw_text(disp, 20, 44, line);
+            snprintf(line, sizeof(line), "SPRT: %lu drawn / %lu total (%lu disc)",
+                     (unsigned long)g_m23.sprt_drawn, (unsigned long)g_m23.sprt_total, (unsigned long)g_m23.sprt_discarded);
+            graphics_draw_text(disp, 20, 62, line);
+            snprintf(line, sizeof(line), "TILE: %lu/%lu  POLY: %lu/%lu  LINE: %lu/%lu",
+                     (unsigned long)g_m23.tile_drawn, (unsigned long)g_m23.tile_total,
+                     (unsigned long)g_m23.poly_drawn, (unsigned long)g_m23.poly_total,
+                     (unsigned long)g_m23.line_drawn, (unsigned long)g_m23.line_total);
+            graphics_draw_text(disp, 20, 78, line);
+            snprintf(line, sizeof(line), "MODE: %lu  OTHER: %lu  UnimplStubs: %lu",
+                     (unsigned long)g_m23.mode_count, (unsigned long)g_m23.other_count,
+                     (unsigned long)psx_get_unimpl_stub_count());
+            graphics_draw_text(disp, 20, 94, line);
+            snprintf(line, sizeof(line), "Discards: off=%lu zero=%lu tex=%lu unsup=%lu",
+                     (unsigned long)g_m23.discard_offscreen, (unsigned long)g_m23.discard_zero_size,
+                     (unsigned long)g_m23.discard_bad_tex, (unsigned long)g_m23.discard_unsupported);
+            graphics_draw_text(disp, 20, 110, line);
+            snprintf(line, sizeof(line), "WRAM128 FNV1a: 0x%08lX  WRAM8: 0x%08lX",
+                     (unsigned long)g_m23.wram_fnv1a_128k, (unsigned long)g_m23.wram_fnv1a_8k);
+            graphics_draw_text(disp, 20, 130, line);
+            snprintf(line, sizeof(line), "Boot->Frame: %.2f ms  MinFreeRAM: %lu B",
+                     g_m23.boot_to_frame_ms, (unsigned long)g_m23.min_free_bytes);
+            graphics_draw_text(disp, 20, 146, line);
+            graphics_draw_text(disp, 20, 212, "A: Back to Frame   B/Start: Title");
+        } else if (screen == SCR_FIELD_PROOF) {
             kok_field_proof_render_rdp(disp);
         } else if (screen == SCR_TITLE) {
             draw_header(disp, "CHRONO TRIGGER 64 (SLUS-01363)");

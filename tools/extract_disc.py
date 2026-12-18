@@ -104,25 +104,17 @@ def main():
         files = parse_iso9660(f)
         print(f"Parsed ISO9660: {len(files)} files")
 
-        # Phase 1 required files
-        extract_targets = [
-            "/SLUS_013.63",
-            "/GAME1/KOK.BIN",
-            "/GAME1/KAZ.BIN",
-            "/GAME1/BTL.BIN",
-            "/GAME1/MENU.BIN",
-            "/GAME2/OMAKE.BIN",
-            "/GAME2/MC_READ.BIN",
-            "/BIN/ROGO.TIM",
-            "/IMAI/8X8E.TIM",
-            "/IMAI/FONT8.TIM",
-            "/SND/CHRONO.VB",
-            "/SND/CROBGM.BIN",
-        ]
-        for p in extract_targets:
+        # Extract all non-STR files (BIN, GAME1, GAME2, SND, IMAI, DATA, ROM.BIN, VRAMBIN.BIN)
+        # so cd_load never encounters missing files.
+        skip_ext = (".STR",)
+        for p in sorted(files):
+            if any(p.upper().endswith(ext) for ext in skip_ext):
+                continue
             rel = p.lstrip("/")
             sz = extract_file(f, files, p, os.path.join(args.out, rel))
-            print(f"  Extracted {p:22s} -> {sz:8,d} B")
+            if not p.startswith("/IMAI/") or p.endswith("FONT8.TIM") or p.endswith("8X8E.TIM"):
+                print(f"  Extracted {p:24s} -> {sz:10,d} B")
+        print(f"  Extracted all {len([p for p in files if not p.upper().endswith('.STR')])} non-STR files.")
 
         # Extract first 60s (9000 sectors @ 150 sect/sec) of /MOVIE/OP.STR for Phase 1 FMV proof
         op_out = os.path.join(args.out, "MOVIE", "OP_60s.str")
