@@ -1,0 +1,37 @@
+#ifndef CT64_CTN_DATA_H
+#define CT64_CTN_DATA_H
+
+#include "ctn_format.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    const ctn_manifest_hdr_t *hdr;
+    const ctn_map_index_t    *maps;
+} ctn_manifest_t;
+
+typedef struct {
+    const ctn_map_hdr_t *hdr;
+    uint16_t             map_id;
+    uint8_t              vw;
+    uint8_t              vh;
+    uint8_t              n_pages_l12;
+    uint8_t              n_pages_l3;
+    uint16_t             n_meta_l12;
+    uint16_t             n_meta_l3;
+    uint16_t             n_exits;
+    uint16_t            *palettes_rgba5551; /* 8 * 16 colors = 128 u16s, 16B aligned */
+    uint8_t             *atlas_l12;        /* n_pages_l12 * 2048 B, 16B aligned */
+    uint8_t             *atlas_l3;         /* n_pages_l3  * 2048 B, 16B aligned */
+    const uint16_t      *quads_l12;        /* n_meta_l12 * 4 u16s */
+    const uint16_t      *quads_l3;         /* n_meta_l3  * 4 u16s */
+    const uint8_t       *layer1;           /* vw * vh */
+    const uint8_t       *layer2;           /* vw * vh */
+    const uint8_t       *layer3;           /* vw * vh */
+    const ctn_exit_t    *exits;
+} ctn_loaded_map_t;
+
+bool ctn_load_manifest(ctn_manifest_t *out);
+bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out);
+
+#endif

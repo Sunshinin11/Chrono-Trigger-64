@@ -70,6 +70,8 @@ EXPECTED_ROMFS_FILES = (
         "s_016.wav64",
         "s_037.wav64",
         "s_052.wav64",
+        "native/manifest.ctn",
+        "native/maps/map_002.ctn",
     ]
 )
 
@@ -282,6 +284,10 @@ def main():
     convert_audio_proofs(os.path.join(args.extracted, "SND", "CHRONO.VB"), args.out, tmp_conv, force=args.force)
     convert_fmv_proof(os.path.join(args.extracted, "MOVIE", "OP_60s.str"), args.out, tmp_conv, force=args.force)
 
+    # Generate native N1+ CTN0/CTM0 packages (manifest.ctn + map_002.ctn)
+    import build_ctn
+    build_ctn.main()
+
     # Verify all expected files exist and are non-empty
     missing = []
     for rel in EXPECTED_ROMFS_FILES:
@@ -307,6 +313,7 @@ def main():
     cat_data = (
         os.path.getsize(os.path.join(args.out, "disc/data/submap.pak"))
         + os.path.getsize(os.path.join(args.out, "disc/data/monster.pak"))
+        + dir_size_bytes(os.path.join(args.out, "native"))
     )
     cat_snd = sum(
         os.path.getsize(os.path.join(args.out, r))

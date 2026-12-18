@@ -1,0 +1,81 @@
+#include "ctn_data.h"
+#include "../platform/platform.h"
+#include <libdragon.h>
+#include <stdio.h>
+#include <string.h>
+
+bool ctn_load_manifest(ctn_manifest_t *out) {
+    if (!out) return false;
+    size_t cap = plat_arena_cap(ARENA_STATE);
+    uint8_t *buf = (uint8_t *)plat_arena_alloc(ARENA_STATE, 16384U, 16U);
+    if (!buf) return false;
+    size_t rd = 0;
+    if (!plat_read_file("rom:/native/manifest.ctn", buf, cap, &rd)) return false;
+    if (rd < sizeof(ctn_manifest_hdr_t)) return false;
+    const ctn_manifest_hdr_t *hdr = (const ctn_manifest_hdr_t *)buf;
+    if (hdr->magic != CTN_MANIFEST_MAGIC || hdr->version != 1) return false;
+    out->hdr = hdr;
+    out->maps = (const ctn_map_index_t *)(buf + sizeof(ctn_manifest_hdr_t));
+    return true;
+}
+
+bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
+    if (!out) return false;
+    plat_arena_reset(ARENA_MAP);
+    plat_arena_reset(ARENA_ATLAS);
+
+    char path[64];
+    snprintf(path, sizeof(path), "rom:/native/maps/map_%03u.ctn", (unsigned)map_id);
+
+    /* Read header first or entire map file into ARENA_MAP, then copy atlas pages to ARENA_ATLAS */
+    size_t map_cap = plat_arena_cap(ARENA_MAP);
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_MAP, 64U * 1024U, 16U);
+    if (!raw) return false;
+    size_t rd = 0;
+    if (!plat_read_file(path, raw, map_cap, &rd)) return false;
+    if (rd < sizeof(ctn_map_hdr_t)) return false;
+
+    const ctn_map_hdr_t *hdr = (const ctn_map_hdr_t *)raw;
+    if (hdr->magic != CTN_MAP_MAGIC || hdr->version != 1) return false;
+
+    size_t pal_bytes = 8U * 16U * sizeof(uint16_t);
+    size_t atl12_bytes = (size_t)hdr->n_pages_l12 * 2048U;
+    size_t atl3_bytes  = (size_t)hdr->n_pages_l3  * 2048U;
+
+    uint16_t *pal = (uint16_t *)plat_arena_alloc(ARENA_ATLAS, pal_bytes, 16U);
+    uint8_t  *a12 = atl12_bytes ? (uint8_t *)plat_arena_alloc(ARENA_ATLAS, atl12_bytes, 16U) : NULL;
+    uint8_t  *a3  = atl3_bytes  ? (uint8_t *)plat_arena_alloc(ARENA_ATLAS, atl3_bytes, 16U)  : NULL;
+    if (!pal || (atl12_bytes && !a12) || (atl3_bytes && !a3)) return false;
+
+    memcpy(pal, raw + hdr->off_pal, pal_bytes);
+    data_cache_hit_writeback(pal, pal_bytes);
+    if (atl12_bytes) {
+        memcpy(a12, raw + hdr->off_atlas_l12, atl12_bytes);
+        data_cache_hit_writeback(a12, atl12_bytes);
+    }
+    if (atl3_bytes) {
+        memcpy(a3, raw + hdr->off_atlas_l3, atl3_bytes);
+        data_cache_hit_writeback(a3, atl3_bytes);
+    }
+
+    memset(out, 0, sizeof(*out));
+    out->hdr = hdr;
+    out->map_id = hdr->map_id;
+    out->vw = hdr->vw;
+    out->vh = hdr->vh;
+    out->n_pages_l12 = hdr->n_pages_l12;
+    out->n_pages_l3  = hdr->n_pages_l3;
+    out->n_meta_l12  = hdr->n_meta_l12;
+    out->n_meta_l3   = hdr->n_meta_l3;
+    out->n_exits     = hdr->n_exits;
+    out->palettes_rgba5551 = pal;
+    out->atlas_l12   = a12;
+    out->atlas_l3    = a3;
+    out->quads_l12   = (const uint16_t *)(raw + hdr->off_quads_l12);
+    out->quads_l3    = (const uint16_t *)(raw + hdr->off_quads_l3);
+    out->layer1      = raw + hdr->off_l1;
+    out->layer2      = raw + hdr->off_l2;
+    out->layer3      = raw + hdr->off_l3;
+    out->exits       = (const ctn_exit_t *)(raw + hdr->off_exits);
+    return true;
+}

@@ -46,6 +46,8 @@ EXPECTED_ROMFS_FILES = [
     "s_016.wav64",
     "s_037.wav64",
     "s_052.wav64",
+    "native/manifest.ctn",
+    "native/maps/map_002.ctn",
 ]
 
 
