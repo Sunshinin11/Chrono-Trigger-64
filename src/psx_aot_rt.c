@@ -173,8 +173,12 @@ static psx_jmpbuf_t g_jmpbufs[8];
 static int g_num_jmpbufs = 0;
 
 static int g_marco23_active = 0;
+static int g_marco24_active = 0;
 static jmp_buf g_marco23_exit_jb;
 static psx_frame_census_t *g_marco23_census = NULL;
+static psx_field_stats_t *g_marco24_stats = NULL;
+static uint64_t g_m24_last_frame_t = 0;
+static double g_m24_total_ms = 0.0;
 static uint64_t g_marco23_t0 = 0;
 static uint64_t g_stage_t0 = 0;
 static uint32_t g_stage_dispatches = 0;
@@ -231,14 +235,15 @@ static void m23_abort(int code, const char *msg) {
     debugf("[M23 ABORT code=%d] stage='%s' msg='%s' fn=0x%08lX ra=0x%08lX disp=%lu ticks=%lu\n",
            code, g_stage_name, g_error_msg, (unsigned long)g_last_fn, (unsigned long)g_last_ra,
            (unsigned long)g_total_dispatches, (unsigned long)g_psx_tick_fast);
-    if (g_marco23_active) {
+    if (g_marco23_active || g_marco24_active) {
         g_marco23_active = 0;
+        g_marco24_active = 0;
         longjmp(g_marco23_exit_jb, code ? code : 2);
     }
 }
 
 void psx_rt_tick_slow(void) {
-    if (!g_marco23_active) return;
+    if (!g_marco23_active && !g_marco24_active) return;
     uint32_t stage_ticks = g_psx_tick_fast - g_stage_tick_base;
     if (stage_ticks > 40000000U) {
         m23_abort(2, "Stage insn cap (>40M blocks)");
@@ -302,19 +307,24 @@ static void stub_vsync(psx_cpu_t *cpu) {
         psx_cpu_t cb_cpu = *cpu;
         psx_dispatch_call(&cb_cpu, g_vsync_cb);
     }
-    /* Poll N64 controller -> SNES pad latch at 0x8002E0F0 */
+    /* Poll N64 controller -> SNES pad latch at 0x8002E0F0 / 0x80032218 */
     joypad_poll();
-    joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
+    joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
+    joypad_buttons_t held = inp.btn;
     uint16_t snes = 0;
-    if (held.b)      snes |= 0x8000; /* Y / Cancel */
+    if (held.b)      snes |= 0x8000; /* B / Run / Cancel */
     if (held.a)      snes |= 0x0080; /* A / Confirm */
     if (held.start)  snes |= 0x1000;
-    if (held.d_up)   snes |= 0x0800;
-    if (held.d_down) snes |= 0x0400;
-    if (held.d_left) snes |= 0x0200;
-    if (held.d_right)snes |= 0x0100;
+    if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
+    if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
+    if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
+    if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
     psx_wr16(0x8002E0F0U, snes);
     psx_wr16(0x80032218U, snes);
+    if (g_marco24_active && (held.z || (held.l && held.r))) {
+        g_marco24_active = 0;
+        longjmp(g_marco23_exit_jb, 1);
+    }
     cpu->r[2] = vc;
 }
 
@@ -361,6 +371,26 @@ static void stub_memset(psx_cpu_t *cpu) {
     uint8_t val = (uint8_t)cpu->r[5];
     uint32_t n = cpu->r[6];
     for (uint32_t i = 0; i < n; i++) psx_wr8(dst + i, val);
+    cpu->r[2] = dst;
+}
+
+static void stub_memmove(psx_cpu_t *cpu) {
+    uint32_t dst = cpu->r[4], src = cpu->r[5], n = cpu->r[6];
+    if (dst < src) {
+        for (uint32_t i = 0; i < n; i++) psx_wr8(dst + i, psx_rd8(src + i));
+    } else if (dst > src) {
+        for (uint32_t i = n; i > 0; i--) psx_wr8(dst + i - 1U, psx_rd8(src + i - 1U));
+    }
+    cpu->r[2] = dst;
+}
+
+static void stub_strcpy(psx_cpu_t *cpu) {
+    uint32_t dst = cpu->r[4], src = cpu->r[5];
+    for (uint32_t i = 0; ; i++) {
+        uint8_t ch = psx_rd8(src + i);
+        psx_wr8(dst + i, ch);
+        if (!ch) break;
+    }
     cpu->r[2] = dst;
 }
 
@@ -624,6 +654,12 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                         surface_t surf = surface_make_linear(tb, FMT_RGBA16, w, h);
                         rdpq_set_mode_standard();
                         rdpq_mode_alphacompare(1);
+                        if (code & 0x02U) {
+                            rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
+                            rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+                            uint8_t a = (cur_abr == 3U) ? 64 : 128;
+                            rdpq_set_prim_color(RGBA32(255, 255, 255, a));
+                        }
                         rdpq_tex_blit(&surf, x0, y0, NULL);
                         c->sprt_drawn++;
                     }
@@ -678,16 +714,18 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 int16_t x2 = (int16_t)psx_rd16(addr + xy_off + stride * 2) + off_x;
                 int16_t y2 = (int16_t)psx_rd16(addr + xy_off + stride * 2 + 2) + off_y;
                 uint8_t cr = psx_rd8(addr + 4), cg = psx_rd8(addr + 5), cb = psx_rd8(addr + 6);
-                float v0[] = { (float)x0, (float)y0, cr / 255.0f, cg / 255.0f, cb / 255.0f, 1.0f };
-                float v1[] = { (float)x1, (float)y1, cr / 255.0f, cg / 255.0f, cb / 255.0f, 1.0f };
-                float v2[] = { (float)x2, (float)y2, cr / 255.0f, cg / 255.0f, cb / 255.0f, 1.0f };
+                float alpha = (code & 0x02U) ? ((cur_abr == 3U) ? 0.25f : 0.5f) : 1.0f;
+                float v0[] = { (float)x0, (float)y0, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
+                float v1[] = { (float)x1, (float)y1, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
+                float v2[] = { (float)x2, (float)y2, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
+                if (code & 0x02U) rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
                 rdpq_triangle(&TRIFMT_SHADE, v0, v1, v2);
                 if (is_quad) {
                     int16_t x3 = (int16_t)psx_rd16(addr + xy_off + stride * 3) + off_x;
                     int16_t y3 = (int16_t)psx_rd16(addr + xy_off + stride * 3 + 2) + off_y;
-                    float v3[] = { (float)x3, (float)y3, cr / 255.0f, cg / 255.0f, cb / 255.0f, 1.0f };
+                    float v3[] = { (float)x3, (float)y3, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                     rdpq_triangle(&TRIFMT_SHADE, v1, v2, v3);
                 }
                 c->poly_drawn++;
@@ -718,6 +756,49 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         uint32_t tag = psx_rd32(0x80000000U | scan);
         if ((tag >> 24) > 0) prims++;
         scan = tag & 0x00FFFFFFU;
+    }
+    if (g_marco24_active && g_kok_bypass_done && prims > 10) {
+        uint64_t now = timer_ticks();
+        if (g_m24_last_frame_t != 0 && g_marco24_stats) {
+            double fms = (double)(now - g_m24_last_frame_t) * 1000.0 / (double)TICKS_PER_SECOND;
+            g_m24_total_ms += fms;
+            if (fms > g_marco24_stats->worst_frame_ms) g_marco24_stats->worst_frame_ms = fms;
+            g_marco24_stats->frames++;
+            g_marco24_stats->avg_frame_ms = g_m24_total_ms / (double)g_marco24_stats->frames;
+            if (g_marco24_stats->avg_frame_ms > 0.01) {
+                g_marco24_stats->fps = 1000.0 / g_marco24_stats->avg_frame_ms;
+            }
+        }
+        g_m24_last_frame_t = now;
+        /* Reset per-frame watchdog */
+        g_stage_t0 = now;
+        g_stage_dispatches = 0;
+        g_stage_tick_base = g_psx_tick_fast;
+        snprintf(g_stage_name, sizeof(g_stage_name), "Marco 2.4: Field Loop");
+
+        psx_frame_census_t c;
+        if (!render_otag_rdp(cpu->r[4], &c)) {
+            m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
+        }
+        if (g_marco24_stats) {
+            g_marco24_stats->current_map_id = psx_rd16(0x8002E100U);
+            g_marco24_stats->player_x = psx_rd16(0x8002F802U);
+            g_marco24_stats->player_y = psx_rd16(0x8002F882U);
+            struct mallinfo mi = mallinfo();
+            uint32_t free_b = (uint32_t)mi.fordblks;
+            if (g_marco24_stats->min_free_bytes == 0 || free_b < g_marco24_stats->min_free_bytes) {
+                g_marco24_stats->min_free_bytes = free_b;
+            }
+            if (!g_marco24_stats->transition_detected &&
+                g_marco24_stats->current_map_id != g_marco24_stats->initial_map_id) {
+                g_marco24_stats->transition_detected = true;
+                snprintf(g_marco24_stats->transition_info, sizeof(g_marco24_stats->transition_info),
+                         "map 0x%04X -> 0x%04X",
+                         g_marco24_stats->initial_map_id, g_marco24_stats->current_map_id);
+            }
+        }
+        cpu->r[2] = 0;
+        return;
     }
     if (g_marco23_active && g_kok_bypass_done && prims > 10) {
         m23_set_stage("10/11: Building Field OT");
@@ -804,6 +885,12 @@ static void stub_cd_load(psx_cpu_t *cpu) {
     debugf("[CD->CART] '%s' -> 0x%08lX nsect=%ld off=%ld (%u B)\n",
            name, (unsigned long)dst, (long)nsect, (long)off, (unsigned int)loaded);
 
+    if (g_marco24_active && g_kok_bypass_done && g_marco24_stats &&
+        g_marco24_stats->frames > 2 && strstr(name, "SUBMAP.DAT")) {
+        g_marco24_stats->transition_detected = true;
+        snprintf(g_marco24_stats->transition_info, sizeof(g_marco24_stats->transition_info),
+                 "SUBMAP off=%ld (%u B)", (long)off, (unsigned int)loaded);
+    }
     if (strstr(name, "ROGO.TIM")) m23_set_stage("2/11: SLUS Logo (ROGO.TIM)");
     else if (strstr(name, "INIT00.BIN")) m23_set_stage("3/11: Loading INIT00.BIN");
     else if (strstr(name, "SUBMAP.DAT")) m23_set_stage("6/11: Loading SUBMAP.DAT");
@@ -883,6 +970,8 @@ static void psx_register_n64_stubs(void) {
     psx_register_fn(0x8004956CU, stub_nop_ret1); /* SpuIsTransferCompleted -> 1 */
     psx_register_fn(0x8004AAECU, stub_setjmp);
     psx_register_fn(0x8004AAFCU, stub_longjmp);
+    psx_register_fn(0x8004AB1CU, stub_strcpy);
+    psx_register_fn(0x8004AB2CU, stub_memmove);
     psx_register_fn(0x8004AB3CU, stub_memcpy);
     psx_register_fn(0x8004AB5CU, stub_memset);
     psx_register_fn(0x8004AB9CU, stub_nop_ret0);
@@ -1026,6 +1115,84 @@ void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
     g_irq_cpu_ptr = NULL;
     g_marco23_active = 0;
     if (out_census) data_cache_hit_writeback(out_census, sizeof(*out_census));
+}
+
+void psx_run_marco24_field(psx_field_stats_t *out_stats) {
+    if (out_stats) memset(out_stats, 0, sizeof(*out_stats));
+    g_marco24_stats = out_stats;
+    g_marco23_census = NULL;
+    g_marco23_t0 = timer_ticks();
+    g_m24_last_frame_t = 0;
+    g_m24_total_ms = 0.0;
+    g_total_dispatches = 0;
+    g_psx_tick_fast = 0;
+    g_last_fn = 0;
+    g_last_ra = 0;
+    g_error_code = 0;
+    g_error_msg[0] = 0;
+    g_in_vsync_irq = 0;
+    g_marco23_active = 0;
+    g_marco24_active = 1;
+    if (out_stats) {
+        out_stats->initial_map_id = 0x0002U;
+        out_stats->current_map_id = 0x0002U;
+    }
+    int jr = setjmp(g_marco23_exit_jb);
+    if (jr == 0) {
+        snprintf(g_stage_name, sizeof(g_stage_name), "0/11: psx_aot_init");
+        psx_aot_init();
+        slus_register_dispatch();
+        kok_register_dispatch();
+        psx_register_n64_stubs();
+
+        FILE *f = fopen("rom:/disc/slus_013.63", "rb");
+        if (!f) m23_abort(4, "Missing rom:/disc/slus_013.63");
+        fseek(f, 0x800, SEEK_SET);
+        fread(psx_ram + 0x34500U, 1, 0x2E800U, f);
+        fclose(f);
+
+        m23_set_stage("1/11: Loading SLUS_013.63");
+        psx_cpu_t cpu;
+        memset(&cpu, 0, sizeof(cpu));
+        cpu.r[28] = 0x8006258CU;
+        cpu.r[29] = 0x801FFF00U;
+        g_irq_cpu_ptr = &cpu;
+        psx_dispatch_call(&cpu, 0x80036020U);
+    } else if (jr != 1 && out_stats) {
+        out_stats->error_code = g_error_code ? g_error_code : jr;
+        snprintf(out_stats->stage_name, sizeof(out_stats->stage_name), "%s", g_stage_name);
+        snprintf(out_stats->error_msg, sizeof(out_stats->error_msg), "%s", g_error_msg);
+        out_stats->last_fn = g_last_fn;
+        out_stats->last_ra = g_last_ra;
+    }
+    if (out_stats) {
+        out_stats->unimpl_count = g_unimpl_count;
+        out_stats->last_unimpl = g_last_unimpl;
+        if (out_stats->min_free_bytes == 0) {
+            struct mallinfo mi = mallinfo();
+            out_stats->min_free_bytes = (uint32_t)mi.fordblks;
+        }
+        data_cache_hit_writeback(out_stats, sizeof(*out_stats));
+    }
+    debugf("[MARCO 2.4] frames=%lu fps=%.2f avg=%.2fms worst=%.2fms minFree=%lu B map=0x%04X xy=(%u,%u) trans=%d (%s) unimpl=%lu\n",
+           out_stats ? (unsigned long)out_stats->frames : 0UL,
+           out_stats ? out_stats->fps : 0.0,
+           out_stats ? out_stats->avg_frame_ms : 0.0,
+           out_stats ? out_stats->worst_frame_ms : 0.0,
+           out_stats ? (unsigned long)out_stats->min_free_bytes : 0UL,
+           out_stats ? out_stats->current_map_id : 0U,
+           out_stats ? out_stats->player_x : 0U,
+           out_stats ? out_stats->player_y : 0U,
+           out_stats ? (int)out_stats->transition_detected : 0,
+           out_stats ? out_stats->transition_info : "",
+           (unsigned long)g_unimpl_count);
+    debugf("=== Marco 2.4 Shouted Stubs (%d unique) ===\n", g_num_stub_hits);
+    for (int i = 0; i < g_num_stub_hits; i++) {
+        debugf("  0x%08lX : %lu calls\n", (unsigned long)g_stub_hits[i].addr, (unsigned long)g_stub_hits[i].cnt);
+    }
+    g_irq_cpu_ptr = NULL;
+    g_marco24_active = 0;
+    g_marco24_stats = NULL;
 }
 
 uint32_t psx_get_unimpl_stub_count(void) { return g_unimpl_count; }

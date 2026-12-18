@@ -13,6 +13,7 @@
 
 typedef enum {
     SCR_TITLE = 0,
+    SCR_MARCO24,
     SCR_MARCO23,
     SCR_FIELD_PROOF,
     SCR_EXTRAS,
@@ -21,14 +22,16 @@ typedef enum {
 } screen_t;
 
 static psx_frame_census_t g_m23;
+static psx_field_stats_t  g_m24;
 
 static const char *k_title_items[] = {
+    "Marco 2.4: Playable Field (KOK)",
     "Marco 2.3: KOK AOT First Frame",
     "Field RDP Proof (KOK + SUBMAP[0])",
     "Extras",
     "Spike Proofs & Benchmarks",
 };
-#define NUM_TITLE_ITEMS 4
+#define NUM_TITLE_ITEMS 5
 
 static const char *k_extras_items[] = {
     "Theater (FMV Proof: OP 60s 15fps)",
@@ -196,13 +199,21 @@ int main(void) {
             if (btn.a || btn.start) {
                 if (title_sel == 0) {
                     if (sntp_is_playing()) sntp_stop();
+                    psx_run_marco24_field(&g_m24);
+                    screen = SCR_MARCO24;
+                }
+                else if (title_sel == 1) {
+                    if (sntp_is_playing()) sntp_stop();
                     psx_run_marco23_first_frame(&g_m23);
                     screen = SCR_MARCO23;
                 }
-                else if (title_sel == 1) screen = SCR_FIELD_PROOF;
-                else if (title_sel == 2) screen = SCR_EXTRAS;
-                else if (title_sel == 3) screen = SCR_PROOFS;
+                else if (title_sel == 2) screen = SCR_FIELD_PROOF;
+                else if (title_sel == 3) screen = SCR_EXTRAS;
+                else if (title_sel == 4) screen = SCR_PROOFS;
             }
+        } else if (screen == SCR_MARCO24) {
+            if (btn.b || btn.start) screen = SCR_TITLE;
+            else if (btn.a) psx_run_marco24_field(&g_m24);
         } else if (screen == SCR_MARCO23) {
             static int m23_stats = 0;
             if (g_m23.error_code != 0) m23_stats = 1;
@@ -249,7 +260,50 @@ int main(void) {
         surface_t *disp = display_get();
         char line[96];
 
-        if (screen == SCR_MARCO23) {
+        if (screen == SCR_MARCO24) {
+            if (g_m24.error_code != 0) {
+                graphics_fill_screen(disp, graphics_make_color(36, 8, 8, 255));
+                graphics_draw_box(disp, 12, 10, 296, 22, graphics_make_color(120, 20, 20, 255));
+                graphics_set_color(graphics_make_color(255, 220, 110, 255), 0);
+                graphics_draw_text(disp, 16, 17, "MARCO 2.4 - FIELD ERROR");
+                graphics_set_color(graphics_make_color(255, 240, 240, 255), 0);
+                snprintf(line, sizeof(line), "Stage: %.30s", g_m24.stage_name);
+                graphics_draw_text(disp, 16, 42, line);
+                snprintf(line, sizeof(line), "Err(%d): %.28s", g_m24.error_code, g_m24.error_msg);
+                graphics_draw_text(disp, 16, 58, line);
+                snprintf(line, sizeof(line), "LastFn: 0x%08lX", (unsigned long)g_m24.last_fn);
+                graphics_draw_text(disp, 16, 76, line);
+                snprintf(line, sizeof(line), "LastRA: 0x%08lX", (unsigned long)g_m24.last_ra);
+                graphics_draw_text(disp, 16, 92, line);
+                snprintf(line, sizeof(line), "Frames: %lu  Free: %lu B",
+                         (unsigned long)g_m24.frames, (unsigned long)g_m24.min_free_bytes);
+                graphics_draw_text(disp, 16, 110, line);
+            } else {
+                draw_header(disp, "MARCO 2.4 - FIELD DIAGNOSTICS");
+                snprintf(line, sizeof(line), "Frames: %lu  FPS: %.2f",
+                         (unsigned long)g_m24.frames, g_m24.fps);
+                graphics_draw_text(disp, 16, 44, line);
+                snprintf(line, sizeof(line), "Avg: %.2f ms  Worst: %.2f ms",
+                         g_m24.avg_frame_ms, g_m24.worst_frame_ms);
+                graphics_draw_text(disp, 16, 62, line);
+                snprintf(line, sizeof(line), "MinFreeRAM: %lu B",
+                         (unsigned long)g_m24.min_free_bytes);
+                graphics_draw_text(disp, 16, 80, line);
+                snprintf(line, sizeof(line), "Map: 0x%04X -> 0x%04X  XY:(%u,%u)",
+                         g_m24.initial_map_id, g_m24.current_map_id,
+                         g_m24.player_x, g_m24.player_y);
+                graphics_draw_text(disp, 16, 98, line);
+                snprintf(line, sizeof(line), "Trans: %s %.24s",
+                         g_m24.transition_detected ? "YES" : "NO",
+                         g_m24.transition_info);
+                graphics_draw_text(disp, 16, 116, line);
+                snprintf(line, sizeof(line), "Unimpl: %lu  Last: 0x%08lX",
+                         (unsigned long)g_m24.unimpl_count, (unsigned long)g_m24.last_unimpl);
+                graphics_draw_text(disp, 16, 134, line);
+                graphics_draw_text(disp, 16, 164, "In field: Z or L+R to exit");
+            }
+            graphics_draw_text(disp, 16, 212, "A: Re-run Field   B/Start: Title");
+        } else if (screen == SCR_MARCO23) {
             if (g_m23.error_code != 0) {
                 graphics_fill_screen(disp, graphics_make_color(36, 8, 8, 255));
                 graphics_draw_box(disp, 12, 10, 296, 22, graphics_make_color(120, 20, 20, 255));

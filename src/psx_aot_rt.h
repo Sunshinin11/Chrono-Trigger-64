@@ -93,4 +93,27 @@ typedef struct {
 void psx_run_marco23_first_frame(psx_frame_census_t *out_census);
 void psx_redraw_marco23_frame(psx_frame_census_t *census);
 
+typedef struct {
+    uint32_t frames;
+    double   fps;
+    double   avg_frame_ms;
+    double   worst_frame_ms;
+    uint32_t min_free_bytes;
+    uint16_t initial_map_id;
+    uint16_t current_map_id;
+    uint16_t player_x;
+    uint16_t player_y;
+    bool     transition_detected;
+    char     transition_info[48];
+    int      error_code;
+    char     stage_name[48];
+    char     error_msg[80];
+    uint32_t last_fn;
+    uint32_t last_ra;
+    uint32_t unimpl_count;
+    uint32_t last_unimpl;
+} psx_field_stats_t;
+
+void psx_run_marco24_field(psx_field_stats_t *out_stats);
+
 #endif
