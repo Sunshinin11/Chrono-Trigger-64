@@ -218,6 +218,7 @@ int main(void) {
             }
         } else if (screen == SCR_MARCO24) {
             if (btn.b || btn.start) screen = SCR_TITLE;
+            else if (btn.r || btn.c_down) g_frameskip_enabled = !g_frameskip_enabled;
             else if (btn.a) psx_run_marco24_field(&g_m24);
         } else if (screen == SCR_MARCO23) {
             static int m23_stats = 0;
@@ -285,29 +286,36 @@ int main(void) {
                 graphics_draw_text(disp, 16, 110, line);
             } else {
                 draw_header(disp, "MARCO 2.4 - FIELD DIAGNOSTICS");
-                snprintf(line, sizeof(line), "Frames: %lu  FPS: %.2f",
-                         (unsigned long)g_m24.frames, g_m24.fps);
-                graphics_draw_text(disp, 16, 44, line);
-                snprintf(line, sizeof(line), "Avg: %.2f ms  Worst: %.2f ms",
-                         g_m24.avg_frame_ms, g_m24.worst_frame_ms);
-                graphics_draw_text(disp, 16, 62, line);
-                snprintf(line, sizeof(line), "MinFreeRAM: %lu B",
+                snprintf(line, sizeof(line), "Frameskip: %s (R: Toggle)",
+                         g_frameskip_enabled ? "ON " : "OFF");
+                graphics_draw_text(disp, 16, 38, line);
+                snprintf(line, sizeof(line), "Logic: %.2f fps  Draw: %.2f fps",
+                         g_m24.logic_fps, g_m24.draw_fps);
+                graphics_draw_text(disp, 16, 54, line);
+                snprintf(line, sizeof(line), "Draw Avg: %.2f ms  Worst: %.2f ms",
+                         g_m24.avg_draw_ms, g_m24.worst_draw_ms);
+                graphics_draw_text(disp, 16, 70, line);
+                snprintf(line, sizeof(line), "Skip Avg: %.2f ms  Worst: %.2f ms",
+                         g_m24.avg_skip_ms, g_m24.worst_skip_ms);
+                graphics_draw_text(disp, 16, 86, line);
+                snprintf(line, sizeof(line), "Skip: %lu/%lu  Free: %lu B",
+                         (unsigned long)g_m24.skip_frames, (unsigned long)g_m24.frames,
                          (unsigned long)g_m24.min_free_bytes);
-                graphics_draw_text(disp, 16, 80, line);
+                graphics_draw_text(disp, 16, 102, line);
                 snprintf(line, sizeof(line), "Map: 0x%04X -> 0x%04X  XY:(%u,%u)",
                          g_m24.initial_map_id, g_m24.current_map_id,
                          g_m24.player_x, g_m24.player_y);
-                graphics_draw_text(disp, 16, 98, line);
+                graphics_draw_text(disp, 16, 118, line);
                 snprintf(line, sizeof(line), "Trans: %s %.24s",
                          g_m24.transition_detected ? "YES" : "NO",
                          g_m24.transition_info);
-                graphics_draw_text(disp, 16, 116, line);
+                graphics_draw_text(disp, 16, 134, line);
                 snprintf(line, sizeof(line), "Unimpl: %lu  Last: 0x%08lX",
                          (unsigned long)g_m24.unimpl_count, (unsigned long)g_m24.last_unimpl);
-                graphics_draw_text(disp, 16, 134, line);
-                graphics_draw_text(disp, 16, 164, "In field: Z or L+R to exit");
+                graphics_draw_text(disp, 16, 150, line);
+                graphics_draw_text(disp, 16, 174, "In field: Z or L+R to exit");
             }
-            graphics_draw_text(disp, 16, 212, "A: Re-run Field   B/Start: Title");
+            graphics_draw_text(disp, 16, 212, "A: Run Field  R: Skip  B/Start: Title");
         } else if (screen == SCR_MARCO23) {
             if (g_m23.error_code != 0) {
                 graphics_fill_screen(disp, graphics_make_color(36, 8, 8, 255));

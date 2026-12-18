@@ -513,9 +513,15 @@ static int g_marco24_active = 0;
 
 typedef struct {
     uint32_t frames;
+    uint32_t draw_frames;
+    uint32_t skip_frames;
     uint32_t sum_total_us;
     uint32_t worst_total_us;
     uint32_t over_33ms_frames;
+    uint32_t sum_draw_us;
+    uint32_t worst_draw_us;
+    uint32_t sum_skip_us;
+    uint32_t worst_skip_us;
     uint32_t sum_aot_us;
     uint32_t worst_aot_us;
     uint32_t sum_render_ot_us;
@@ -563,6 +569,11 @@ static psx_frame_census_t *g_marco23_census = NULL;
 static psx_field_stats_t *g_marco24_stats = NULL;
 static uint64_t g_m24_last_frame_t = 0;
 static double g_m24_total_ms = 0.0;
+volatile int g_frameskip_enabled = 1;
+static int g_m24_skip_next_draw = 0;
+static int g_m24_prev_skipped = 0;
+static double g_m24_sum_draw_ms = 0.0;
+static double g_m24_sum_skip_ms = 0.0;
 static uint64_t g_marco23_t0 = 0;
 static uint64_t g_stage_t0 = 0;
 static uint32_t g_stage_dispatches = 0;
@@ -1653,24 +1664,66 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         uint32_t d_rd   = g_prof_rd_cnt - g_prof_frame_rd_base;
         uint32_t d_wr   = g_prof_wr_cnt - g_prof_frame_wr_base;
 
+        bool do_skip = (g_frameskip_enabled && g_m24_skip_next_draw && !g_m24_prev_skipped);
         psx_frame_census_t c;
+        memset(&c, 0, sizeof(c));
         uint64_t t_rnd0 = timer_ticks();
-        if (!render_otag_rdp(cpu->r[4], &c)) {
-            m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
+        if (!do_skip) {
+            if (!render_otag_rdp(cpu->r[4], &c)) {
+                m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
+            }
         }
         uint64_t t_rnd1 = timer_ticks();
+        uint32_t rnd_us  = do_skip ? 0U : (uint32_t)((t_rnd1 - t_rnd0) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+        uint32_t rest_us = (uint32_t)((t_rnd0 - t_stub_entry) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+        uint32_t tot_us  = aot_us + rnd_us + rest_us;
+
+        if (do_skip) {
+            g_m24_prev_skipped = 1;
+            g_m24_skip_next_draw = 0;
+        } else {
+            g_m24_prev_skipped = 0;
+            g_m24_skip_next_draw = (g_frameskip_enabled && tot_us > 33333U) ? 1 : 0;
+        }
+
+        if (g_marco24_stats) {
+            double f_cost_ms = (double)tot_us / 1000.0;
+            g_marco24_stats->frameskip_enabled = (g_frameskip_enabled != 0);
+            if (do_skip) {
+                g_marco24_stats->skip_frames++;
+                g_m24_sum_skip_ms += f_cost_ms;
+                g_marco24_stats->avg_skip_ms = g_m24_sum_skip_ms / (double)g_marco24_stats->skip_frames;
+                if (f_cost_ms > g_marco24_stats->worst_skip_ms) g_marco24_stats->worst_skip_ms = f_cost_ms;
+            } else {
+                g_marco24_stats->draw_frames++;
+                g_m24_sum_draw_ms += f_cost_ms;
+                g_marco24_stats->avg_draw_ms = g_m24_sum_draw_ms / (double)g_marco24_stats->draw_frames;
+                if (f_cost_ms > g_marco24_stats->worst_draw_ms) g_marco24_stats->worst_draw_ms = f_cost_ms;
+            }
+            if (g_m24_total_ms > 0.01 && g_marco24_stats->frames > 0) {
+                g_marco24_stats->logic_fps = (double)g_marco24_stats->frames * 1000.0 / g_m24_total_ms;
+                g_marco24_stats->draw_fps  = (double)g_marco24_stats->draw_frames * 1000.0 / g_m24_total_ms;
+            }
+        }
+
         if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
-            uint32_t rnd_us   = (uint32_t)((t_rnd1 - t_rnd0) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
-            uint32_t dec_us   = (uint32_t)(g_prof_cur_decode_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
-            uint32_t tmem_us  = (uint32_t)(g_prof_cur_tmem_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
-            uint32_t vs_us    = (uint32_t)(g_prof_cur_vsync_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t dec_us   = do_skip ? 0U : (uint32_t)(g_prof_cur_decode_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t tmem_us  = do_skip ? 0U : (uint32_t)(g_prof_cur_tmem_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t vs_us    = do_skip ? 0U : (uint32_t)(g_prof_cur_vsync_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
             uint32_t ot_us    = (rnd_us > dec_us + tmem_us + vs_us) ? (rnd_us - dec_us - tmem_us - vs_us) : 0;
-            uint32_t rest_us  = (uint32_t)((t_rnd0 - t_stub_entry) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
-            uint32_t tot_us   = aot_us + rnd_us + rest_us;
             g_m24_prof.frames++;
             g_m24_prof.sum_total_us += tot_us;
-            if (tot_us > g_m24_prof.worst_total_us) g_m24_prof.worst_total_us = tot_us;
-            if (tot_us > 33333U) g_m24_prof.over_33ms_frames++;
+            if (do_skip) {
+                g_m24_prof.skip_frames++;
+                g_m24_prof.sum_skip_us += tot_us;
+                if (tot_us > g_m24_prof.worst_skip_us) g_m24_prof.worst_skip_us = tot_us;
+            } else {
+                g_m24_prof.draw_frames++;
+                g_m24_prof.sum_draw_us += tot_us;
+                if (tot_us > g_m24_prof.worst_draw_us) g_m24_prof.worst_draw_us = tot_us;
+                if (tot_us > g_m24_prof.worst_total_us) g_m24_prof.worst_total_us = tot_us;
+                if (tot_us > 33333U) g_m24_prof.over_33ms_frames++;
+            }
             g_m24_prof.sum_aot_us += aot_us;
             if (aot_us > g_m24_prof.worst_aot_us) g_m24_prof.worst_aot_us = aot_us;
             g_m24_prof.sum_render_ot_us += ot_us;
@@ -1689,10 +1742,12 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             g_m24_prof.sum_poly_drawn += c.poly_drawn;
             g_m24_prof.sum_line_total += c.line_total;
             g_m24_prof.sum_mode_count += c.mode_count;
-            g_m24_prof.sum_sprt_decoded += g_prof_cur_sprt_dec;
-            g_m24_prof.sum_tex_bytes += g_prof_cur_tex_bytes;
-            g_m24_prof.sum_blits += g_prof_cur_blits;
-            g_prof_sum_uploads += g_prof_cur_uploads;
+            if (!do_skip) {
+                g_m24_prof.sum_sprt_decoded += g_prof_cur_sprt_dec;
+                g_m24_prof.sum_tex_bytes += g_prof_cur_tex_bytes;
+                g_m24_prof.sum_blits += g_prof_cur_blits;
+                g_prof_sum_uploads += g_prof_cur_uploads;
+            }
             g_m24_prof.sum_dispatches += d_disp;
             g_m24_prof.sum_rd_calls += d_rd;
             g_m24_prof.sum_wr_calls += d_wr;
@@ -1736,23 +1791,31 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                     h8 = (h8 ^ psx_ram[0x10000U + _i]) * 16777619U;
                 }
                 double nf = 300.0;
+                double nd = g_m24_prof.draw_frames ? (double)g_m24_prof.draw_frames : 1.0;
                 double tot_ms = (double)g_m24_prof.sum_total_us / (1000.0 * nf);
+                double logic_fps = 1000.0 / tot_ms;
+                double draw_fps = (double)g_m24_prof.draw_frames * logic_fps / nf;
+                double draw_avg_ms = (double)g_m24_prof.sum_draw_us / (1000.0 * nd);
+                double skip_avg_ms = g_m24_prof.skip_frames ? (double)g_m24_prof.sum_skip_us / (1000.0 * (double)g_m24_prof.skip_frames) : 0.0;
                 double aot_ms = (double)g_m24_prof.sum_aot_us / (1000.0 * nf);
-                double ot_ms  = (double)g_m24_prof.sum_render_ot_us / (1000.0 * nf);
-                double dec_ms = (double)g_m24_prof.sum_decode_us / (1000.0 * nf);
-                double tmem_ms= (double)g_m24_prof.sum_tmem_blit_us / (1000.0 * nf);
-                double vs_ms  = (double)g_m24_prof.sum_vsync_wait_us / (1000.0 * nf);
+                double ot_ms  = (double)g_m24_prof.sum_render_ot_us / (1000.0 * nd);
+                double dec_ms = (double)g_m24_prof.sum_decode_us / (1000.0 * nd);
+                double tmem_ms= (double)g_m24_prof.sum_tmem_blit_us / (1000.0 * nd);
+                double vs_ms  = (double)g_m24_prof.sum_vsync_wait_us / (1000.0 * nd);
                 debugf("\n=== M24 300-FRAME WALK PROFILE ===\n");
-                debugf("[M24] frames=300 avg_tot=%.2f ms (%.2f fps) worst_tot=%.2f ms over33=%lu/300 | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
-                       tot_ms, 1000.0 / tot_ms, (double)g_m24_prof.worst_total_us / 1000.0,
-                       (unsigned long)g_m24_prof.over_33ms_frames,
-                       aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
-                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | uploads=%.1f/f | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
-                       (double)g_m24_prof.sum_sprt_drawn / nf, (double)g_m24_prof.sum_sprt_total / nf,
-                       (double)g_m24_prof.sum_tile_drawn / nf, (double)g_m24_prof.sum_tile_total / nf,
-                       (double)g_m24_prof.sum_poly_drawn / nf, (double)g_m24_prof.sum_poly_total / nf,
-                       (double)g_m24_prof.sum_mode_count / nf,
-                       (double)g_prof_sum_uploads / nf,
+                debugf("[M24] frames=300 fskip=%d logic=%.2f fps draw=%.2f fps skipped=%lu/300 | draw_avg=%.2f ms worst=%.2f ms over33=%lu/%lu | skip_avg=%.2f ms worst=%.2f ms\n",
+                       g_frameskip_enabled, logic_fps, draw_fps, (unsigned long)g_m24_prof.skip_frames,
+                       draw_avg_ms, (double)g_m24_prof.worst_draw_us / 1000.0,
+                       (unsigned long)g_m24_prof.over_33ms_frames, (unsigned long)g_m24_prof.draw_frames,
+                       skip_avg_ms, (double)g_m24_prof.worst_skip_us / 1000.0);
+                debugf("[M24] breakdown: avg_tot=%.2f ms | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
+                       tot_ms, aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
+                debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | uploads=%.1f/df | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
+                       (double)g_m24_prof.sum_sprt_drawn / nd, (double)g_m24_prof.sum_sprt_total / nd,
+                       (double)g_m24_prof.sum_tile_drawn / nd, (double)g_m24_prof.sum_tile_total / nd,
+                       (double)g_m24_prof.sum_poly_drawn / nd, (double)g_m24_prof.sum_poly_total / nd,
+                       (double)g_m24_prof.sum_mode_count / nd,
+                       (double)g_prof_sum_uploads / nd,
                        (double)g_m24_prof.sum_dispatches / nf,
                        (unsigned long)h128, (unsigned long)h8, (unsigned long)fb_hash,
                        (unsigned)psx_rd16(0x8002F800U + 0x02U), (unsigned)psx_rd16(0x8002F880U + 0x02U));
@@ -2438,6 +2501,14 @@ void psx_run_marco24_field(psx_field_stats_t *out_stats) {
     g_marco23_t0 = timer_ticks();
     g_m24_last_frame_t = 0;
     g_m24_total_ms = 0.0;
+    g_m24_skip_next_draw = 0;
+    g_m24_prev_skipped = 0;
+    g_m24_sum_draw_ms = 0.0;
+    g_m24_sum_skip_ms = 0.0;
+    g_prof_sum_uploads = 0;
+#ifdef M24_FRAMESKIP_OFF
+    g_frameskip_enabled = 0;
+#endif
     g_total_dispatches = 0;
     g_psx_tick_fast = 0;
     g_last_fn = 0;

@@ -191,9 +191,18 @@ void psx_redraw_marco23_frame(psx_frame_census_t *census);
 
 typedef struct {
     uint32_t frames;
+    uint32_t draw_frames;
+    uint32_t skip_frames;
     double   fps;
+    double   logic_fps;
+    double   draw_fps;
     double   avg_frame_ms;
     double   worst_frame_ms;
+    double   avg_draw_ms;
+    double   worst_draw_ms;
+    double   avg_skip_ms;
+    double   worst_skip_ms;
+    bool     frameskip_enabled;
     uint32_t min_free_bytes;
     uint16_t initial_map_id;
     uint16_t current_map_id;
@@ -209,6 +218,8 @@ typedef struct {
     uint32_t unimpl_count;
     uint32_t last_unimpl;
 } psx_field_stats_t;
+
+extern volatile int g_frameskip_enabled;
 
 void psx_run_marco24_field(psx_field_stats_t *out_stats);
 
