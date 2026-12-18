@@ -91,5 +91,6 @@ typedef struct {
 } psx_frame_census_t;
 
 void psx_run_marco23_first_frame(psx_frame_census_t *out_census);
+void psx_redraw_marco23_frame(uint32_t ot_addr);
 
 #endif

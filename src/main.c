@@ -212,7 +212,7 @@ int main(void) {
             } else if (btn.a && g_m23.error_code == 0) {
                 m23_stats = !m23_stats;
                 if (!m23_stats) {
-                    psx_run_marco23_first_frame(&g_m23);
+                    psx_redraw_marco23_frame(g_m23.ot_addr);
                 }
             }
             if (!m23_stats) {
@@ -254,56 +254,65 @@ int main(void) {
                 graphics_fill_screen(disp, graphics_make_color(36, 8, 8, 255));
                 graphics_draw_box(disp, 12, 10, 296, 22, graphics_make_color(120, 20, 20, 255));
                 graphics_set_color(graphics_make_color(255, 220, 110, 255), 0);
-                graphics_draw_text(disp, 20, 17, "MARCO 2.3 - WATCHDOG / ERROR");
+                graphics_draw_text(disp, 16, 17, "MARCO 2.3 - WATCHDOG / ERROR");
                 graphics_set_color(graphics_make_color(255, 240, 240, 255), 0);
-                snprintf(line, sizeof(line), "Stage: %s", g_m23.stage_name);
-                graphics_draw_text(disp, 20, 44, line);
-                snprintf(line, sizeof(line), "Err(%d): %s", g_m23.error_code, g_m23.error_msg);
-                graphics_draw_text(disp, 20, 62, line);
-                snprintf(line, sizeof(line), "LastFn: 0x%08lX  RA: 0x%08lX",
-                         (unsigned long)g_m23.last_fn, (unsigned long)g_m23.last_ra);
-                graphics_draw_text(disp, 20, 80, line);
-                snprintf(line, sizeof(line), "LastStub: 0x%08lX  Unimpl: %lu",
+                snprintf(line, sizeof(line), "Stage: %.30s", g_m23.stage_name);
+                graphics_draw_text(disp, 16, 42, line);
+                snprintf(line, sizeof(line), "Err(%d): %.28s", g_m23.error_code, g_m23.error_msg);
+                graphics_draw_text(disp, 16, 58, line);
+                snprintf(line, sizeof(line), "LastFn: 0x%08lX", (unsigned long)g_m23.last_fn);
+                graphics_draw_text(disp, 16, 76, line);
+                snprintf(line, sizeof(line), "LastRA: 0x%08lX", (unsigned long)g_m23.last_ra);
+                graphics_draw_text(disp, 16, 92, line);
+                snprintf(line, sizeof(line), "Stub: 0x%08lX (Unimpl: %lu)",
                          (unsigned long)psx_get_last_unimpl_stub(),
                          (unsigned long)psx_get_unimpl_stub_count());
-                graphics_draw_text(disp, 20, 98, line);
-                snprintf(line, sizeof(line), "Blocks: %lu  Disp: %lu  OTs: %lu",
+                graphics_draw_text(disp, 16, 108, line);
+                snprintf(line, sizeof(line), "Blocks: %lu  Disp: %lu",
                          (unsigned long)g_m23.insn_blocks,
-                         (unsigned long)g_m23.dispatch_cnt,
-                         (unsigned long)psx_get_otag_draw_count());
-                graphics_draw_text(disp, 20, 116, line);
-                snprintf(line, sizeof(line), "Elapsed: %.1f ms  FreeRAM: %lu B",
-                         g_m23.boot_to_frame_ms, (unsigned long)g_m23.min_free_bytes);
-                graphics_draw_text(disp, 20, 134, line);
-                graphics_draw_text(disp, 20, 212, "B/Start: Back to Title");
+                         (unsigned long)g_m23.dispatch_cnt);
+                graphics_draw_text(disp, 16, 126, line);
+                snprintf(line, sizeof(line), "OTs: %lu  Time: %.1f ms",
+                         (unsigned long)psx_get_otag_draw_count(),
+                         g_m23.boot_to_frame_ms);
+                graphics_draw_text(disp, 16, 142, line);
+                snprintf(line, sizeof(line), "FreeRAM: %lu B",
+                         (unsigned long)g_m23.min_free_bytes);
+                graphics_draw_text(disp, 16, 158, line);
+                graphics_draw_text(disp, 16, 212, "B/Start: Back to Title");
             } else {
                 draw_header(disp, "MARCO 2.3 - FIRST FIELD FRAME CENSUS");
             snprintf(line, sizeof(line), "OT #%lu @ 0x%08lX | Prims: %lu",
                      (unsigned long)g_m23.otag_num, (unsigned long)g_m23.ot_addr, (unsigned long)g_m23.total_prims);
-            graphics_draw_text(disp, 20, 44, line);
-            snprintf(line, sizeof(line), "SPRT: %lu drawn / %lu total (%lu disc)",
+            graphics_draw_text(disp, 16, 42, line);
+            snprintf(line, sizeof(line), "SPRT: %lu/%lu (%lu disc)",
                      (unsigned long)g_m23.sprt_drawn, (unsigned long)g_m23.sprt_total, (unsigned long)g_m23.sprt_discarded);
-            graphics_draw_text(disp, 20, 62, line);
-            snprintf(line, sizeof(line), "TILE: %lu/%lu  POLY: %lu/%lu  LINE: %lu/%lu",
+            graphics_draw_text(disp, 16, 58, line);
+            snprintf(line, sizeof(line), "TILE: %lu/%lu  POLY: %lu/%lu",
                      (unsigned long)g_m23.tile_drawn, (unsigned long)g_m23.tile_total,
-                     (unsigned long)g_m23.poly_drawn, (unsigned long)g_m23.poly_total,
-                     (unsigned long)g_m23.line_drawn, (unsigned long)g_m23.line_total);
-            graphics_draw_text(disp, 20, 78, line);
-            snprintf(line, sizeof(line), "MODE: %lu  OTHER: %lu  UnimplStubs: %lu",
-                     (unsigned long)g_m23.mode_count, (unsigned long)g_m23.other_count,
-                     (unsigned long)psx_get_unimpl_stub_count());
-            graphics_draw_text(disp, 20, 94, line);
-            snprintf(line, sizeof(line), "Discards: off=%lu zero=%lu tex=%lu unsup=%lu",
+                     (unsigned long)g_m23.poly_drawn, (unsigned long)g_m23.poly_total);
+            graphics_draw_text(disp, 16, 74, line);
+            snprintf(line, sizeof(line), "LINE: %lu/%lu  MODE: %lu  OTH: %lu",
+                     (unsigned long)g_m23.line_drawn, (unsigned long)g_m23.line_total,
+                     (unsigned long)g_m23.mode_count, (unsigned long)g_m23.other_count);
+            graphics_draw_text(disp, 16, 90, line);
+            snprintf(line, sizeof(line), "Disc: off=%lu zero=%lu tex=%lu uns=%lu",
                      (unsigned long)g_m23.discard_offscreen, (unsigned long)g_m23.discard_zero_size,
                      (unsigned long)g_m23.discard_bad_tex, (unsigned long)g_m23.discard_unsupported);
-            graphics_draw_text(disp, 20, 110, line);
-            snprintf(line, sizeof(line), "WRAM128 FNV1a: 0x%08lX  WRAM8: 0x%08lX",
-                     (unsigned long)g_m23.wram_fnv1a_128k, (unsigned long)g_m23.wram_fnv1a_8k);
-            graphics_draw_text(disp, 20, 130, line);
-            snprintf(line, sizeof(line), "Boot->Frame: %.2f ms  MinFreeRAM: %lu B",
-                     g_m23.boot_to_frame_ms, (unsigned long)g_m23.min_free_bytes);
-            graphics_draw_text(disp, 20, 146, line);
-            graphics_draw_text(disp, 20, 212, "A: Back to Frame   B/Start: Title");
+            graphics_draw_text(disp, 16, 106, line);
+            snprintf(line, sizeof(line), "WRAM128: 0x%08lX  Unimpl: %lu",
+                     (unsigned long)g_m23.wram_fnv1a_128k, (unsigned long)psx_get_unimpl_stub_count());
+            graphics_draw_text(disp, 16, 124, line);
+            snprintf(line, sizeof(line), "WRAM8  : 0x%08lX",
+                     (unsigned long)g_m23.wram_fnv1a_8k);
+            graphics_draw_text(disp, 16, 140, line);
+            snprintf(line, sizeof(line), "Boot->Frame: %.2f ms",
+                     g_m23.boot_to_frame_ms);
+            graphics_draw_text(disp, 16, 158, line);
+            snprintf(line, sizeof(line), "MinFreeRAM: %lu B",
+                     (unsigned long)g_m23.min_free_bytes);
+            graphics_draw_text(disp, 16, 174, line);
+            graphics_draw_text(disp, 16, 212, "A: Back to Frame   B/Start: Title");
             }
         } else if (screen == SCR_FIELD_PROOF) {
             kok_field_proof_render_rdp(disp);

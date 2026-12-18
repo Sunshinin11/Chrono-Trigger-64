@@ -183,6 +183,7 @@ static uint32_t g_total_dispatches = 0;
 static uint32_t g_last_fn = 0;
 static uint32_t g_last_ra = 0;
 static int g_in_vsync_irq = 0;
+static int g_vrambin_bypassed = 0;
 static psx_cpu_t *g_irq_cpu_ptr = NULL;
 static char g_stage_name[48] = "0/11: Init";
 static char g_error_msg[80] = "";
@@ -282,6 +283,14 @@ static void stub_longjmp(psx_cpu_t *cpu) {
     int val = cpu->r[5] ? (int)cpu->r[5] : 1;
     longjmp(jb->jb, val);
 }
+
+static void stub_cd_sync(psx_cpu_t *cpu) {
+    if (cpu->r[5]) psx_wr8(cpu->r[5], 0x02U); /* CdlComplete */
+    cpu->r[2] = 2U;
+}
+
+static void stub_put_draw_env(psx_cpu_t *cpu) { cpu->r[2] = cpu->r[4]; }
+static void stub_put_disp_env(psx_cpu_t *cpu) { cpu->r[2] = cpu->r[4]; }
 
 static void stub_vsync_cb(psx_cpu_t *cpu) { g_vsync_cb = cpu->r[4]; cpu->r[2] = 0; }
 
@@ -765,9 +774,8 @@ static void stub_cd_load(psx_cpu_t *cpu) {
     if (strstr(name, "VRAMBIN.BIN")) {
         m23_set_stage("4/11: Loading VRAMBIN.BIN");
         g_vrambin_loaded = 1;
-        static int bypassed = 0;
-        if (!bypassed) {
-            bypassed = 1;
+        if (!g_vrambin_bypassed) {
+            g_vrambin_bypassed = 1;
             psx_wr32(0x8006258CU, 255U);
             psx_wr16(0x8002E100U, 0x0002U); /* WRAM0 map_id = 0x0002 (Crono's House) */
             psx_wr8(0x8002E117U, 0x20U);    /* WRAM0 field active (no transition pending) */
@@ -837,6 +845,7 @@ static void psx_register_n64_stubs(void) {
     psx_register_fn(0x8004AB5CU, stub_memset);
     psx_register_fn(0x8004AB9CU, stub_nop_ret0);
 
+    psx_register_fn(0x80050E0CU, stub_cd_sync);      /* CdSync -> CdlComplete (2) */
     psx_register_fn(0x800515B8U, stub_nop_ret0);
     psx_register_fn(0x8005160CU, stub_vsync);
     psx_register_fn(0x80051614U, stub_vsync);
@@ -848,6 +857,8 @@ static void psx_register_n64_stubs(void) {
     psx_register_fn(0x80053434U, stub_move_image);     /* MoveImage */
     psx_register_fn(0x800534ECU, stub_clear_otag);     /* ClearOTag */
     psx_register_fn(0x800536BCU, stub_draw_otag);      /* DrawOTag */
+    psx_register_fn(0x8005372CU, stub_put_disp_env);   /* PutDispEnv */
+    psx_register_fn(0x800538F8U, stub_put_draw_env);   /* PutDrawEnv */
     psx_register_fn(0x80053F14U, stub_set_draw_area);  /* SetDrawArea */
     psx_register_fn(0x800558D0U, stub_store_image);    /* StoreImage */
     psx_register_fn(0x80055DACU, stub_set_def_draw_env);
@@ -882,10 +893,27 @@ void psx_aot_init(void) {
     g_heap_cursor = 0x80180000U;
     g_vsync_cb = 0;
     g_vrambin_loaded = 0;
+    g_vrambin_bypassed = 0;
     g_kok_bypass_done = 0;
     g_num_stub_hits = 0;
     g_num_jmpbufs = 0;
+    g_tex_arena_off = 0;
+    g_total_dispatches = 0;
+    g_stage_dispatches = 0;
+    g_psx_tick_fast = 0;
+    g_stage_tick_base = 0;
+    g_last_fn = 0;
+    g_last_ra = 0;
+    g_error_code = 0;
+    g_error_msg[0] = 0;
+    g_in_vsync_irq = 0;
     psx_register_n64_stubs();
+}
+
+void psx_redraw_marco23_frame(uint32_t ot_addr) {
+    if (psx_ram && psx_vram && ot_addr) {
+        render_otag_rdp(ot_addr, NULL);
+    }
 }
 
 void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
