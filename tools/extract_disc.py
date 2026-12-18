@@ -129,5 +129,14 @@ def main():
         op_sz = extract_raw_str(f, files, "/MOVIE/OP.STR", op_out, max_sectors=9000)
         print(f"  Extracted /MOVIE/OP.STR (60s) -> {op_sz:8,d} B")
 
+        # Extract SUBMAP[0] (22 sectors) for Phase 1/Spike KOK field proof
+        lba_sm, _ = files["/DATA/SUBMAP.DAT"]
+        sm0 = read_sectors_2048(f, lba_sm, 22).rstrip(b"\x00")
+        sm0_out = os.path.join(args.out, "DATA", "submap0.bin")
+        os.makedirs(os.path.dirname(sm0_out), exist_ok=True)
+        with open(sm0_out, "wb") as out:
+            out.write(sm0)
+        print(f"  Extracted /DATA/SUBMAP[0]    -> {len(sm0):8,d} B")
+
 if __name__ == "__main__":
     main()

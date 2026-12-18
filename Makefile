@@ -11,7 +11,7 @@ N64_MKDFS_ROOT = build/romfs
 
 CFLAGS += -O2 -Wall -Wextra -Isrc
 
-OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o
+OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o $(BUILD_DIR)/psx_snes_bridge.o $(BUILD_DIR)/sntp_player.o
 
 all: ct64.z64
 

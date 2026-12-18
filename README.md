@@ -29,14 +29,14 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 |---|---|---|
 | Code & Overlays (`SLUS_013.63`, `GAME1`, `GAME2`) | 4.11 MiB | 2.82 MiB |
 | `ROM.BIN` (SNES core data + sound bank) | 4.00 MiB | 2.96 MiB |
-| `SUBMAP.DAT` + `MONSTER.DAT` (deduped 496->207 / 411) | 43.59 MiB | 12.12 MiB |
+| `SUBMAP.DAT` + `MONSTER.DAT` (deduped 496->207 / 411) | 43.59 MiB | 12.26 MiB |
 | Sound (`CHRONO.VB` VADPCM 0.37 + `CROBGM`/`OMKBGM`/`SE` 0.27) | 6.00 MiB | 0.64 MiB |
-| `IMAI/MAP_TIM.BIN` (385->350 deduped CI4/CI8 + `zlib-9`) | 79.70 MiB | 10.96 MiB |
+| `IMAI/MAP_TIM.BIN` (385->350 deduped CI4/CI8 + `zlib-9`) | 79.70 MiB | 10.95 MiB |
 | `IMAI/Other` (`PICCHARA`, `TECPICG`, `ENDPICS`, TIMs) | 7.75 MiB | 2.15 MiB |
 | Boot & Misc (`VRAMBIN`, `INIT`, `ROGO`, `LASS`) | 0.73 MiB | 0.15 MiB |
-| `/CROSTR/*.STR` (XA streams: essential 16 kHz mono VADPCM; `CTXMSE00` trimmed) | 65.56 MiB | 4.20 MiB |
-| `/MOVIE/*.STR` (12 FMVs, 13.66 min -> MPEG-1 + 16 kHz VADPCM) | 240.04 MiB | 24.00 MiB |
-| **Total Working Budget** | **451.48 MiB** | **60.00 MiB / 60.00 MiB** |
+| `/CROSTR/*.STR` (XA streams: essential 16 kHz mono VADPCM; `CTXMSE00` trimmed) | 65.56 MiB | 4.00 MiB |
+| `/MOVIE/*.STR` (12 FMVs, 13.66 min -> 15fps MPEG-1 + 16 kHz mono VADPCM) | 240.04 MiB | 23.17 MiB |
+| **Total Working Budget** | **451.48 MiB** | **59.10 MiB / 60.00 MiB** |
 | **Untouchable Reserve (until Phase 7)** | — | **4.00 MiB** |
 
 See [docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md) for the full breakdown, PSX system call map, and 8 MB RAM layout.

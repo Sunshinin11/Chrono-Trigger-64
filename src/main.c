@@ -4,24 +4,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include "psx_lz16.h"
+#include "psx_snes_bridge.h"
+#include "sntp_player.h"
 
 typedef enum {
     SCR_TITLE = 0,
+    SCR_FIELD_PROOF,
     SCR_EXTRAS,
     SCR_EXTRA_DETAIL,
     SCR_PROOFS,
 } screen_t;
 
 static const char *k_title_items[] = {
-    "New Game (Phase 2+)",
+    "Field RDP Proof (KOK + SUBMAP[0])",
     "Extras",
-    "Phase 1 Proofs & Benchmarks",
+    "Spike Proofs & Benchmarks",
 };
 #define NUM_TITLE_ITEMS 3
 
 static const char *k_extras_items[] = {
-    "Theater (FMV Proof: OP 60s)",
-    "Music Box (Audio Proof: CHRONO.VB)",
+    "Theater (FMV Proof: OP 60s 15fps)",
+    "Music Box (CROBGM SNTp Song 0)",
     "Art Gallery (Phase 6)",
     "Dojo (Phase 6)",
     "Bestiary (Phase 6)",
@@ -32,14 +35,14 @@ static const char *k_extras_items[] = {
 #define NUM_EXTRAS_ITEMS 8
 
 static const char *k_extras_notes[] = {
-    "12 anime FMVs (13.66 min) -> RSP MPEG-1 + 16kHz VADPCM (24.00 MiB budget).",
+    "12 anime FMVs (13.66 min) -> 15fps RSP MPEG-1 + 16kHz mono VADPCM.",
     "102 CROBGM SNTp songs + 87 CHRONO.VB VADPCM samples (0.64 MiB total).",
     "PICCHARA.BIN & ENDPICS.BIN artwork -> 2.15 MiB compressed.",
     "Tech & combo reference from ROM.BIN / TECPICG.BIN.",
-    "411 unique MONSTER.DAT records (deduped from 496) + BOSSX/ZAKO TIMs.",
+    "411 unique MONSTER.DAT records (deduped from 496) -> 7.42 MiB.",
     "Item table & icons from ROM.BIN / IMAI TIMs.",
     "13+ endings unlocked via SRAM persistent flags.",
-    "350 unique CI4/CI8 maps from MAP_TIM.BIN (79.7 -> 10.96 MiB).",
+    "350 unique CI4/CI8 maps from MAP_TIM.BIN -> 10.95 MiB.",
 };
 
 typedef struct {
@@ -61,9 +64,6 @@ typedef struct {
 
 static ovl_bench_t g_ovl = {0};
 static fmv_bench_t g_fmv = {0};
-static wav64_t g_audio_proof;
-static bool g_audio_loaded = false;
-static bool g_audio_playing = false;
 
 static void run_overlay_benchmark(void) {
     int fd = dfs_open("/kok.bin");
@@ -73,7 +73,6 @@ static void run_overlay_benchmark(void) {
     uint32_t rom_addr = dfs_rom_addr("/kok.bin");
     dfs_close(fd);
 
-    /* Allocate relocated buffers in 8 MiB Expansion Pak RAM */
     uint8_t *comp_buf = (uint8_t *)malloc_uncached_aligned(16, (sz + 15u) & ~15u);
     uint8_t *unpk_buf = (uint8_t *)malloc(600 * 1024);
     if (!comp_buf || !unpk_buf) {
@@ -82,13 +81,11 @@ static void run_overlay_benchmark(void) {
         return;
     }
 
-    /* 1. Measure PI DMA from cartridge ROM into relocated RAM */
     uint64_t t0 = get_ticks();
     dma_read_raw_async(comp_buf, rom_addr, (sz + 1u) & ~1u);
     dma_wait();
     uint64_t t1 = get_ticks();
 
-    /* 2. Run static MIPS-to-C lifted PSX LZ16 decompressor on KOK.BIN blob 0 */
     uint32_t out_sz = psx_lz16_decompress(comp_buf, sz, unpk_buf, 600 * 1024);
     uint64_t t2 = get_ticks();
 
@@ -102,8 +99,8 @@ static void run_overlay_benchmark(void) {
     g_ovl.lz16_ms = (double)(t2 - t1) * 1000.0 / (double)TICKS_PER_SECOND;
     g_ovl.total_ms = (double)(t2 - t0) * 1000.0 / (double)TICKS_PER_SECOND;
 
-    debugf("[OVL PROOF] KOK.BIN DMA=%lu B in %.2f ms | LZ16->%lu B in %.2f ms | FNV=0x%08lX\n",
-           (unsigned long)sz, g_ovl.dma_ms, (unsigned long)out_sz, g_ovl.lz16_ms, (unsigned long)hash);
+    debugf("[OVL PROOF] KOK.BIN DMA=%lu B in %.2f ms | LZ16->%lu B in %.2f ms | Tot=%.2f ms | FNV=0x%08lX\n",
+           (unsigned long)sz, g_ovl.dma_ms, (unsigned long)out_sz, g_ovl.lz16_ms, g_ovl.total_ms, (unsigned long)hash);
 
     free_uncached(comp_buf);
     free(unpk_buf);
@@ -126,10 +123,7 @@ static void fmv_osd_cb(void *ctx, int frame_idx, float time_sec, fmv_control_t *
 }
 
 static void play_fmv_proof(void) {
-    if (g_audio_playing) {
-        mixer_ch_stop(0);
-        g_audio_playing = false;
-    }
+    if (sntp_is_playing()) sntp_stop();
 
     g_fmv.ran = true;
     g_fmv.frames = 0;
@@ -144,21 +138,7 @@ static void play_fmv_proof(void) {
     };
     fmv_play("rom:/op_60s.m1v", &parms);
 
-    debugf("[FMV PROOF] frames=%d sec=%.2f fps=%.2f\n", g_fmv.frames, g_fmv.sec, g_fmv.fps);
-}
-
-static void toggle_audio_proof(void) {
-    if (!g_audio_loaded) {
-        wav64_open(&g_audio_proof, "rom:/audio_proof.wav64");
-        g_audio_loaded = true;
-    }
-    if (g_audio_playing) {
-        mixer_ch_stop(0);
-        g_audio_playing = false;
-    } else {
-        wav64_play(&g_audio_proof, 0);
-        g_audio_playing = true;
-    }
+    debugf("[FMV PROOF] 15fps frames=%d sec=%.2f fps=%.2f\n", g_fmv.frames, g_fmv.sec, g_fmv.fps);
 }
 
 static void pump_audio(void) {
@@ -188,12 +168,15 @@ int main(void) {
     video_register_codec(&mpeg1_codec);
 
     run_overlay_benchmark();
+    kok_field_proof_init();
+    sntp_init("rom:/crobgm_s0.bin");
 
     screen_t screen = SCR_TITLE;
     int title_sel = 0;
     int extras_sel = 0;
 
     while (1) {
+        sntp_tick_60hz();
         pump_audio();
         joypad_poll();
         joypad_buttons_t btn = joypad_get_buttons_pressed(JOYPAD_PORT_1);
@@ -202,9 +185,12 @@ int main(void) {
             if (btn.d_up)   title_sel = (title_sel + NUM_TITLE_ITEMS - 1) % NUM_TITLE_ITEMS;
             if (btn.d_down) title_sel = (title_sel + 1) % NUM_TITLE_ITEMS;
             if (btn.a || btn.start) {
-                if (title_sel == 1) screen = SCR_EXTRAS;
+                if (title_sel == 0) screen = SCR_FIELD_PROOF;
+                else if (title_sel == 1) screen = SCR_EXTRAS;
                 else if (title_sel == 2) screen = SCR_PROOFS;
             }
+        } else if (screen == SCR_FIELD_PROOF) {
+            if (btn.b || btn.start) screen = SCR_TITLE;
         } else if (screen == SCR_EXTRAS) {
             if (btn.d_up)   extras_sel = (extras_sel + NUM_EXTRAS_ITEMS - 1) % NUM_EXTRAS_ITEMS;
             if (btn.d_down) extras_sel = (extras_sel + 1) % NUM_EXTRAS_ITEMS;
@@ -213,7 +199,8 @@ int main(void) {
                 if (extras_sel == 0) {
                     play_fmv_proof();
                 } else if (extras_sel == 1) {
-                    toggle_audio_proof();
+                    if (sntp_is_playing()) sntp_stop();
+                    else sntp_start();
                 } else {
                     screen = SCR_EXTRA_DETAIL;
                 }
@@ -230,9 +217,11 @@ int main(void) {
         surface_t *disp = display_get();
         char line[96];
 
-        if (screen == SCR_TITLE) {
+        if (screen == SCR_FIELD_PROOF) {
+            kok_field_proof_render_rdp(disp);
+        } else if (screen == SCR_TITLE) {
             draw_header(disp, "CHRONO TRIGGER 64 (SLUS-01363)");
-            graphics_draw_text(disp, 20, 42, "Phase 1 Skeleton - Native N64 Port");
+            graphics_draw_text(disp, 20, 42, "Phase 1+Spike - Native N64 Port");
             snprintf(line, sizeof(line), "Expansion Pak: %s (%lu MiB)",
                      is_memory_expanded() ? "OK" : "MISSING",
                      (unsigned long)(get_memory_size() / (1024 * 1024)));
@@ -247,7 +236,7 @@ int main(void) {
                     graphics_set_color(graphics_make_color(210, 220, 240, 255), 0);
                     snprintf(line, sizeof(line), "  %s", k_title_items[i]);
                 }
-                graphics_draw_text(disp, 28, y, line);
+                graphics_draw_text(disp, 20, y, line);
             }
             graphics_set_color(graphics_make_color(150, 170, 200, 255), 0);
             graphics_draw_text(disp, 20, 212, "D-Pad: Move   A/Start: Select");
@@ -265,8 +254,17 @@ int main(void) {
                 graphics_draw_text(disp, 20, y, line);
             }
             graphics_set_color(graphics_make_color(120, 240, 160, 255), 0);
-            snprintf(line, sizeof(line), "Audio Proof: %s", g_audio_playing ? "PLAYING (CHRONO.VB s_071)" : "Stopped");
-            graphics_draw_text(disp, 20, 196, line);
+            if (sntp_is_playing()) {
+                snprintf(line, sizeof(line), "SNTp Seq: PLAYING (tick %lu | %lu+%lu B)",
+                         (unsigned long)sntp_get_tick_count(),
+                         (unsigned long)sntp_get_song_bytes(),
+                         (unsigned long)sntp_get_inst_bytes());
+            } else {
+                snprintf(line, sizeof(line), "SNTp Seq: Stopped (Song0=%lu B, Inst=%lu B)",
+                         (unsigned long)sntp_get_song_bytes(),
+                         (unsigned long)sntp_get_inst_bytes());
+            }
+            graphics_draw_text(disp, 16, 196, line);
             graphics_set_color(graphics_make_color(150, 170, 200, 255), 0);
             graphics_draw_text(disp, 20, 214, "A: Open/Play   B: Back to Title");
         } else if (screen == SCR_EXTRA_DETAIL) {
@@ -275,39 +273,44 @@ int main(void) {
             graphics_draw_text(disp, 20, 82, k_extras_notes[extras_sel]);
             graphics_draw_text(disp, 20, 212, "B: Back to Extras");
         } else if (screen == SCR_PROOFS) {
-            draw_header(disp, "PHASE 1 PROOFS & BENCHMARKS");
+            draw_header(disp, "SPIKE PROOFS & BENCHMARKS");
             struct mallinfo mi = mallinfo();
-            snprintf(line, sizeof(line), "RAM: %lu MiB | Used Heap: %lu KB",
+            const kok_field_state_t *ks = kok_field_proof_state();
+            snprintf(line, sizeof(line), "RAM: %lu MiB | Heap Used: %lu KB | WRAM: 0x%08lX",
                      (unsigned long)(get_memory_size() / (1024 * 1024)),
-                     (unsigned long)(mi.uordblks / 1024));
-            graphics_draw_text(disp, 18, 42, line);
+                     (unsigned long)(mi.uordblks / 1024),
+                     (unsigned long)ks->wram_crc);
+            graphics_draw_text(disp, 14, 42, line);
 
-            graphics_draw_text(disp, 18, 64, "[1] Overlay DMA + Lifted LZ16 (KOK.BIN):");
+            graphics_draw_text(disp, 14, 64, "[1] Overlay DMA + Lifted LZ16 (KOK.BIN):");
             snprintf(line, sizeof(line), "  %lu B -> %lu B | FNV 0x%08lX",
                      (unsigned long)g_ovl.rom_bytes,
                      (unsigned long)g_ovl.unpacked_bytes,
                      (unsigned long)g_ovl.fnv1a);
-            graphics_draw_text(disp, 18, 78, line);
+            graphics_draw_text(disp, 14, 78, line);
             snprintf(line, sizeof(line), "  DMA: %.2f ms | LZ16: %.2f ms | Tot: %.2f ms",
                      g_ovl.dma_ms, g_ovl.lz16_ms, g_ovl.total_ms);
-            graphics_draw_text(disp, 18, 92, line);
+            graphics_draw_text(disp, 14, 92, line);
 
-            graphics_draw_text(disp, 18, 114, "[2] FMV Proof (OP.STR 60s MPEG-1 + VADPCM):");
-            snprintf(line, sizeof(line), "  1.31 + 0.47 = 1.78 MiB/min (24.3 MiB/13.66m)");
-            graphics_draw_text(disp, 18, 128, line);
+            graphics_draw_text(disp, 14, 114, "[2] FMV 15fps (OP.STR 60s MPEG-1 + VADPCM):");
+            snprintf(line, sizeof(line), "  1.22 + 0.47 = 1.70 MiB/min (23.17 MiB/13.66m)");
+            graphics_draw_text(disp, 14, 128, line);
             if (g_fmv.ran) {
                 snprintf(line, sizeof(line), "  Last Run: %d frames in %.1fs (%.1f fps)",
                          g_fmv.frames, g_fmv.sec, g_fmv.fps);
             } else {
                 snprintf(line, sizeof(line), "  Run Extras -> Theater to measure FPS");
             }
-            graphics_draw_text(disp, 18, 142, line);
+            graphics_draw_text(disp, 14, 142, line);
 
-            graphics_draw_text(disp, 18, 164, "[3] Audio Proof (CHRONO.VB + CROBGM):");
-            graphics_draw_text(disp, 18, 178, "  87 VAG->VADPCM: 0.37 MiB | 102 SNTp: 0.09 MiB");
+            graphics_draw_text(disp, 14, 164, "[3] Audio SNTp Seq (CROBGM Song0 + CHRONO.VB):");
+            snprintf(line, sizeof(line), "  Song0=%lu B + 4 Inst=%lu B (Full VB: 0.37 MiB)",
+                     (unsigned long)sntp_get_song_bytes(),
+                     (unsigned long)sntp_get_inst_bytes());
+            graphics_draw_text(disp, 14, 178, line);
 
             graphics_set_color(graphics_make_color(150, 170, 200, 255), 0);
-            graphics_draw_text(disp, 18, 212, "A: Re-run OVL Bench   B: Back");
+            graphics_draw_text(disp, 14, 212, "A: Re-run OVL Bench   B: Back");
         }
 
         display_show(disp);

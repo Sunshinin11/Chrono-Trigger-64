@@ -99,14 +99,14 @@ Per `ct-fast-load` and disc verification, these 8 files are unused/duplicate tab
 |---|---|---|
 | N64 Engine + `libdragon` + `SLUS` ported code & overlays | 2.82 | Compressed overlays + native N64 code |
 | `ROM.BIN` (SNES core data & sound bank) | 2.96 | `zlib-9` |
-| `SUBMAP.DAT` + `MONSTER.DAT` (deduped) | 12.12 | 207 + 411 unique records, `zlib-9` |
+| `SUBMAP.DAT` + `MONSTER.DAT` (deduped) | 12.26 | 207 (`4.84 MiB`) + 411 (`7.42 MiB`) unique records, per-record `zlib-9` |
 | Sound (`CHRONO.VB` VADPCM + `CROBGM` + `OMKBGM` + `CROSSE` + `CTSE`) | 0.64 | `CHRONO.VB` measured `0.37 MiB` (87 VAG->VADPCM) + `0.27 MiB` seq/SE |
-| `IMAI/MAP_TIM.BIN` (Treasure Atlas / maps) | 10.96 | 385->350 unique TIMs converted to CI4 (2) / CI8 (348) + `zlib-9` |
+| `IMAI/MAP_TIM.BIN` (Treasure Atlas / maps) | 10.95 | 385->350 unique TIMs converted to CI4 (2) / CI8 (348), per-TIM `zlib-9` |
 | `IMAI/Other` (`PICCHARA`, `TECPICG`, `ENDPICS`, TIMs) | 2.15 | `zlib-9` |
 | Boot & Misc (`VRAMBIN`, `INIT`, `ROGO`, `LASS`) | 0.15 | `zlib-9` |
-| `/CROSTR/*.STR` (XA streams, `CTXMSE00` trimmed) | 4.20 | 16 kHz mono VADPCM (cut proposal applied) |
-| `/MOVIE/*.STR` (12 anime FMVs, 13.66 min) | 24.00 | Variable-bitrate MPEG-1 (RSP) + 16 kHz VADPCM |
-| **Total Working Budget** | **60.00 MiB** | **Hits 60.00 MiB ceiling** |
+| `/CROSTR/*.STR` (XA streams, `CTXMSE00` trimmed) | 4.00 | 16 kHz mono VADPCM (cut proposal applied) |
+| `/MOVIE/*.STR` (12 anime FMVs, 13.66 min) | 23.17 | 15 fps 2-pass VBR MPEG-1 (`171 kbps`) + 16 kHz mono VADPCM (`66.2 kbps`) |
+| **Total Working Budget** | **59.10 MiB** | **0.90 MiB below 60.00 MiB ceiling** |
 | **Untouchable Reserve (until Phase 7)** | **4.00 MiB** | Reserved inside 64.00 MiB cart |
 
 ---

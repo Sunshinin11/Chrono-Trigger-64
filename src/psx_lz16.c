@@ -30,7 +30,7 @@ uint32_t psx_lz16_decompress(const uint8_t *src, size_t src_len, uint8_t *dst, s
         uint16_t ctrl = read_le16(src + in_pos);
         in_pos += 2;
 
-        for (int bit = 0; bit < 16; bit++) {
+        for (int bit = 0; bit < 8; bit++) {
             if (out_pos >= out_size || in_pos + 2 > src_len) break;
 
             uint16_t val = read_le16(src + in_pos);
