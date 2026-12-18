@@ -8,8 +8,10 @@
 #include <string.h>
 
 uint8_t  *psx_ram = NULL;
-uint8_t   psx_spad[PSX_SPAD_SIZE];
+_Alignas(16) uint8_t psx_spad[PSX_SPAD_SIZE];
 uint16_t *psx_vram = NULL;
+uint32_t  g_prof_rd_cnt = 0;
+uint32_t  g_prof_wr_cnt = 0;
 
 /* Open-addressing hash table for O(1) PSX address -> C function dispatch */
 #define FN_TABLE_CAP 8192 /* power of 2, > 3100 functions */
@@ -30,6 +32,8 @@ static inline uint32_t hash_addr(uint32_t a) {
     return (a ^ (a >> 16)) & (FN_TABLE_CAP - 1);
 }
 
+static fn_slot_t g_disp_cache[256];
+
 void psx_register_fn(uint32_t addr, psx_fn_t fn) {
     uint32_t idx = hash_addr(addr);
     while (g_fn_table[idx].addr != 0 && g_fn_table[idx].addr != addr) {
@@ -37,6 +41,7 @@ void psx_register_fn(uint32_t addr, psx_fn_t fn) {
     }
     g_fn_table[idx].addr = addr;
     g_fn_table[idx].fn = fn;
+    g_disp_cache[(addr >> 2) & 0xFFU].addr = 0;
 }
 
 static psx_fn_t lookup_fn(uint32_t addr) {
@@ -62,42 +67,87 @@ uint8_t *psx_ptr(uint32_t addr) {
     return NULL;
 }
 
+uint8_t psx_rd8_slow(uint32_t addr) {
+    uint8_t *p = psx_ptr(addr);
+    return p ? *p : 0;
+}
+
+uint16_t psx_rd16_slow(uint32_t addr) {
+    uint8_t *p = psx_ptr(addr & ~1U);
+    return p ? __builtin_bswap16(*(const uint16_t *)p) : 0;
+}
+
+uint32_t psx_rd32_slow(uint32_t addr) {
+    uint8_t *p = psx_ptr(addr & ~3U);
+    return p ? __builtin_bswap32(*(const uint32_t *)p) : 0;
+}
+
+void psx_wr8_slow(uint32_t addr, uint8_t v) {
+    uint8_t *p = psx_ptr(addr);
+    if (p) *p = v;
+}
+
+void psx_wr16_slow(uint32_t addr, uint16_t v) {
+    uint8_t *p = psx_ptr(addr & ~1U);
+    if (p) *(uint16_t *)p = __builtin_bswap16(v);
+}
+
+void psx_wr32_slow(uint32_t addr, uint32_t v) {
+    uint8_t *p = psx_ptr(addr & ~3U);
+    if (p) *(uint32_t *)p = __builtin_bswap32(v);
+}
+
 uint8_t psx_rd8(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        return psx_ram[addr & 0x001FFFFFU];
+    }
     uint8_t *p = psx_ptr(addr);
     return p ? *p : 0;
 }
 
 uint16_t psx_rd16(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        return __builtin_bswap16(*(const uint16_t *)(psx_ram + (addr & 0x001FFFFEU)));
+    }
     uint8_t *p = psx_ptr(addr & ~1U);
     if (!p) return 0;
-    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+    return __builtin_bswap16(*(const uint16_t *)p);
 }
 
 uint32_t psx_rd32(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        return __builtin_bswap32(*(const uint32_t *)(psx_ram + (addr & 0x001FFFFCU)));
+    }
     uint8_t *p = psx_ptr(addr & ~3U);
     if (!p) return 0;
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    return __builtin_bswap32(*(const uint32_t *)p);
 }
 
 void psx_wr8(uint32_t addr, uint8_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        psx_ram[addr & 0x001FFFFFU] = v;
+        return;
+    }
     uint8_t *p = psx_ptr(addr);
     if (p) *p = v;
 }
 
 void psx_wr16(uint32_t addr, uint16_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        *(uint16_t *)(psx_ram + (addr & 0x001FFFFEU)) = __builtin_bswap16(v);
+        return;
+    }
     uint8_t *p = psx_ptr(addr & ~1U);
-    if (!p) return;
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)(v >> 8);
+    if (p) *(uint16_t *)p = __builtin_bswap16(v);
 }
 
 void psx_wr32(uint32_t addr, uint32_t v) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) {
+        *(uint32_t *)(psx_ram + (addr & 0x001FFFFCU)) = __builtin_bswap32(v);
+        return;
+    }
     uint8_t *p = psx_ptr(addr & ~3U);
-    if (!p) return;
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)((v >> 8) & 0xFF);
-    p[2] = (uint8_t)((v >> 16) & 0xFF);
-    p[3] = (uint8_t)((v >> 24) & 0xFF);
+    if (p) *(uint32_t *)p = __builtin_bswap32(v);
 }
 
 uint32_t psx_lwl(uint32_t rt, uint32_t addr) {
@@ -174,6 +224,51 @@ static int g_num_jmpbufs = 0;
 
 static int g_marco23_active = 0;
 static int g_marco24_active = 0;
+
+typedef struct {
+    uint32_t frames;
+    uint32_t sum_total_us;
+    uint32_t worst_total_us;
+    uint32_t sum_aot_us;
+    uint32_t worst_aot_us;
+    uint32_t sum_render_ot_us;
+    uint32_t sum_decode_us;
+    uint32_t worst_decode_us;
+    uint32_t sum_tmem_blit_us;
+    uint32_t worst_tmem_blit_us;
+    uint32_t sum_vsync_wait_us;
+    uint32_t worst_vsync_wait_us;
+    uint32_t sum_rest_us;
+    uint32_t sum_sprt_total;
+    uint32_t sum_sprt_drawn;
+    uint32_t sum_tile_total;
+    uint32_t sum_tile_drawn;
+    uint32_t sum_poly_total;
+    uint32_t sum_poly_drawn;
+    uint32_t sum_line_total;
+    uint32_t sum_mode_count;
+    uint32_t sum_sprt_decoded;
+    uint32_t sum_tex_bytes;
+    uint32_t sum_blits;
+    uint32_t sum_dispatches;
+    uint32_t sum_rd_calls;
+    uint32_t sum_wr_calls;
+    uint32_t cache_hits;
+    uint32_t cache_misses;
+    uint32_t cache_invals;
+} psx_m24_prof_t;
+
+volatile psx_m24_prof_t g_m24_prof;
+static uint64_t g_prof_render_end_t = 0;
+static uint32_t g_prof_frame_rd_base = 0;
+static uint32_t g_prof_frame_wr_base = 0;
+static uint32_t g_prof_frame_disp_base = 0;
+static uint64_t g_prof_cur_decode_ticks = 0;
+static uint64_t g_prof_cur_tmem_ticks = 0;
+static uint64_t g_prof_cur_vsync_ticks = 0;
+static uint32_t g_prof_cur_sprt_dec = 0;
+static uint32_t g_prof_cur_tex_bytes = 0;
+static uint32_t g_prof_cur_blits = 0;
 static jmp_buf g_marco23_exit_jb;
 static psx_frame_census_t *g_marco23_census = NULL;
 static psx_field_stats_t *g_marco24_stats = NULL;
@@ -364,7 +459,12 @@ static void stub_frame_service(psx_cpu_t *cpu) {
 
 static void stub_memcpy(psx_cpu_t *cpu) {
     uint32_t dst = cpu->r[4], src = cpu->r[5], n = cpu->r[6];
-    for (uint32_t i = 0; i < n; i++) psx_wr8(dst + i, psx_rd8(src + i));
+    if ((dst & 0xFFE00000U) == 0x80000000U && (src & 0xFFE00000U) == 0x80000000U &&
+        (dst & 0x1FFFFFU) + n <= PSX_RAM_SIZE && (src & 0x1FFFFFU) + n <= PSX_RAM_SIZE) {
+        memcpy(psx_ram + (dst & 0x1FFFFFU), psx_ram + (src & 0x1FFFFFU), n);
+    } else {
+        for (uint32_t i = 0; i < n; i++) psx_wr8(dst + i, psx_rd8(src + i));
+    }
     cpu->r[2] = dst;
 }
 
@@ -459,6 +559,14 @@ static void stub_set_draw_area(psx_cpu_t *cpu) {
     cpu->r[2] = 0;
 }
 
+static uint32_t g_vram_row_gen[512];
+
+static inline void vram_mark_dirty(int ry, int rh) {
+    if (ry < 0) { rh += ry; ry = 0; }
+    if (ry + rh > 512) rh = 512 - ry;
+    for (int i = 0; i < rh; i++) g_vram_row_gen[ry + i]++;
+}
+
 static void stub_clear_image(psx_cpu_t *cpu) {
     uint32_t rect = cpu->r[4];
     int16_t rx = (int16_t)psx_rd16(rect + 0), ry = (int16_t)psx_rd16(rect + 2);
@@ -468,6 +576,7 @@ static void stub_clear_image(psx_cpu_t *cpu) {
         for (int y = 0; y < rh; y++)
             for (int x = 0; x < rw; x++)
                 psx_vram[(ry + y) * 1024 + (rx + x)] = c;
+        vram_mark_dirty(ry, rh);
     }
     cpu->r[2] = 0;
 }
@@ -481,6 +590,7 @@ static void stub_load_image(psx_cpu_t *cpu) {
         for (int y = 0; y < rh; y++)
             for (int x = 0; x < rw; x++)
                 psx_vram[(ry + y) * 1024 + (rx + x)] = psx_rd16(src + (idx++) * 2);
+        vram_mark_dirty(ry, rh);
     }
     cpu->r[2] = 0;
 }
@@ -508,6 +618,7 @@ static void stub_move_image(psx_cpu_t *cpu) {
         for (int y = 0; y < sh; y++)
             for (int x = 0; x < sw; x++)
                 psx_vram[(dy + y) * 1024 + (dx + x)] = psx_vram[(sy + y) * 1024 + (sx + x)];
+        vram_mark_dirty(dy, sh);
     }
     cpu->r[2] = 0;
 }
@@ -539,35 +650,131 @@ static uint16_t *alloc_tex_buf(int w, int h) {
     return ptr;
 }
 
+#define TEX_CACHE_SLOTS      1024
+#define TEX_CACHE_ARENA_SIZE (448 * 1024)
+
+typedef struct {
+    uint16_t tpage_base;
+    uint16_t clut;
+    uint8_t  u0, v0;
+    uint16_t w, h;
+    uint32_t tex_gen;
+    uint32_t clut_gen;
+    uint16_t *buf;
+    uint32_t cap_bytes;
+    uint8_t  valid;
+} tex_cache_slot_t;
+
+static tex_cache_slot_t g_tex_cache[TEX_CACHE_SLOTS];
+static uint32_t g_tex_cache_arena_off = 0;
+
 static void decode_psx_sprite(uint16_t *dst, int w, int h, uint32_t tpage, uint16_t clut, int u0, int v0) {
     int tp = (tpage >> 7) & 3;
     int tx = (int)(tpage & 0xFU) * 64;
     int ty = (int)((tpage >> 4) & 1U) * 256;
     int cx = (int)(clut & 0x3FU) * 16;
     int cy = (int)((clut >> 6) & 0x1FFU);
+    const uint16_t *clut_row = &psx_vram[cy * 1024];
     for (int y = 0; y < h; y++) {
         int vy = (ty + ((v0 + y) & 0xFF)) & 511;
-        for (int x = 0; x < w; x++) {
-            int ux = (u0 + x) & 0xFF;
-            uint16_t raw = 0;
-            if (tp == 0) {
-                int vx = (tx + (ux >> 2)) & 1023;
-                uint16_t word = psx_vram[vy * 1024 + vx];
+        const uint16_t *vram_row = &psx_vram[vy * 1024];
+        uint16_t *drow = &dst[y * w];
+        if (tp == 0) {
+            for (int x = 0; x < w; x++) {
+                int ux = (u0 + x) & 0xFF;
+                uint16_t word = vram_row[(tx + (ux >> 2)) & 1023];
                 uint16_t idx = (word >> ((ux & 3) * 4)) & 0xFU;
-                raw = psx_vram[cy * 1024 + ((cx + idx) & 1023)];
-            } else if (tp == 1) {
-                int vx = (tx + (ux >> 1)) & 1023;
-                uint16_t word = psx_vram[vy * 1024 + vx];
-                uint16_t idx = (ux & 1) ? (word >> 8) : (word & 0xFFU);
-                raw = psx_vram[cy * 1024 + ((cx + idx) & 1023)];
-            } else {
-                int vx = (tx + ux) & 1023;
-                raw = psx_vram[vy * 1024 + vx];
+                drow[x] = psx_bgr555_to_rgba5551(clut_row[(cx + idx) & 1023]);
             }
-            dst[y * w + x] = psx_bgr555_to_rgba5551(raw);
+        } else if (tp == 1) {
+            for (int x = 0; x < w; x++) {
+                int ux = (u0 + x) & 0xFF;
+                uint16_t word = vram_row[(tx + (ux >> 1)) & 1023];
+                uint16_t idx = (ux & 1) ? (word >> 8) : (word & 0xFFU);
+                drow[x] = psx_bgr555_to_rgba5551(clut_row[(cx + idx) & 1023]);
+            }
+        } else {
+            for (int x = 0; x < w; x++) {
+                int ux = (u0 + x) & 0xFF;
+                drow[x] = psx_bgr555_to_rgba5551(vram_row[(tx + ux) & 1023]);
+            }
         }
     }
     data_cache_hit_writeback(dst, (unsigned long)(w * h * 2));
+}
+
+static uint16_t *get_cached_psx_sprite(int w, int h, uint32_t tpage, uint16_t clut, uint8_t u0, uint8_t v0, bool *out_decoded) {
+    uint16_t tpage_base = (uint16_t)(tpage & 0x19FU);
+    int tp = (tpage >> 7) & 3;
+    int ty = (int)((tpage >> 4) & 1U) * 256;
+    int cy = (int)((clut >> 6) & 0x1FFU);
+    uint32_t tex_gen = 0;
+    for (int y = 0; y < h; y += 4) {
+        int vy = (ty + ((v0 + y) & 0xFF)) & 511;
+        tex_gen += g_vram_row_gen[vy] * (uint32_t)(y + 1);
+    }
+    uint32_t clut_gen = (tp < 2) ? g_vram_row_gen[cy] : 0;
+
+    uint32_t hval = ((uint32_t)tpage_base * 73856093U) ^ ((uint32_t)clut * 19349663U) ^
+                    (((uint32_t)u0 << 8) | v0) ^ (((uint32_t)w << 16) | (uint32_t)h);
+    uint32_t base_idx = hval & (TEX_CACHE_SLOTS - 1);
+
+    for (uint32_t way = 0; way < 16; way++) {
+        tex_cache_slot_t *s = &g_tex_cache[(base_idx + way) & (TEX_CACHE_SLOTS - 1)];
+        if (!s->valid) break;
+        if (s->tpage_base == tpage_base && s->clut == clut &&
+            s->u0 == u0 && s->v0 == v0 && s->w == (uint16_t)w && s->h == (uint16_t)h) {
+            if (s->tex_gen == tex_gen && s->clut_gen == clut_gen) {
+                g_m24_prof.cache_hits++;
+                *out_decoded = false;
+                return s->buf;
+            }
+            g_m24_prof.cache_invals++;
+            g_m24_prof.cache_misses++;
+            decode_psx_sprite(s->buf, w, h, tpage, clut, u0, v0);
+            s->tex_gen = tex_gen;
+            s->clut_gen = clut_gen;
+            *out_decoded = true;
+            return s->buf;
+        }
+    }
+
+    tex_cache_slot_t *s = &g_tex_cache[(base_idx + ((hval >> 10) & 15U)) & (TEX_CACHE_SLOTS - 1)];
+    for (uint32_t way = 0; way < 16; way++) {
+        tex_cache_slot_t *cand = &g_tex_cache[(base_idx + way) & (TEX_CACHE_SLOTS - 1)];
+        if (!cand->valid) {
+            s = cand;
+            break;
+        }
+    }
+    uint32_t need = ((uint32_t)(w * h * 2) + 15U) & ~15U;
+    if (!s->buf || s->cap_bytes < need) {
+        if (g_tex_arena && g_tex_cache_arena_off + need <= TEX_CACHE_ARENA_SIZE) {
+            s->buf = (uint16_t *)(g_tex_arena + g_tex_cache_arena_off);
+            s->cap_bytes = need;
+            g_tex_cache_arena_off += need;
+        } else {
+            uint16_t *fb = alloc_tex_buf(w, h);
+            if (!fb) return NULL;
+            g_m24_prof.cache_misses++;
+            decode_psx_sprite(fb, w, h, tpage, clut, u0, v0);
+            *out_decoded = true;
+            return fb;
+        }
+    }
+    g_m24_prof.cache_misses++;
+    decode_psx_sprite(s->buf, w, h, tpage, clut, u0, v0);
+    s->tpage_base = tpage_base;
+    s->clut = clut;
+    s->u0 = u0;
+    s->v0 = v0;
+    s->w = (uint16_t)w;
+    s->h = (uint16_t)h;
+    s->tex_gen = tex_gen;
+    s->clut_gen = clut_gen;
+    s->valid = 1;
+    *out_decoded = true;
+    return s->buf;
 }
 
 static uint32_t fnv1a_32(const uint8_t *data, size_t len) {
@@ -593,7 +800,7 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
         return false;
     }
     if (!g_tex_arena) g_tex_arena = (uint8_t *)memalign(16, TEX_ARENA_SIZE);
-    g_tex_arena_off = 0;
+    g_tex_arena_off = TEX_CACHE_ARENA_SIZE;
     if (!g_tex_arena) {
         debugf("[M23 RDP] ERR: tex_arena alloc failed (%d B)\n", TEX_ARENA_SIZE);
         c->error_code = 6;
@@ -602,7 +809,16 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
         return false;
     }
 
+    uint64_t t_render_start = timer_ticks();
+    g_prof_cur_decode_ticks = 0;
+    g_prof_cur_tmem_ticks = 0;
+    g_prof_cur_vsync_ticks = 0;
+    g_prof_cur_sprt_dec = 0;
+    g_prof_cur_tex_bytes = 0;
+    g_prof_cur_blits = 0;
+    uint64_t t_disp0 = timer_ticks();
     display_context_t disp = display_get();
+    g_prof_cur_vsync_ticks += timer_ticks() - t_disp0;
     if (!disp) {
         c->error_code = 6;
         snprintf(c->stage_name, sizeof(c->stage_name), "Redraw/Render RDP");
@@ -614,6 +830,8 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
 
     uint32_t cur_tpage = 0;
     uint32_t cur_abr = 0;
+    int rdp_mode_id = 0;
+    const uint16_t *last_tb = NULL;
     int off_x = 0, off_y = 0;
     uint32_t p = ot_addr & 0x00FFFFFFU;
     int guard = 0;
@@ -648,21 +866,44 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 } else if (w > 256 || h > 256) {
                     c->sprt_discarded++; c->discard_bad_tex++;
                 } else {
-                    uint16_t *tb = alloc_tex_buf(w, h);
+                    bool did_dec = false;
+                    uint64_t t_dec0 = timer_ticks();
+                    uint16_t *tb = get_cached_psx_sprite(w, h, cur_tpage, clut, u0, v0, &did_dec);
+                    uint64_t t_dec1 = timer_ticks();
+                    if (did_dec) {
+                        g_prof_cur_decode_ticks += t_dec1 - t_dec0;
+                        g_prof_cur_sprt_dec++;
+                        g_prof_cur_tex_bytes += (uint32_t)(w * h * 2);
+                    }
                     if (!tb) {
                         c->sprt_discarded++; c->discard_bad_tex++;
                     } else {
-                        decode_psx_sprite(tb, w, h, cur_tpage, clut, u0, v0);
+                        uint64_t t_tb0 = timer_ticks();
                         surface_t surf = surface_make_linear(tb, FMT_RGBA16, w, h);
-                        rdpq_set_mode_standard();
-                        rdpq_mode_alphacompare(1);
-                        if (code & 0x02U) {
-                            rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
-                            rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-                            uint8_t a = (cur_abr == 3U) ? 64 : 128;
-                            rdpq_set_prim_color(RGBA32(255, 255, 255, a));
+                        int want_mode = (code & 0x02U) ? ((cur_abr == 3U) ? 3 : 2) : 1;
+                        if (rdp_mode_id != want_mode) {
+                            rdpq_set_mode_standard();
+                            rdpq_mode_alphacompare(1);
+                            if (want_mode != 1) {
+                                rdpq_mode_combiner(RDPQ_COMBINER_TEX_FLAT);
+                                rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+                                uint8_t a = (want_mode == 3) ? 64 : 128;
+                                rdpq_set_prim_color(RGBA32(255, 255, 255, a));
+                            }
+                            rdp_mode_id = want_mode;
                         }
-                        rdpq_tex_blit(&surf, x0, y0, NULL);
+                        if (x0 >= 0 && y0 >= 0 && x0 + w <= 320 && y0 + h <= 240 && (w * h * 2) <= 4096) {
+                            if (tb != last_tb) {
+                                rdpq_tex_upload(TILE0, &surf, NULL);
+                                last_tb = tb;
+                            }
+                            rdpq_texture_rectangle(TILE0, x0, y0, x0 + w, y0 + h, 0, 0);
+                        } else {
+                            rdpq_tex_blit(&surf, x0, y0, NULL);
+                            last_tb = NULL;
+                        }
+                        g_prof_cur_tmem_ticks += timer_ticks() - t_tb0;
+                        g_prof_cur_blits++;
                         c->sprt_drawn++;
                     }
                 }
@@ -683,6 +924,8 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 } else {
                     int cx0 = x0 < 0 ? 0 : x0, cy0 = y0 < 0 ? 0 : y0;
                     int cx1 = (x0 + w) > 320 ? 320 : (x0 + w), cy1 = (y0 + h) > 240 ? 240 : (y0 + h);
+                    rdp_mode_id = 0;
+                    last_tb = NULL;
                     if (code & 0x02U) {
                         rdpq_set_mode_standard();
                         rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -720,6 +963,8 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
                 float v0[] = { (float)x0, (float)y0, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                 float v1[] = { (float)x1, (float)y1, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
                 float v2[] = { (float)x2, (float)y2, cr / 255.0f, cg / 255.0f, cb / 255.0f, alpha };
+                rdp_mode_id = 0;
+                last_tb = NULL;
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
                 if (code & 0x02U) rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
@@ -741,9 +986,12 @@ static bool render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
         }
         p = tag & 0x00FFFFFFU;
     }
+    uint64_t t_wait0 = timer_ticks();
     rdpq_sync_pipe();
     rdpq_detach_show();
-    rspq_wait();
+    if (g_marco23_active) rspq_wait();
+    g_prof_cur_vsync_ticks += timer_ticks() - t_wait0;
+    (void)t_render_start;
     g_m23_fb_addr = (uint32_t)(uintptr_t)disp->buffer;
     data_cache_hit_writeback((void *)&g_m23_fb_addr, 4);
     return true;
@@ -754,13 +1002,14 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
     uint32_t p = cpu->r[4] & 0x00FFFFFFU;
     int prims = 0, guard = 0;
     uint32_t scan = p;
-    while (scan != 0x00FFFFFFU && scan != 0 && guard++ < 4096) {
+    while (scan != 0x00FFFFFFU && scan != 0 && guard++ < 4096 && prims <= 10) {
         uint32_t tag = psx_rd32(0x80000000U | scan);
         if ((tag >> 24) > 0) prims++;
         scan = tag & 0x00FFFFFFU;
     }
     if (g_marco24_active && g_kok_bypass_done && prims > 10) {
-        uint64_t now = timer_ticks();
+        uint64_t t_stub_entry = timer_ticks();
+        uint64_t now = t_stub_entry;
         if (g_m24_last_frame_t != 0 && g_marco24_stats) {
             double fms = (double)(now - g_m24_last_frame_t) * 1000.0 / (double)TICKS_PER_SECOND;
             g_m24_total_ms += fms;
@@ -778,10 +1027,58 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         g_stage_tick_base = g_psx_tick_fast;
         snprintf(g_stage_name, sizeof(g_stage_name), "Marco 2.4: Field Loop");
 
+        uint32_t aot_us = g_prof_render_end_t ? (uint32_t)((t_stub_entry - g_prof_render_end_t) * 1000000ULL / (uint64_t)TICKS_PER_SECOND) : 0;
+        uint32_t d_disp = g_total_dispatches - g_prof_frame_disp_base;
+        uint32_t d_rd   = g_prof_rd_cnt - g_prof_frame_rd_base;
+        uint32_t d_wr   = g_prof_wr_cnt - g_prof_frame_wr_base;
+
         psx_frame_census_t c;
+        uint64_t t_rnd0 = timer_ticks();
         if (!render_otag_rdp(cpu->r[4], &c)) {
             m23_abort(c.error_code ? c.error_code : 6, c.error_msg);
         }
+        uint64_t t_rnd1 = timer_ticks();
+        if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 360) {
+            uint32_t rnd_us   = (uint32_t)((t_rnd1 - t_rnd0) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t dec_us   = (uint32_t)(g_prof_cur_decode_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t tmem_us  = (uint32_t)(g_prof_cur_tmem_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t vs_us    = (uint32_t)(g_prof_cur_vsync_ticks * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t ot_us    = (rnd_us > dec_us + tmem_us + vs_us) ? (rnd_us - dec_us - tmem_us - vs_us) : 0;
+            uint32_t rest_us  = (uint32_t)((t_rnd0 - t_stub_entry) * 1000000ULL / (uint64_t)TICKS_PER_SECOND);
+            uint32_t tot_us   = aot_us + rnd_us + rest_us;
+            g_m24_prof.frames++;
+            g_m24_prof.sum_total_us += tot_us;
+            if (tot_us > g_m24_prof.worst_total_us) g_m24_prof.worst_total_us = tot_us;
+            g_m24_prof.sum_aot_us += aot_us;
+            if (aot_us > g_m24_prof.worst_aot_us) g_m24_prof.worst_aot_us = aot_us;
+            g_m24_prof.sum_render_ot_us += ot_us;
+            g_m24_prof.sum_decode_us += dec_us;
+            if (dec_us > g_m24_prof.worst_decode_us) g_m24_prof.worst_decode_us = dec_us;
+            g_m24_prof.sum_tmem_blit_us += tmem_us;
+            if (tmem_us > g_m24_prof.worst_tmem_blit_us) g_m24_prof.worst_tmem_blit_us = tmem_us;
+            g_m24_prof.sum_vsync_wait_us += vs_us;
+            if (vs_us > g_m24_prof.worst_vsync_wait_us) g_m24_prof.worst_vsync_wait_us = vs_us;
+            g_m24_prof.sum_rest_us += rest_us;
+            g_m24_prof.sum_sprt_total += c.sprt_total;
+            g_m24_prof.sum_sprt_drawn += c.sprt_drawn;
+            g_m24_prof.sum_tile_total += c.tile_total;
+            g_m24_prof.sum_tile_drawn += c.tile_drawn;
+            g_m24_prof.sum_poly_total += c.poly_total;
+            g_m24_prof.sum_poly_drawn += c.poly_drawn;
+            g_m24_prof.sum_line_total += c.line_total;
+            g_m24_prof.sum_mode_count += c.mode_count;
+            g_m24_prof.sum_sprt_decoded += g_prof_cur_sprt_dec;
+            g_m24_prof.sum_tex_bytes += g_prof_cur_tex_bytes;
+            g_m24_prof.sum_blits += g_prof_cur_blits;
+            g_m24_prof.sum_dispatches += d_disp;
+            g_m24_prof.sum_rd_calls += d_rd;
+            g_m24_prof.sum_wr_calls += d_wr;
+            data_cache_hit_writeback((void *)&g_m24_prof, sizeof(g_m24_prof));
+        }
+        g_prof_render_end_t = timer_ticks();
+        g_prof_frame_disp_base = g_total_dispatches;
+        g_prof_frame_rd_base = g_prof_rd_cnt;
+        g_prof_frame_wr_base = g_prof_wr_cnt;
         if (g_marco24_stats) {
             uint8_t p_off = psx_rd8(0x8002E197U);
             if (p_off >= 0x80U) p_off = 0x02U;
@@ -955,7 +1252,17 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
             m23_abort(10, "Stage timeout (>12000 ms)");
         }
     }
-    psx_fn_t fn = lookup_fn(target_pc);
+    psx_fn_t fn = NULL;
+    uint32_t cidx = (target_pc >> 2) & 0xFFU;
+    if (g_disp_cache[cidx].addr == target_pc) {
+        fn = g_disp_cache[cidx].fn;
+    } else {
+        fn = lookup_fn(target_pc);
+        if (fn) {
+            g_disp_cache[cidx].addr = target_pc;
+            g_disp_cache[cidx].fn = fn;
+        }
+    }
     if (fn) {
         fn(cpu);
         return;
@@ -1034,6 +1341,11 @@ void psx_aot_init(void) {
     memset(psx_vram, 0, PSX_VRAM_SIZE);
     memset(psx_spad, 0, sizeof(psx_spad));
     memset(g_fn_table, 0, sizeof(g_fn_table));
+    memset(g_disp_cache, 0, sizeof(g_disp_cache));
+    memset(g_vram_row_gen, 0, sizeof(g_vram_row_gen));
+    memset(g_tex_cache, 0, sizeof(g_tex_cache));
+    g_tex_cache_arena_off = 0;
+    memset((void *)&g_m24_prof, 0, sizeof(g_m24_prof));
     g_unimpl_count = 0;
     g_last_unimpl = 0;
     g_otag_draws = 0;

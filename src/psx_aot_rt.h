@@ -21,6 +21,8 @@ typedef void (*psx_fn_t)(psx_cpu_t *cpu);
 extern uint8_t *psx_ram;
 extern uint8_t  psx_spad[PSX_SPAD_SIZE];
 extern uint16_t *psx_vram;
+extern uint32_t g_prof_rd_cnt;
+extern uint32_t g_prof_wr_cnt;
 
 void psx_aot_init(void);
 void psx_register_fn(uint32_t addr, psx_fn_t fn);
@@ -33,6 +35,17 @@ uint32_t psx_rd32(uint32_t addr);
 void     psx_wr8(uint32_t addr, uint8_t v);
 void     psx_wr16(uint32_t addr, uint16_t v);
 void     psx_wr32(uint32_t addr, uint32_t v);
+
+#ifdef PSX_FAST_INLINE
+uint8_t  psx_rd8_slow(uint32_t addr);
+
+static inline uint8_t psx_fast_rd8(uint32_t addr) {
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1))
+        return psx_ram[addr & 0x001FFFFFU];
+    return psx_rd8_slow(addr);
+}
+#define psx_rd8  psx_fast_rd8
+#endif
 
 uint32_t psx_lwl(uint32_t rt, uint32_t addr);
 uint32_t psx_lwr(uint32_t rt, uint32_t addr);

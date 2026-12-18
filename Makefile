@@ -25,6 +25,10 @@ $(BUILD_DIR)/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/kok_aot.o: build/generated/kok_aot.c src/psx_aot_rt.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DPSX_FAST_INLINE -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
+
 $(BUILD_DIR)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -c $< -o $@
