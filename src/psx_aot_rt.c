@@ -71,6 +71,7 @@ static int       g_num_fn_prof = 0;
 static uint64_t  g_fn_sub_ticks[64];
 static int       g_fn_prof_depth = 0;
 static uint32_t  g_fn_prof_pair_ticks_x1000 = 0;
+static uint32_t  g_vsync_mode0 = 0, g_vsync_mode1 = 0, g_vsync_modeneg = 0, g_vsync_other = 0;
 #endif
 
 /* Open-addressing hash table for O(1) PSX address -> C function dispatch */
@@ -585,6 +586,54 @@ static uint32_t g_prof_sum_uploads = 0;
 static jmp_buf g_marco23_exit_jb;
 static psx_frame_census_t *g_marco23_census = NULL;
 static psx_field_stats_t *g_marco24_stats = NULL;
+
+/*
+ * Native C replacement for SLUS 0x80035F54 (VSyncCallback).
+ *
+ * Semantics:
+ * - Registered via VSyncCallback(0x80035F54) during SLUS init (0x800360BC).
+ * - Called by stub_vsync() on VSync() and directly via dispatch (~14.5 calls/frame).
+ * - Takes no parameters (loads flags = *(uint32_t *)0x80062670 internally).
+ * - Side effects / memory writes:
+ *   1. If (flags & 0x0008): clears bit 3 in 0x80062670, reads buffer index idx = *(uint32_t *)0x80062648,
+ *      computes base = 0x80062E44 + idx * 73856 ((idx * 577) << 7), and dispatches:
+ *      PutDispEnv(base) [0x800538F8], PutDrawEnv(base - 92) [0x8005372C], DrawOTag(base + 20) [0x800536BC].
+ *   2. Calls 0x8003FD90 (sound/AKAO VSync tick) and 0x8003DA98 (CD/stream state machine).
+ *   3. Returns r[2] from 0x8003DA98 and preserves s0 (r[16]) and ra (r[31]).
+ */
+extern void slus_fn_8003FD90(psx_cpu_t *cpu);
+extern void slus_fn_8003DA98(psx_cpu_t *cpu);
+static void native_80035F54(psx_cpu_t *cpu) {
+    uint32_t flags = psx_rd32(0x80062670U);
+    uint32_t saved_ra = cpu->r[31];
+    uint32_t saved_s0 = cpu->r[16];
+    if (flags & 0x0008U) {
+        psx_wr32(0x80062670U, flags & ~0x0008U);
+        uint32_t idx = psx_rd32(0x80062648U);
+        uint32_t base = 0x80062E44U + idx * 73856U;
+        cpu->r[16] = base;
+        cpu->r[4] = base;
+        cpu->r[31] = 0x80035FACU;
+        psx_dispatch_call(cpu, 0x800538F8U);
+
+        idx = psx_rd32(0x80062648U);
+        cpu->r[4] = 0x80062E44U + idx * 73856U - 92U;
+        cpu->r[31] = 0x80035FD8U;
+        psx_dispatch_call(cpu, 0x8005372CU);
+
+        idx = psx_rd32(0x80062648U);
+        cpu->r[16] = base + 20U;
+        cpu->r[4] = 0x80062E44U + idx * 73856U + 20U;
+        cpu->r[31] = 0x80036000U;
+        psx_dispatch_call(cpu, 0x800536BCU);
+    }
+    cpu->r[31] = 0x80036008U;
+    slus_fn_8003FD90(cpu);
+    cpu->r[31] = 0x80036010U;
+    slus_fn_8003DA98(cpu);
+    cpu->r[16] = saved_s0;
+    cpu->r[31] = saved_ra;
+}
 static uint64_t g_m24_last_frame_t = 0;
 static double g_m24_total_ms = 0.0;
 volatile int g_frameskip_enabled = 1;
@@ -728,6 +777,15 @@ static void stub_put_disp_env(psx_cpu_t *cpu) { cpu->r[2] = cpu->r[4]; }
 static void stub_vsync_cb(psx_cpu_t *cpu) { g_vsync_cb = cpu->r[4]; cpu->r[2] = 0; }
 
 static void stub_vsync(psx_cpu_t *cpu) {
+#ifdef M24_FN_PROF
+    if (g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
+        int32_t m = (int32_t)cpu->r[4];
+        if (m == 0) g_vsync_mode0++;
+        else if (m == 1) g_vsync_mode1++;
+        else if (m < 0) g_vsync_modeneg++;
+        else g_vsync_other++;
+    }
+#endif
     uint32_t vc = psx_rd32(0x8005B6A4U) + 1U;
     psx_wr32(0x8005B6A4U, vc);
     if (g_vsync_cb) {
@@ -1905,6 +1963,9 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                     int _ntop = g_num_fn_prof < 20 ? g_num_fn_prof : 20;
                     debugf("\n=== M24 FN PROFILE (TOP 20 BY SELF TIME, unique=%d, total_self=%.2f ms/f) ===\n",
                            g_num_fn_prof, sum_self_ms);
+                    debugf("[VSYNC MODES/300f] mode0=%lu mode1=%lu mode<0=%lu other=%lu\n",
+                           (unsigned long)g_vsync_mode0, (unsigned long)g_vsync_mode1,
+                           (unsigned long)g_vsync_modeneg, (unsigned long)g_vsync_other);
                     for (int _fi = 0; _fi < _ntop; _fi++) {
                         double st = (double)g_fn_prof[_fi].self_ticks - pair_fn * (double)g_fn_prof[_fi].calls;
                         if (st < 0) st = 0;
@@ -2423,6 +2484,7 @@ void psx_aot_init(void) {
     memset(g_fn_prof_ht, -1, sizeof(g_fn_prof_ht));
     g_num_fn_prof = 0;
     g_fn_prof_depth = 0;
+    g_vsync_mode0 = g_vsync_mode1 = g_vsync_modeneg = g_vsync_other = 0;
     {
         uint64_t _p0 = timer_ticks();
         for (int _pi = 0; _pi < 1000; _pi++) { volatile uint64_t _x = timer_ticks(); (void)_x; }
@@ -2510,6 +2572,7 @@ void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
         psx_aot_init();
         slus_register_dispatch();
         psx_register_n64_stubs();
+        psx_register_fn(0x80035F54U, native_80035F54);
 
         FILE *f = fopen("rom:/disc/slus_013.63", "rb");
         if (!f) m23_abort(4, "Missing rom:/disc/slus_013.63");
@@ -2655,6 +2718,7 @@ void psx_run_marco24_field(psx_field_stats_t *out_stats) {
         psx_aot_init();
         slus_register_dispatch();
         psx_register_n64_stubs();
+        psx_register_fn(0x80035F54U, native_80035F54);
 
         FILE *f = fopen("rom:/disc/slus_013.63", "rb");
         if (!f) m23_abort(4, "Missing rom:/disc/slus_013.63");
