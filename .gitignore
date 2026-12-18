@@ -26,4 +26,5 @@ out/
 *.pak
 *.srm
 *.sav
+*.ram
 __pycache__/
