@@ -176,9 +176,83 @@ static int g_marco23_active = 0;
 static jmp_buf g_marco23_exit_jb;
 static psx_frame_census_t *g_marco23_census = NULL;
 static uint64_t g_marco23_t0 = 0;
+static uint64_t g_stage_t0 = 0;
+static uint32_t g_stage_dispatches = 0;
+static uint32_t g_stage_tick_base = 0;
+static uint32_t g_total_dispatches = 0;
+static uint32_t g_last_fn = 0;
+static uint32_t g_last_ra = 0;
+static int g_in_vsync_irq = 0;
+static psx_cpu_t *g_irq_cpu_ptr = NULL;
+static char g_stage_name[48] = "0/11: Init";
+static char g_error_msg[80] = "";
+static int g_error_code = 0;
+uint32_t g_psx_tick_fast = 0;
+
 static uint8_t *g_tex_arena = NULL;
 static uint32_t g_tex_arena_off = 0;
 #define TEX_ARENA_SIZE (512 * 1024)
+
+static void m23_draw_breadcrumb(void) {
+    if (!g_marco23_active) return;
+    surface_t *disp = display_get();
+    graphics_fill_screen(disp, graphics_make_color(10, 14, 28, 255));
+    graphics_draw_box(disp, 12, 12, 296, 22, graphics_make_color(28, 48, 96, 255));
+    graphics_set_color(graphics_make_color(255, 220, 110, 255), 0);
+    graphics_draw_text(disp, 20, 19, "MARCO 2.3 - BOOT PROGRESS");
+    graphics_set_color(graphics_make_color(235, 245, 255, 255), 0);
+    graphics_draw_text(disp, 20, 52, g_stage_name);
+    char buf[80];
+    double ms = (double)(timer_ticks() - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND;
+    snprintf(buf, sizeof(buf), "Elapsed: %.1f ms | Disp: %lu", ms, (unsigned long)g_total_dispatches);
+    graphics_draw_text(disp, 20, 74, buf);
+    snprintf(buf, sizeof(buf), "LastFn: 0x%08lX  OTs: %lu", (unsigned long)g_last_fn, (unsigned long)g_otag_draws);
+    graphics_draw_text(disp, 20, 92, buf);
+    display_show(disp);
+}
+
+static void m23_set_stage(const char *name) {
+    snprintf(g_stage_name, sizeof(g_stage_name), "%s", name);
+    data_cache_hit_writeback(g_stage_name, sizeof(g_stage_name));
+    g_stage_t0 = timer_ticks();
+    g_stage_dispatches = 0;
+    g_stage_tick_base = g_psx_tick_fast;
+    debugf("[M23 STAGE] %s (t=%.1f ms)\n", g_stage_name,
+           (double)(g_stage_t0 - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND);
+    m23_draw_breadcrumb();
+}
+
+static void m23_abort(int code, const char *msg) {
+    if (code == 0 || code == 1) code = 10; /* 1 is reserved for normal OT completion */
+    g_error_code = code;
+    snprintf(g_error_msg, sizeof(g_error_msg), "%s", msg);
+    debugf("[M23 ABORT code=%d] stage='%s' msg='%s' fn=0x%08lX ra=0x%08lX disp=%lu ticks=%lu\n",
+           code, g_stage_name, g_error_msg, (unsigned long)g_last_fn, (unsigned long)g_last_ra,
+           (unsigned long)g_total_dispatches, (unsigned long)g_psx_tick_fast);
+    if (g_marco23_active) {
+        g_marco23_active = 0;
+        longjmp(g_marco23_exit_jb, code ? code : 2);
+    }
+}
+
+void psx_rt_tick_slow(void) {
+    if (!g_marco23_active) return;
+    uint32_t stage_ticks = g_psx_tick_fast - g_stage_tick_base;
+    if (stage_ticks > 40000000U) {
+        m23_abort(2, "Stage insn cap (>40M blocks)");
+    }
+    double stage_ms = (double)(timer_ticks() - g_stage_t0) * 1000.0 / (double)TICKS_PER_SECOND;
+    if (stage_ms > 12000.0) {
+        m23_abort(10, "Stage timeout (>12000 ms)");
+    }
+    if (!g_in_vsync_irq && g_vsync_cb && g_irq_cpu_ptr) {
+        g_in_vsync_irq = 1;
+        psx_cpu_t irq_cpu = *g_irq_cpu_ptr;
+        irq_cpu.r[29] -= 256U;
+        psx_dispatch_call(&irq_cpu, g_vsync_cb);
+        g_in_vsync_irq = 0;
+    }
+}
 
 psx_jmpbuf_t *psx_get_jmpbuf(uint32_t addr) {
     /* TODO(Marco 2.3-bypass): Temporary Option A bypass of MOVIE.BIN / MC_READ.BIN.
@@ -186,7 +260,7 @@ psx_jmpbuf_t *psx_get_jmpbuf(uint32_t addr) {
     if (g_vrambin_loaded && !g_kok_bypass_done && addr >= 0x80060000U && addr < 0x80070000U) {
         g_kok_bypass_done = 1;
         psx_wr32(0x8006258CU, 1U);
-        debugf("[BYPASS Marco 2.3] Mode switch forced to 1 (KOK Field) at setjmp(0x%08lX)\n", (unsigned long)addr);
+        m23_set_stage("5/11: Bypass -> KOK.BIN");
     }
     for (int i = 0; i < g_num_jmpbufs; i++) {
         if (g_jmpbufs[i].addr == addr) return &g_jmpbufs[i];
@@ -467,8 +541,11 @@ static void render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
     memset(c, 0, sizeof(*c));
     c->otag_num = g_otag_draws;
     c->ot_addr = ot_addr;
-    if (!g_tex_arena) g_tex_arena = (uint8_t *)malloc_uncached_aligned(8, TEX_ARENA_SIZE);
+    if (!g_tex_arena) g_tex_arena = (uint8_t *)memalign(16, TEX_ARENA_SIZE);
     g_tex_arena_off = 0;
+    if (!g_tex_arena) {
+        debugf("[M23 RDP] WARN: tex_arena alloc failed (%d B)\n", TEX_ARENA_SIZE);
+    }
 
     display_context_t disp = display_get();
     rdpq_attach(disp, NULL);
@@ -579,6 +656,7 @@ static void render_otag_rdp(uint32_t ot_addr, psx_frame_census_t *c) {
         }
         p = tag & 0x00FFFFFFU;
     }
+    rdpq_sync_pipe();
     rdpq_detach_show();
 }
 
@@ -593,6 +671,8 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         scan = tag & 0x00FFFFFFU;
     }
     if (g_marco23_active && g_kok_bypass_done && prims > 10) {
+        m23_set_stage("10/11: Building Field OT");
+        m23_set_stage("11/11: Rendering RDP Frame");
         psx_frame_census_t c;
         render_otag_rdp(cpu->r[4], &c);
         c.wram_fnv1a_128k = fnv1a_32(psx_ram + 0x10000U, 0x20000U);
@@ -600,6 +680,12 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         c.boot_to_frame_ms = (double)(timer_ticks() - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND;
         struct mallinfo mi = mallinfo();
         c.min_free_bytes = (uint32_t)mi.fordblks;
+        c.error_code = 0;
+        snprintf(c.stage_name, sizeof(c.stage_name), "%s", g_stage_name);
+        c.last_fn = g_last_fn;
+        c.last_ra = g_last_ra;
+        c.insn_blocks = g_psx_tick_fast;
+        c.dispatch_cnt = g_total_dispatches;
         if (g_marco23_census) *g_marco23_census = c;
         debugf("[MARCO 2.3] First field frame OT #%lu prims=%lu (sprt=%lu/%lu tile=%lu/%lu poly=%lu/%lu mode=%lu other=%lu) wram128=0x%08lX wram8=0x%08lX boot=%.2f ms free=%lu B\n",
                (unsigned long)c.otag_num, (unsigned long)c.total_prims,
@@ -637,7 +723,12 @@ static void stub_cd_load(psx_cpu_t *cpu) {
         else if (*q >= 'A' && *q <= 'Z') *q += 32;
     }
     FILE *f = fopen(path, "rb");
-    assertf(f != NULL, "[CD->CART] FATAL: missing disc file '%s' (%s)!\n", name, path);
+    if (!f) {
+        char msg[80];
+        snprintf(msg, sizeof(msg), "Missing DFS file: %.48s", name);
+        m23_abort(3, msg);
+        return;
+    }
     fseek(f, 0, SEEK_END);
     long fsize = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -662,9 +753,17 @@ static void stub_cd_load(psx_cpu_t *cpu) {
     debugf("[CD->CART] '%s' -> 0x%08lX nsect=%ld off=%ld (%u B)\n",
            name, (unsigned long)dst, (long)nsect, (long)off, (unsigned int)loaded);
 
+    if (strstr(name, "ROGO.TIM")) m23_set_stage("2/11: SLUS Logo (ROGO.TIM)");
+    else if (strstr(name, "INIT00.BIN")) m23_set_stage("3/11: Loading INIT00.BIN");
+    else if (strstr(name, "SUBMAP.DAT")) m23_set_stage("6/11: Loading SUBMAP.DAT");
+    else if (strstr(name, "MONSTER.DAT")) m23_set_stage("7/11: Loading MONSTER.DAT");
+    else if (strstr(name, "ROM.BIN")) m23_set_stage("8/11: Loading ROM.BIN");
+    else if (strstr(name, "PLYRCHR.BIN")) m23_set_stage("9/11: Loading PLYRCHR.BIN");
+
     /* TODO(Marco 2.3-bypass): Temporary Option A bypass of MOVIE.BIN / MC_READ.BIN.
      * Injects documented New Game WRAM state after VRAMBIN.BIN loads. */
     if (strstr(name, "VRAMBIN.BIN")) {
+        m23_set_stage("4/11: Loading VRAMBIN.BIN");
         g_vrambin_loaded = 1;
         static int bypassed = 0;
         if (!bypassed) {
@@ -690,6 +789,19 @@ static void stub_cd_load(psx_cpu_t *cpu) {
 }
 
 void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
+    g_last_fn = target_pc;
+    g_last_ra = cpu->r[31];
+    g_total_dispatches++;
+    g_stage_dispatches++;
+    if (g_marco23_active && (g_stage_dispatches & 0xFFFU) == 0U) {
+        if (g_stage_dispatches > 5000000U) {
+            m23_abort(2, "Stage dispatch cap (>5M calls)");
+        }
+        double stage_ms = (double)(timer_ticks() - g_stage_t0) * 1000.0 / (double)TICKS_PER_SECOND;
+        if (stage_ms > 12000.0) {
+            m23_abort(10, "Stage timeout (>12000 ms)");
+        }
+    }
     psx_fn_t fn = lookup_fn(target_pc);
     if (fn) {
         fn(cpu);
@@ -709,24 +821,8 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
     cpu->r[2] = 0;
 }
 
-void psx_aot_init(void) {
-    if (!psx_ram)  psx_ram  = (uint8_t *)calloc(1, PSX_RAM_SIZE);
-    if (!psx_vram) psx_vram = (uint16_t *)calloc(1, PSX_VRAM_SIZE);
-    memset(psx_ram, 0, PSX_RAM_SIZE);
-    memset(psx_vram, 0, PSX_VRAM_SIZE);
-    memset(psx_spad, 0, sizeof(psx_spad));
-    memset(g_fn_table, 0, sizeof(g_fn_table));
-    g_unimpl_count = 0;
-    g_last_unimpl = 0;
-    g_otag_draws = 0;
-    g_heap_cursor = 0x80180000U;
-    g_vsync_cb = 0;
-    g_vrambin_loaded = 0;
-    g_kok_bypass_done = 0;
-    g_num_stub_hits = 0;
-    g_num_jmpbufs = 0;
-
-    /* Register native N64 system stubs (overriding PSX CD/GPU/Kernel/VSync) */
+static void psx_register_n64_stubs(void) {
+    /* Register native N64 system stubs AFTER slus/kok_register_dispatch so they override PSX CD/GPU/Kernel/VSync */
     psx_register_fn(0x8003B7E0U, stub_cd_load);
     psx_register_fn(0x8003B7E8U, stub_cd_load);
     psx_register_fn(0x8003BB6CU, stub_nop_ret0);
@@ -769,28 +865,89 @@ void psx_aot_init(void) {
     psx_register_fn(0x80056D64U, stub_g_malloc);
 }
 
+void psx_aot_init(void) {
+    if (!psx_ram)  psx_ram  = (uint8_t *)calloc(1, PSX_RAM_SIZE);
+    if (!psx_vram) psx_vram = (uint16_t *)calloc(1, PSX_VRAM_SIZE);
+    if (!psx_ram || !psx_vram) {
+        m23_abort(3, "Out of RAM for psx_ram/psx_vram");
+        return;
+    }
+    memset(psx_ram, 0, PSX_RAM_SIZE);
+    memset(psx_vram, 0, PSX_VRAM_SIZE);
+    memset(psx_spad, 0, sizeof(psx_spad));
+    memset(g_fn_table, 0, sizeof(g_fn_table));
+    g_unimpl_count = 0;
+    g_last_unimpl = 0;
+    g_otag_draws = 0;
+    g_heap_cursor = 0x80180000U;
+    g_vsync_cb = 0;
+    g_vrambin_loaded = 0;
+    g_kok_bypass_done = 0;
+    g_num_stub_hits = 0;
+    g_num_jmpbufs = 0;
+    psx_register_n64_stubs();
+}
+
 void psx_run_marco23_first_frame(psx_frame_census_t *out_census) {
-    psx_aot_init();
-    slus_register_dispatch();
-    kok_register_dispatch();
-
-    FILE *f = fopen("rom:/disc/slus_013.63", "rb");
-    assertf(f != NULL, "Missing rom:/disc/slus_013.63\n");
-    fseek(f, 0x800, SEEK_SET);
-    fread(psx_ram + 0x34500U, 1, 0x2E800U, f);
-    fclose(f);
-
     g_marco23_census = out_census;
     g_marco23_t0 = timer_ticks();
+    g_total_dispatches = 0;
+    g_psx_tick_fast = 0;
+    g_last_fn = 0;
+    g_last_ra = 0;
+    g_error_code = 0;
+    g_error_msg[0] = 0;
+    g_in_vsync_irq = 0;
     g_marco23_active = 1;
-    if (setjmp(g_marco23_exit_jb) == 0) {
+    int jr = setjmp(g_marco23_exit_jb);
+    if (jr == 0) {
+        m23_set_stage("0/11: psx_aot_init");
+        psx_aot_init();
+        slus_register_dispatch();
+        kok_register_dispatch();
+        psx_register_n64_stubs();
+
+        FILE *f = fopen("rom:/disc/slus_013.63", "rb");
+        if (!f) m23_abort(4, "Missing rom:/disc/slus_013.63");
+        fseek(f, 0x800, SEEK_SET);
+        fread(psx_ram + 0x34500U, 1, 0x2E800U, f);
+        fclose(f);
+
+        m23_set_stage("1/11: Loading SLUS_013.63");
         psx_cpu_t cpu;
         memset(&cpu, 0, sizeof(cpu));
         cpu.r[28] = 0x8006258CU;
         cpu.r[29] = 0x801FFF00U;
+        g_irq_cpu_ptr = &cpu;
         psx_dispatch_call(&cpu, 0x80036020U);
+        if (out_census && out_census->otag_num == 0 && g_error_code == 0) {
+            out_census->error_code = 5;
+            snprintf(out_census->stage_name, sizeof(out_census->stage_name), "%s", g_stage_name);
+            snprintf(out_census->error_msg, sizeof(out_census->error_msg), "SLUS returned without OT");
+            out_census->last_fn = g_last_fn;
+            out_census->last_ra = g_last_ra;
+            out_census->insn_blocks = g_psx_tick_fast;
+            out_census->dispatch_cnt = g_total_dispatches;
+            out_census->boot_to_frame_ms = (double)(timer_ticks() - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND;
+            struct mallinfo mi = mallinfo();
+            out_census->min_free_bytes = (uint32_t)mi.fordblks;
+        }
+    } else if (jr != 1 && out_census) {
+        memset(out_census, 0, sizeof(*out_census));
+        out_census->error_code = g_error_code ? g_error_code : jr;
+        snprintf(out_census->stage_name, sizeof(out_census->stage_name), "%s", g_stage_name);
+        snprintf(out_census->error_msg, sizeof(out_census->error_msg), "%s", g_error_msg);
+        out_census->last_fn = g_last_fn;
+        out_census->last_ra = g_last_ra;
+        out_census->insn_blocks = g_psx_tick_fast;
+        out_census->dispatch_cnt = g_total_dispatches;
+        out_census->boot_to_frame_ms = (double)(timer_ticks() - g_marco23_t0) * 1000.0 / (double)TICKS_PER_SECOND;
+        struct mallinfo mi = mallinfo();
+        out_census->min_free_bytes = (uint32_t)mi.fordblks;
     }
+    g_irq_cpu_ptr = NULL;
     g_marco23_active = 0;
+    if (out_census) data_cache_hit_writeback(out_census, sizeof(*out_census));
 }
 
 uint32_t psx_get_unimpl_stub_count(void) { return g_unimpl_count; }

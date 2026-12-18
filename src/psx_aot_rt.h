@@ -46,7 +46,9 @@ void PSX_UNHANDLED_OP(uint32_t pc, uint32_t insn);
 void psx_host_tick_insn(void);
 #define PSX_TICK_INSN() psx_host_tick_insn()
 #else
-#define PSX_TICK_INSN() ((void)0)
+extern uint32_t g_psx_tick_fast;
+void psx_rt_tick_slow(void);
+#define PSX_TICK_INSN() do { if ((++g_psx_tick_fast & 0xFFFU) == 0U) psx_rt_tick_slow(); } while (0)
 #endif
 
 uint32_t psx_get_unimpl_stub_count(void);
@@ -79,6 +81,13 @@ typedef struct {
     uint32_t wram_fnv1a_8k;
     double   boot_to_frame_ms;
     uint32_t min_free_bytes;
+    int      error_code;      /* 0=OK, 1=time_watchdog, 2=insn_watchdog, 3=missing_file */
+    char     stage_name[48];
+    char     error_msg[80];
+    uint32_t last_fn;
+    uint32_t last_ra;
+    uint32_t insn_blocks;
+    uint32_t dispatch_cnt;
 } psx_frame_census_t;
 
 void psx_run_marco23_first_frame(psx_frame_census_t *out_census);

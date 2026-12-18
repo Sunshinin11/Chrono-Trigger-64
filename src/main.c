@@ -205,10 +205,11 @@ int main(void) {
             }
         } else if (screen == SCR_MARCO23) {
             static int m23_stats = 0;
+            if (g_m23.error_code != 0) m23_stats = 1;
             if (btn.b || btn.start) {
                 m23_stats = 0;
                 screen = SCR_TITLE;
-            } else if (btn.a) {
+            } else if (btn.a && g_m23.error_code == 0) {
                 m23_stats = !m23_stats;
                 if (!m23_stats) {
                     psx_run_marco23_first_frame(&g_m23);
@@ -249,7 +250,34 @@ int main(void) {
         char line[96];
 
         if (screen == SCR_MARCO23) {
-            draw_header(disp, "MARCO 2.3 - FIRST FIELD FRAME CENSUS");
+            if (g_m23.error_code != 0) {
+                graphics_fill_screen(disp, graphics_make_color(36, 8, 8, 255));
+                graphics_draw_box(disp, 12, 10, 296, 22, graphics_make_color(120, 20, 20, 255));
+                graphics_set_color(graphics_make_color(255, 220, 110, 255), 0);
+                graphics_draw_text(disp, 20, 17, "MARCO 2.3 - WATCHDOG / ERROR");
+                graphics_set_color(graphics_make_color(255, 240, 240, 255), 0);
+                snprintf(line, sizeof(line), "Stage: %s", g_m23.stage_name);
+                graphics_draw_text(disp, 20, 44, line);
+                snprintf(line, sizeof(line), "Err(%d): %s", g_m23.error_code, g_m23.error_msg);
+                graphics_draw_text(disp, 20, 62, line);
+                snprintf(line, sizeof(line), "LastFn: 0x%08lX  RA: 0x%08lX",
+                         (unsigned long)g_m23.last_fn, (unsigned long)g_m23.last_ra);
+                graphics_draw_text(disp, 20, 80, line);
+                snprintf(line, sizeof(line), "LastStub: 0x%08lX  Unimpl: %lu",
+                         (unsigned long)psx_get_last_unimpl_stub(),
+                         (unsigned long)psx_get_unimpl_stub_count());
+                graphics_draw_text(disp, 20, 98, line);
+                snprintf(line, sizeof(line), "Blocks: %lu  Disp: %lu  OTs: %lu",
+                         (unsigned long)g_m23.insn_blocks,
+                         (unsigned long)g_m23.dispatch_cnt,
+                         (unsigned long)psx_get_otag_draw_count());
+                graphics_draw_text(disp, 20, 116, line);
+                snprintf(line, sizeof(line), "Elapsed: %.1f ms  FreeRAM: %lu B",
+                         g_m23.boot_to_frame_ms, (unsigned long)g_m23.min_free_bytes);
+                graphics_draw_text(disp, 20, 134, line);
+                graphics_draw_text(disp, 20, 212, "B/Start: Back to Title");
+            } else {
+                draw_header(disp, "MARCO 2.3 - FIRST FIELD FRAME CENSUS");
             snprintf(line, sizeof(line), "OT #%lu @ 0x%08lX | Prims: %lu",
                      (unsigned long)g_m23.otag_num, (unsigned long)g_m23.ot_addr, (unsigned long)g_m23.total_prims);
             graphics_draw_text(disp, 20, 44, line);
@@ -276,6 +304,7 @@ int main(void) {
                      g_m23.boot_to_frame_ms, (unsigned long)g_m23.min_free_bytes);
             graphics_draw_text(disp, 20, 146, line);
             graphics_draw_text(disp, 20, 212, "A: Back to Frame   B/Start: Title");
+            }
         } else if (screen == SCR_FIELD_PROOF) {
             kok_field_proof_render_rdp(disp);
         } else if (screen == SCR_TITLE) {
