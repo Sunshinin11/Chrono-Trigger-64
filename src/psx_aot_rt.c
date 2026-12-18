@@ -55,6 +55,24 @@ static stub_prof_t g_stub_prof[MAX_STUB_PROF];
 static int g_num_stub_prof = 0;
 #endif
 
+#ifdef M24_FN_PROF
+typedef struct {
+    uint32_t addr;
+    uint32_t calls;
+    uint64_t self_ticks;
+    uint64_t inc_ticks;
+    uint8_t  mod_id;
+} fn_prof_t;
+#define MAX_FN_PROF 512
+#define FN_PROF_HT_SIZE 1024
+static fn_prof_t g_fn_prof[MAX_FN_PROF];
+static int16_t   g_fn_prof_ht[FN_PROF_HT_SIZE];
+static int       g_num_fn_prof = 0;
+static uint64_t  g_fn_sub_ticks[64];
+static int       g_fn_prof_depth = 0;
+static uint32_t  g_fn_prof_pair_ticks_x1000 = 0;
+#endif
+
 /* Open-addressing hash table for O(1) PSX address -> C function dispatch */
 #define FN_TABLE_CAP 8192 /* power of 2, > 3100 functions */
 typedef struct {
@@ -1683,7 +1701,7 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
             g_m24_skip_next_draw = 0;
         } else {
             g_m24_prev_skipped = 0;
-            g_m24_skip_next_draw = (g_frameskip_enabled && tot_us > 33333U) ? 1 : 0;
+            g_m24_skip_next_draw = (g_frameskip_enabled && tot_us > 16667U) ? 1 : 0;
         }
 
         if (g_marco24_stats) {
@@ -1722,7 +1740,7 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                 g_m24_prof.sum_draw_us += tot_us;
                 if (tot_us > g_m24_prof.worst_draw_us) g_m24_prof.worst_draw_us = tot_us;
                 if (tot_us > g_m24_prof.worst_total_us) g_m24_prof.worst_total_us = tot_us;
-                if (tot_us > 33333U) g_m24_prof.over_33ms_frames++;
+                if (tot_us > 16667U) g_m24_prof.over_33ms_frames++;
             }
             g_m24_prof.sum_aot_us += aot_us;
             if (aot_us > g_m24_prof.worst_aot_us) g_m24_prof.worst_aot_us = aot_us;
@@ -1803,13 +1821,14 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                 double tmem_ms= (double)g_m24_prof.sum_tmem_blit_us / (1000.0 * nd);
                 double vs_ms  = (double)g_m24_prof.sum_vsync_wait_us / (1000.0 * nd);
                 debugf("\n=== M24 300-FRAME WALK PROFILE ===\n");
-                debugf("[M24] frames=300 fskip=%d logic=%.2f fps draw=%.2f fps skipped=%lu/300 | draw_avg=%.2f ms worst=%.2f ms over33=%lu/%lu | skip_avg=%.2f ms worst=%.2f ms\n",
+                debugf("[M24] frames=300 fskip=%d logic=%.2f fps draw=%.2f fps skipped=%lu/300 | draw_avg=%.2f ms worst=%.2f ms over16=%lu/%lu | skip_avg=%.2f ms worst=%.2f ms\n",
                        g_frameskip_enabled, logic_fps, draw_fps, (unsigned long)g_m24_prof.skip_frames,
                        draw_avg_ms, (double)g_m24_prof.worst_draw_us / 1000.0,
                        (unsigned long)g_m24_prof.over_33ms_frames, (unsigned long)g_m24_prof.draw_frames,
                        skip_avg_ms, (double)g_m24_prof.worst_skip_us / 1000.0);
-                debugf("[M24] breakdown: avg_tot=%.2f ms | aot=%.2f ms worst_aot=%.2f ms | ot=%.2f dec=%.2f tmem=%.2f vs=%.2f\n",
-                       tot_ms, aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0, ot_ms, dec_ms, tmem_ms, vs_ms);
+                debugf("[M24] breakdown: avg_tot=%.2f ms | logic=%.2f ms (worst=%.2f ms) | draw_only=%.2f ms (ot=%.2f dec=%.2f tmem=%.2f vs=%.2f)\n",
+                       tot_ms, aot_ms, (double)g_m24_prof.worst_aot_us / 1000.0,
+                       ot_ms + dec_ms + tmem_ms + vs_ms, ot_ms, dec_ms, tmem_ms, vs_ms);
                 debugf("[M24] prims: sprt=%.1f/%.1f tile=%.1f/%.1f poly=%.1f/%.1f mode=%.1f | uploads=%.1f/df | disp=%.1f/f | wram128=0x%08lX wram8=0x%08lX fb=0x%08lX xy=(%u,%u)\n",
                        (double)g_m24_prof.sum_sprt_drawn / nd, (double)g_m24_prof.sum_sprt_total / nd,
                        (double)g_m24_prof.sum_tile_drawn / nd, (double)g_m24_prof.sum_tile_total / nd,
@@ -1864,6 +1883,63 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
                            (unsigned long)_us);
                 }
 #endif
+#ifdef M24_FN_PROF
+                {
+                    double tps_fn = (double)TICKS_PER_SECOND;
+                    double pair_fn = (double)g_fn_prof_pair_ticks_x1000 / 1000.0;
+                    double sum_self_ms = 0.0;
+                    for (int _fi = 0; _fi < g_num_fn_prof; _fi++) {
+                        double st = (double)g_fn_prof[_fi].self_ticks - pair_fn * (double)g_fn_prof[_fi].calls;
+                        if (st < 0) st = 0;
+                        sum_self_ms += (st * 1000.0) / (tps_fn * nf);
+                    }
+                    for (int _fi = 0; _fi < g_num_fn_prof; _fi++) {
+                        for (int _fj = _fi + 1; _fj < g_num_fn_prof; _fj++) {
+                            if (g_fn_prof[_fj].self_ticks > g_fn_prof[_fi].self_ticks) {
+                                fn_prof_t _tmp = g_fn_prof[_fi];
+                                g_fn_prof[_fi] = g_fn_prof[_fj];
+                                g_fn_prof[_fj] = _tmp;
+                            }
+                        }
+                    }
+                    int _ntop = g_num_fn_prof < 20 ? g_num_fn_prof : 20;
+                    debugf("\n=== M24 FN PROFILE (TOP 20 BY SELF TIME, unique=%d, total_self=%.2f ms/f) ===\n",
+                           g_num_fn_prof, sum_self_ms);
+                    for (int _fi = 0; _fi < _ntop; _fi++) {
+                        double st = (double)g_fn_prof[_fi].self_ticks - pair_fn * (double)g_fn_prof[_fi].calls;
+                        if (st < 0) st = 0;
+                        double it = (double)g_fn_prof[_fi].inc_ticks - pair_fn * (double)g_fn_prof[_fi].calls;
+                        if (it < 0) it = 0;
+                        double sm = (st * 1000.0) / (tps_fn * nf);
+                        double im = (it * 1000.0) / (tps_fn * nf);
+                        double pct = sum_self_ms > 0.01 ? (sm * 100.0 / sum_self_ms) : 0.0;
+                        debugf("[FN #%02d] 0x%08lX (%-4s) calls=%.1f/f self=%.3f ms/f (%.1f%%) inc=%.3f ms/f\n",
+                               _fi + 1, (unsigned long)g_fn_prof[_fi].addr,
+                               psx_mod_name((psx_mod_id_t)g_fn_prof[_fi].mod_id),
+                               (double)g_fn_prof[_fi].calls / nf, sm, pct, im);
+                    }
+                    for (int _fi = 0; _fi < g_num_fn_prof; _fi++) {
+                        for (int _fj = _fi + 1; _fj < g_num_fn_prof; _fj++) {
+                            if (g_fn_prof[_fj].calls > g_fn_prof[_fi].calls) {
+                                fn_prof_t _tmp = g_fn_prof[_fi];
+                                g_fn_prof[_fi] = g_fn_prof[_fj];
+                                g_fn_prof[_fj] = _tmp;
+                            }
+                        }
+                    }
+                    int _ctop = g_num_fn_prof < 10 ? g_num_fn_prof : 10;
+                    debugf("\n=== M24 FN PROFILE (TOP 10 BY CALL COUNT) ===\n");
+                    for (int _fi = 0; _fi < _ctop; _fi++) {
+                        double st = (double)g_fn_prof[_fi].self_ticks - pair_fn * (double)g_fn_prof[_fi].calls;
+                        if (st < 0) st = 0;
+                        double sm = (st * 1000.0) / (tps_fn * nf);
+                        debugf("[CALL #%02d] 0x%08lX (%-4s) calls=%.1f/f self=%.3f ms/f\n",
+                               _fi + 1, (unsigned long)g_fn_prof[_fi].addr,
+                               psx_mod_name((psx_mod_id_t)g_fn_prof[_fi].mod_id),
+                               (double)g_fn_prof[_fi].calls / nf, sm);
+                    }
+                }
+#endif
                 for (int _fi = 0; _fi < 70; _fi++) {
                     debugf("[FLUSH %02d] ------------------------------------------------------------\n", _fi);
                 }
@@ -1877,6 +1953,10 @@ static void stub_draw_otag(psx_cpu_t *cpu) {
         g_deep_rd8_fast_base = g_deep_rd8_fast;
         g_deep_tick_blocks_base = g_psx_tick_fast;
 #endif
+        if (do_skip && g_frameskip_enabled && tot_us < 16667U && g_prof_render_end_t) {
+            uint64_t target_t = g_prof_render_end_t + (uint64_t)TICKS_PER_SECOND / 60ULL;
+            while ((uint64_t)timer_ticks() < target_t) { }
+        }
         g_prof_render_end_t = timer_ticks();
         g_prof_frame_disp_base = g_total_dispatches;
         g_prof_frame_rd_base = g_prof_rd_cnt;
@@ -2178,7 +2258,44 @@ void psx_dispatch_call(psx_cpu_t *cpu, uint32_t target_pc) {
         }
         int is_ovl = (mod_id >= PSX_MOD_KOK && mod_id < PSX_MOD_COUNT);
         if (is_ovl) g_ovl_call_depth++;
-#ifdef M24_DEEP_PROF
+#ifdef M24_FN_PROF
+        if (target_pc != 0x800536BCU && g_marco24_stats && g_marco24_stats->frames >= 60 && g_m24_prof.frames < 300) {
+            int _d = g_fn_prof_depth++;
+            if (_d < 64) g_fn_sub_ticks[_d] = 0;
+            uint64_t _ft0 = timer_ticks();
+            fn(cpu);
+            uint64_t _ft_inc = timer_ticks() - _ft0;
+            g_fn_prof_depth--;
+            uint64_t _ft_sub = (_d < 64) ? g_fn_sub_ticks[_d] : 0;
+            uint64_t _ft_self = (_ft_inc > _ft_sub) ? (_ft_inc - _ft_sub) : 0;
+            if (_d > 0 && (_d - 1) < 64) g_fn_sub_ticks[_d - 1] += _ft_inc;
+            uint32_t _h = ((target_pc >> 2) * 2654435761U) & (FN_PROF_HT_SIZE - 1);
+            int _idx = -1;
+            for (uint32_t _step = 0; _step < FN_PROF_HT_SIZE; _step++) {
+                uint32_t _slot = (_h + _step) & (FN_PROF_HT_SIZE - 1);
+                int16_t _e = g_fn_prof_ht[_slot];
+                if (_e < 0) {
+                    if (g_num_fn_prof < MAX_FN_PROF) {
+                        _idx = g_num_fn_prof++;
+                        g_fn_prof_ht[_slot] = (int16_t)_idx;
+                        g_fn_prof[_idx] = (fn_prof_t){ target_pc, 0, 0, 0, mod_id };
+                    }
+                    break;
+                }
+                if (g_fn_prof[_e].addr == target_pc) {
+                    _idx = _e;
+                    break;
+                }
+            }
+            if (_idx >= 0) {
+                g_fn_prof[_idx].calls++;
+                g_fn_prof[_idx].self_ticks += _ft_self;
+                g_fn_prof[_idx].inc_ticks  += _ft_inc;
+            }
+        } else {
+            fn(cpu);
+        }
+#elif defined(M24_DEEP_PROF)
         if (mod_id == PSX_MOD_STUB && target_pc != 0x800536BCU) {
             uint64_t _st0 = timer_ticks();
             uint64_t _prev_sub = g_deep_cur.stub_ticks;
@@ -2302,6 +2419,16 @@ void psx_aot_init(void) {
     memset(g_pal256_cache, 0, sizeof(g_pal256_cache));
     g_tex_cache_arena_off = 0;
     memset((void *)&g_m24_prof, 0, sizeof(g_m24_prof));
+#ifdef M24_FN_PROF
+    memset(g_fn_prof_ht, -1, sizeof(g_fn_prof_ht));
+    g_num_fn_prof = 0;
+    g_fn_prof_depth = 0;
+    {
+        uint64_t _p0 = timer_ticks();
+        for (int _pi = 0; _pi < 1000; _pi++) { volatile uint64_t _x = timer_ticks(); (void)_x; }
+        g_fn_prof_pair_ticks_x1000 = (uint32_t)(timer_ticks() - _p0);
+    }
+#endif
 #ifdef M24_DEEP_PROF
     memset(&g_deep_cur, 0, sizeof(g_deep_cur));
     memset(&g_deep_sum, 0, sizeof(g_deep_sum));
