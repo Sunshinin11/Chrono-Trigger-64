@@ -86,27 +86,28 @@ Per `ct-fast-load` and disc verification, these 8 files are unused/duplicate tab
 - **12 FMVs** (`/MOVIE/OP.STR`, `M1..M7.STR`, `ESP1.STR`, `ESP2.STR`, `ENOSP1.STR`, `ENOSP2.STR`), all `320x240`:
   - Total raw disc size: `240.04 MiB`, **13.66 minutes** (`~819.3 s` @ 2x CD / 15 fps).
   - *Note*: `ESP1` vs `ENOSP1` differ in 630/1000 video sectors and 116/1000 XA sectors (credits/no-credits variants), so both are kept in the FMV budget.
-  - At **~240 kbps total** (variable-bitrate MPEG-1 video ~210 kbps + 22 kHz mono/stereo VADPCM ~30-44 kbps), 819.3 s = **~24.00 MiB** (matching *Resident Evil 2* N64's ~15 min in 24 MB benchmark).
+  - At **~240 kbps total** (variable-bitrate MPEG-1 video ~180 kbps + 16 kHz mono VADPCM ~66 kbps), 819.3 s = **~24.00 MiB** (matching *Resident Evil 2* N64's ~15 min in 24 MB benchmark).
 - **9 XA Audio Streams** (`/CROSTR/CTXBSE00..02.STR`, `CTXMSE00..05.STR`):
-  - `65.56 MiB` raw, `0` video frames, `17,327` XA audio sectors (~4 min total).
-  - Re-encoded to 22 kHz VADPCM (`.wav64`): **~7.00 MiB**.
+  - `65.56 MiB` raw, `0` video frames, `16,682` active 37.8 kHz stereo XA sectors (`889.7 s` = `14.83 min` across 8 interleaved channels per file).
+  - `CTXBSE00..02` (`4,331` active sectors, `~231 s`): Battle/Boss/Environmental XA sound effects & ambient loops.
+  - `CTXMSE00..05` (`12,351` active sectors, `~659 s`): Music/Extras XA streams (`CTXMSE00` alone is `9,736` active sectors = `519 s` across 8 channels).
+  - **60 MiB Ceiling Cut Proposal**: Converting all 14.83 min to 22 kHz mono VADPCM would cost `~10.77 MiB` and breach the 60 MiB ceiling. Instead, we keep `CTXBSE00..02` + `CTXMSE01..05` (`370 s`) at 16 kHz mono VADPCM (`~2.80 MiB`) and trim/down-rate `CTXMSE00` optional Music Box/ambient loops to `1.40 MiB` (**`4.20 MiB`** total for `/CROSTR/`).
 
-### Closed 64 MB Cartridge Budget
+### Closed 60.00 MiB Working Ceiling Budget (4.00 MiB Untouchable Reserve)
 
 | Component | Budgeted Size (MiB) | Notes |
 |---|---|---|
 | N64 Engine + `libdragon` + `SLUS` ported code & overlays | 2.82 | Compressed overlays + native N64 code |
-| `ROM.BIN` (SNES core data & sound bank) | 2.96 | `zlib-9` (or uncompressed 3.95 MiB if fast-read needed) |
+| `ROM.BIN` (SNES core data & sound bank) | 2.96 | `zlib-9` |
 | `SUBMAP.DAT` + `MONSTER.DAT` (deduped) | 12.12 | 207 + 411 unique records, `zlib-9` |
-| Sound (`CHRONO.VB`, `CROBGM`, `OMKBGM`, `CROSSE`, `CTSE`) | 0.56 | `zlib-9` / N64 mixer assets |
-| `IMAI/MAP_TIM.BIN` (Treasure Atlas / maps) | 11.51 | 79.70 MiB raw -> `zlib-9` (further reducible via tile dedup) |
+| Sound (`CHRONO.VB` VADPCM + `CROBGM` + `OMKBGM` + `CROSSE` + `CTSE`) | 0.64 | `CHRONO.VB` measured `0.37 MiB` (87 VAG->VADPCM) + `0.27 MiB` seq/SE |
+| `IMAI/MAP_TIM.BIN` (Treasure Atlas / maps) | 10.96 | 385->350 unique TIMs converted to CI4 (2) / CI8 (348) + `zlib-9` |
 | `IMAI/Other` (`PICCHARA`, `TECPICG`, `ENDPICS`, TIMs) | 2.15 | `zlib-9` |
 | Boot & Misc (`VRAMBIN`, `INIT`, `ROGO`, `LASS`) | 0.15 | `zlib-9` |
-| `/CROSTR/*.STR` (9 XA audio streams -> VADPCM) | 7.00 | 22 kHz VADPCM |
-| `/MOVIE/*.STR` (12 anime FMVs, 13.66 min) | 24.00 | Variable-bitrate MPEG-1 (RSP) + 22 kHz VADPCM |
-| **Total Cartridge Usage** | **63.27 MiB** | **0.73 MiB margin** under 64.00 MiB cap |
-
-> *Headroom note*: Converting `MAP_TIM.BIN` from raw PSX TIMs to deduplicated 4bpp/8bpp CI N64 textures will free an additional **3–5 MiB** if needed for FMV quality or uncompressed `ROM.BIN` streaming.
+| `/CROSTR/*.STR` (XA streams, `CTXMSE00` trimmed) | 4.20 | 16 kHz mono VADPCM (cut proposal applied) |
+| `/MOVIE/*.STR` (12 anime FMVs, 13.66 min) | 24.00 | Variable-bitrate MPEG-1 (RSP) + 16 kHz VADPCM |
+| **Total Working Budget** | **60.00 MiB** | **Hits 60.00 MiB ceiling** |
+| **Untouchable Reserve (until Phase 7)** | **4.00 MiB** | Reserved inside 64.00 MiB cart |
 
 ---
 

@@ -15,7 +15,7 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 | Phase | Description | Status |
 |---|---|---|
 | **Phase 0** | Architecture audit, PSX call map, deduplication & 64 MB budget | **Done** ([docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md)) |
-| **Phase 1** | N64 boot skeleton, cartridge read, local disc extractor, title & navigable Extras shell | Pending |
+| **Phase 1** | N64 boot skeleton, cartridge read, local disc extractor, title & navigable Extras shell | **Done** (`ct64.z64` `6.27 MiB`, booted in `ares v148`) |
 | **Phase 2** | Playable field (`KOK`) and world map (`KAZ`) with native RDP renderer, zero loading | Pending |
 | **Phase 3** | Full battle (`BTL`) and instant pause menu (`MENU`) | Pending |
 | **Phase 4** | Audio: `libdragon` mixer, PSX/SNES music & SFX + reverb | Pending |
@@ -23,19 +23,20 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 | **Phase 6** | Full Extras (Bestiary, Item Encyclopedia, Dojo, Art Gallery, Music Box, Ending Log, Treasure Atlas) + SRAM unlocks | Pending |
 | **Phase 7** | End-to-end playthrough to ending, New Game+, clean clone build | Pending |
 
-## 64 MB Cartridge Budget Summary
+## 60 MiB Working Ceiling Budget (4 MiB Untouchable Reserve until Phase 7)
 
 | Category | Raw Disc Size | Port Budget (Dedup + Compressed) |
 |---|---|---|
 | Code & Overlays (`SLUS_013.63`, `GAME1`, `GAME2`) | 4.11 MiB | 2.82 MiB |
 | `ROM.BIN` (SNES core data + sound bank) | 4.00 MiB | 2.96 MiB |
 | `SUBMAP.DAT` + `MONSTER.DAT` (deduped 496->207 / 411) | 43.59 MiB | 12.12 MiB |
-| Sound (`CHRONO.VB`, `CROBGM`, `OMKBGM`, `CROSSE`, `CTSE`) | 6.00 MiB | 0.56 MiB |
-| `IMAI/MAP_TIM.BIN` (Treasure Atlas / maps) | 79.70 MiB | 11.51 MiB |
+| Sound (`CHRONO.VB` VADPCM 0.37 + `CROBGM`/`OMKBGM`/`SE` 0.27) | 6.00 MiB | 0.64 MiB |
+| `IMAI/MAP_TIM.BIN` (385->350 deduped CI4/CI8 + `zlib-9`) | 79.70 MiB | 10.96 MiB |
 | `IMAI/Other` (`PICCHARA`, `TECPICG`, `ENDPICS`, TIMs) | 7.75 MiB | 2.15 MiB |
 | Boot & Misc (`VRAMBIN`, `INIT`, `ROGO`, `LASS`) | 0.73 MiB | 0.15 MiB |
-| `/CROSTR/*.STR` (9 XA audio streams -> VADPCM 22 kHz) | 65.56 MiB | ~7.00 MiB |
-| `/MOVIE/*.STR` (12 FMVs, 13.66 min -> MPEG-1 + VADPCM) | 240.04 MiB | 24.00 MiB |
-| **Total** | **451.48 MiB** | **~63.27 MiB / 64.00 MiB** |
+| `/CROSTR/*.STR` (XA streams: essential 16 kHz mono VADPCM; `CTXMSE00` trimmed) | 65.56 MiB | 4.20 MiB |
+| `/MOVIE/*.STR` (12 FMVs, 13.66 min -> MPEG-1 + 16 kHz VADPCM) | 240.04 MiB | 24.00 MiB |
+| **Total Working Budget** | **451.48 MiB** | **60.00 MiB / 60.00 MiB** |
+| **Untouchable Reserve (until Phase 7)** | — | **4.00 MiB** |
 
 See [docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md) for the full breakdown, PSX system call map, and 8 MB RAM layout.

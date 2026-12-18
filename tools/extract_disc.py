@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""
+Local disc extractor for Chrono Trigger PSX (Final Fantasy Chronicles, SLUS-01363 USA Rev 1).
+Reads the user's local .bin/.cue disc image and extracts/deduplicates assets into build/extracted/.
+No copyrighted game data is ever stored in the repository.
+"""
+
+import argparse
+import hashlib
+import os
+import struct
+import zlib
+
+SECTOR_RAW = 2352
+USER_OFFSET = 24
+
+EXPECTED_TRACK01_SIZE = 547484448
+
+def read_sector_2048(f, lba):
+    f.seek(lba * SECTOR_RAW + USER_OFFSET)
+    return f.read(2048)
+
+def read_sectors_2048(f, lba, count):
+    out = bytearray()
+    for i in range(count):
+        out.extend(read_sector_2048(f, lba + i))
+    return bytes(out)
+
+def parse_iso9660(f):
+    pvd = read_sector_2048(f, 16)
+    if pvd[1:6] != b"CD001":
+        raise ValueError(f"Invalid ISO9660 PVD magic: {pvd[1:6]!r}")
+    root_rec = pvd[156:156 + 34]
+    root_lba = struct.unpack_from("<I", root_rec, 2)[0]
+    root_size = struct.unpack_from("<I", root_rec, 10)[0]
+    files = {}
+
+    def walk_dir(lba, size, prefix=""):
+        nsect = (size + 2047) // 2048
+        data = read_sectors_2048(f, lba, nsect)
+        pos = 0
+        while pos < size:
+            rec_len = data[pos]
+            if rec_len == 0:
+                next_sec = ((pos // 2048) + 1) * 2048
+                if next_sec >= size:
+                    break
+                pos = next_sec
+                continue
+            ext_lba = struct.unpack_from("<I", data, pos + 2)[0]
+            ext_size = struct.unpack_from("<I", data, pos + 10)[0]
+            flags = data[pos + 25]
+            name_len = data[pos + 32]
+            name = data[pos + 33 : pos + 33 + name_len].decode("ascii", errors="replace")
+            if name not in ("\x00", "\x01"):
+                clean = name.split(";")[0]
+                fp = f"{prefix}/{clean}" if prefix else f"/{clean}"
+                if flags & 2:
+                    walk_dir(ext_lba, ext_size, fp)
+                else:
+                    files[fp] = (ext_lba, ext_size)
+            pos += rec_len
+
+    walk_dir(root_lba, root_size)
+    return files
+
+def extract_file(f, files, iso_path, out_path):
+    lba, size = files[iso_path]
+    nsect = (size + 2047) // 2048
+    data = read_sectors_2048(f, lba, nsect)[:size]
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "wb") as out:
+        out.write(data)
+    return len(data)
+
+def extract_raw_str(f, files, iso_path, out_path, max_sectors=None):
+    lba, size = files[iso_path]
+    nsect = (size + 2047) // 2048
+    if max_sectors is not None:
+        nsect = min(nsect, max_sectors)
+    f.seek(lba * SECTOR_RAW)
+    raw = f.read(nsect * SECTOR_RAW)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "wb") as out:
+        out.write(raw)
+    return len(raw)
+
+def main():
+    ap = argparse.ArgumentParser(description="Extract Chrono Trigger PSX (SLUS-01363) assets locally.")
+    ap.add_argument("--bin", default=r"ROM\Final Fantasy Chronicles - Chrono Trigger (USA) (Rev 1).bin",
+                    help="Path to Track 01 .bin disc image")
+    ap.add_argument("--out", default=r"build\extracted", help="Output directory for extracted assets")
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.bin):
+        raise FileNotFoundError(f"Disc image not found: {args.bin}")
+
+    bin_size = os.path.getsize(args.bin)
+    if bin_size != EXPECTED_TRACK01_SIZE:
+        print(f"WARNING: Expected Track 01 size {EXPECTED_TRACK01_SIZE}, got {bin_size}")
+
+    os.makedirs(args.out, exist_ok=True)
+    with open(args.bin, "rb") as f:
+        files = parse_iso9660(f)
+        print(f"Parsed ISO9660: {len(files)} files")
+
+        # Phase 1 required files
+        extract_targets = [
+            "/SLUS_013.63",
+            "/GAME1/KOK.BIN",
+            "/GAME1/KAZ.BIN",
+            "/GAME1/BTL.BIN",
+            "/GAME1/MENU.BIN",
+            "/GAME2/OMAKE.BIN",
+            "/GAME2/MC_READ.BIN",
+            "/BIN/ROGO.TIM",
+            "/IMAI/8X8E.TIM",
+            "/IMAI/FONT8.TIM",
+            "/SND/CHRONO.VB",
+            "/SND/CROBGM.BIN",
+        ]
+        for p in extract_targets:
+            rel = p.lstrip("/")
+            sz = extract_file(f, files, p, os.path.join(args.out, rel))
+            print(f"  Extracted {p:22s} -> {sz:8,d} B")
+
+        # Extract first 60s (9000 sectors @ 150 sect/sec) of /MOVIE/OP.STR for Phase 1 FMV proof
+        op_out = os.path.join(args.out, "MOVIE", "OP_60s.str")
+        op_sz = extract_raw_str(f, files, "/MOVIE/OP.STR", op_out, max_sectors=9000)
+        print(f"  Extracted /MOVIE/OP.STR (60s) -> {op_sz:8,d} B")
+
+if __name__ == "__main__":
+    main()
