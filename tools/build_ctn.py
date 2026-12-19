@@ -453,9 +453,10 @@ def pack_map_package(map_id, submap_raw, rom):
 def pack_plyrchr_actor(plyr_raw, rom):
     """
     Build CTA0 actor package for Crono from PLYRCHR.BIN + ROM.BIN 0x240000 palette.
-    8 frames: S0(6), S1(9), N0(3), N1(H-flip 3), W0(5), W1(8), E0(H-flip 5), E1(H-flip 8).
+    Tile bank starts at 0x3000 (immediately after the 0x3000-byte OAM frame table).
+    8 frames from ROM.BIN 0x242600 anim 0/1: S(0,4), N(3,22), W(1,11), E(2,17).
     """
-    ts = plyr_raw[0x8000:0xC000]
+    ts = plyr_raw[0x3000:0xC000]
     ws = struct.unpack_from("<12H", rom, 0x240000)
     pal_buf = bytearray(struct.pack(">H", 0))
     for w in ws:
@@ -465,10 +466,10 @@ def pack_plyrchr_actor(plyr_raw, rom):
         pal_buf.extend(struct.pack(">H", c16))
 
     frame_specs = [
-        (6, 0), (9, 0),  # S0, S1
-        (3, 0), (3, 1),  # N0, N1
-        (5, 0), (8, 0),  # W0, W1
-        (5, 1), (8, 1),  # E0, E1
+        (0, 0), (4, 0),   # S0 (idle), S1 (walk)
+        (3, 0), (22, 0),  # N0 (idle), N1 (walk)
+        (1, 0), (11, 0),  # W0 (idle), W1 (walk)
+        (2, 0), (17, 0),  # E0 (idle), E1 (walk)
     ]
 
     unique_tiles = {}
@@ -494,7 +495,7 @@ def pack_plyrchr_actor(plyr_raw, rom):
             for qi in range(3, -1, -1):
                 w = t_words[qi]
                 t_idx = w & 0x3FF
-                if (t_idx == 0 and w == 0) or t_idx >= 512:
+                if t_idx == 0 or t_idx * 32 + 32 > len(ts):
                     continue
                 hf = ((w >> 14) & 1) ^ flip_x
                 vf = (w >> 15) & 1

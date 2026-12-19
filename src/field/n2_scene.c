@@ -215,7 +215,7 @@ void n2_run_field(n2_stats_t *out) {
             rspq_wait();
             if (last_stats.fb_addr) {
                 void *fb_ptr = (void *)(uintptr_t)last_stats.fb_addr;
-                data_cache_hit_invalidate(fb_ptr, 320U * 240U * 2U);
+                data_cache_hit_invalidate(fb_ptr, 320U * 240U * 2u);
                 fb_hash = plat_fnv1a_32(fb_ptr, 320U * 240U * 2U);
             }
         }

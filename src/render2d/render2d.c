@@ -85,12 +85,12 @@ static void ensure_baked(const ctn_loaded_map_t *map) {
     if (!buf) return;
 
     uint32_t cnt = 0;
-    /* SNES Mode 1 priority: BG2(L2) prio 0 -> BG1(L1) prio 0 -> BG2(L2) prio 1 -> BG1(L1) prio 1 -> L3 */
-    bake_layer_pass(map, map->layer2, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 0, 0, 0, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer1, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 1, 0, 0, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer2, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 2, 0, 1, buf, &cnt, max_tiles);
-    bake_layer_pass(map, map->layer1, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 3, 0, 1, buf, &cnt, max_tiles);
-    bake_layer_pass(map, NULL, map->layer3, map->quads_l3,  map->n_meta_l3,  map->n_pages_l3,  4, 1, 0, buf, &cnt, max_tiles);
+    /* CTViewer Mode 1 priority: L3(p0) -> L2(p0) -> L1(p0) -> L2(p1) -> L1(p1) -> Sprites -> L3(p1) */
+    bake_layer_pass(map, NULL, map->layer3, map->quads_l3,  map->n_meta_l3,  map->n_pages_l3,  0, 1, 0, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer2, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 1, 0, 0, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer1, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 2, 0, 0, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer2, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 3, 0, 1, buf, &cnt, max_tiles);
+    bake_layer_pass(map, map->layer1, NULL, map->quads_l12, map->n_meta_l12, map->n_pages_l12, 4, 0, 1, buf, &cnt, max_tiles);
     bake_layer_pass(map, NULL, map->layer3, map->quads_l3,  map->n_meta_l3,  map->n_pages_l3,  5, 1, 1, buf, &cnt, max_tiles);
 
     g_baked.map_ptr = map;
@@ -184,9 +184,9 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         int y = off_y + (int)t->y0;
         if (x + 8 <= 0 || x >= 320 || y + 8 <= 0 || y >= 240) continue;
 
-        /* Draw player sprite before L3 foreground (passes 4..5) */
+        /* Draw player sprite before L3 prio 1 foreground (pass 5) */
         uint32_t t_pass = R2D_PASS(t->meta);
-        if (!sprite_drawn && t_pass >= 4U && sprite) {
+        if (!sprite_drawn && t_pass >= 5U && sprite) {
             draw_actor_sprite(sprite, off_x, off_y, stats);
             sprite_drawn = true;
             cur_pass = -1;
@@ -195,8 +195,7 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
 
         if ((int)t_pass != cur_pass) {
             cur_pass = (int)t_pass;
-            bool transparent = (cur_pass != 0);
-            rdpq_set_mode_copy(transparent);
+            rdpq_set_mode_copy(true);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_filter(FILTER_POINT);
             rdpq_mode_dithering(DITHER_NONE_NONE);
