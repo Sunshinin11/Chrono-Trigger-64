@@ -112,8 +112,10 @@ static inline void draw_clipped_8x8(int x, int y, int s, int t, render2d_stats_t
     stats->rdp_cmds++;
 }
 
-static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y, render2d_stats_t *stats) {
+static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y,
+                              bool draw_top, bool draw_bot, render2d_stats_t *stats) {
     if (!sp || !sp->actor || !sp->actor->atlas || sp->frame >= sp->actor->n_frames) return;
+    if (!draw_top && !draw_bot) return;
     const ctn_loaded_actor_t *act = sp->actor;
     const ctn_actor_frame_t *fr = &act->frames[sp->frame];
 
@@ -129,8 +131,12 @@ static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y,
 
     for (uint8_t i = 0; i < fr->n_quads; i++) {
         const ctn_actor_quad_t *q = &fr->quads[i];
-        if ((int)q->page != cur_page) {
-            cur_page = (int)q->page;
+        bool is_top = (q->page & 0x80U) != 0;
+        if (is_top && !draw_top) continue;
+        if (!is_top && !draw_bot) continue;
+        int page = (int)(q->page & 0x7FU);
+        if (page != cur_page) {
+            cur_page = page;
             surface_t surf = surface_make(act->atlas + (size_t)cur_page * 2048U, FMT_CI4, 64, 64, 32);
             rdpq_texparms_t parms = { .palette = 8 };
             rdpq_tex_upload(TILE0, &surf, &parms);
@@ -174,9 +180,22 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         stats->rdp_cmds++;
     }
 
+    uint8_t spr_prio_top = 2U;
+    uint8_t spr_prio_bot = 2U;
+    if (sprite && map->collision) {
+        int tx = (int)sprite->x >> 4;
+        int ty = (int)sprite->y >> 4;
+        if (tx >= 0 && tx < (int)map->vw && ty >= 0 && ty < (int)map->vh) {
+            uint8_t cb = map->collision[ty * (int)map->vw + tx];
+            if (cb & 0x20U) spr_prio_top = 3U;
+            if (cb & 0x40U) spr_prio_bot = 3U;
+        }
+    }
+
     int cur_pass = -1;
     int cur_key  = -1;
-    bool sprite_drawn = false;
+    bool drew_p2 = false;
+    bool drew_p3 = false;
 
     for (uint32_t i = 0; i < g_baked.count; i++) {
         const r2d_baked_tile_t *t = &g_baked.tiles[i];
@@ -184,11 +203,22 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         int y = off_y + (int)t->y0;
         if (x + 8 <= 0 || x >= 320 || y + 8 <= 0 || y >= 240) continue;
 
-        /* Draw player sprite before L3 prio 1 foreground (pass 5) */
+        /* Draw BelowL2AboveL1 (2) sprite parts after L1(p0) and before L2(p1)/L1(p1) */
         uint32_t t_pass = R2D_PASS(t->meta);
-        if (!sprite_drawn && t_pass >= 5U && sprite) {
-            draw_actor_sprite(sprite, off_x, off_y, stats);
-            sprite_drawn = true;
+        if (!drew_p2 && t_pass >= 3U && sprite) {
+            draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+            drew_p2 = true;
+            cur_pass = -1;
+            cur_key  = -1;
+        }
+        /* Draw AboveAll (3) sprite parts after L2(p1)/L1(p1) and before L3(p1) */
+        if (!drew_p3 && t_pass >= 5U && sprite) {
+            if (!drew_p2) {
+                draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+                drew_p2 = true;
+            }
+            draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 3U, spr_prio_bot == 3U, stats);
+            drew_p3 = true;
             cur_pass = -1;
             cur_key  = -1;
         }
@@ -217,8 +247,11 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         draw_clipped_8x8(x, y, (int)t->s0, (int)t->t0, stats);
     }
 
-    if (!sprite_drawn && sprite) {
-        draw_actor_sprite(sprite, off_x, off_y, stats);
+    if (!drew_p2 && sprite) {
+        draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+    }
+    if (!drew_p3 && sprite) {
+        draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 3U, spr_prio_bot == 3U, stats);
     }
 
     rdpq_sync_pipe();

@@ -257,8 +257,8 @@ def decode_d9_layers(d9):
         else:
             cnt = 1
         at = pb0 & 0x7F
-        # Combine solid collision shape ((pb0>>2)&0x1F != 0) or pb2&0x80 into bit7 of col_buf
-        col_val = pb2 | (0x80 if ((pb0 >> 2) & 0x1F) != 0 else 0)
+        # bit 7 (0x80): solid collision, bit 6 (0x40): bot_above_all (pb2&0x40), bit 5 (0x20): top_above_all (pb1&0x40)
+        col_val = (pb2 & 0xDF) | (0x80 if ((pb0 >> 2) & 0x1F) != 0 else 0) | (0x20 if (pb1 & 0x40) else 0)
         attrs.extend([at] * cnt)
         cols.extend([col_val] * cnt)
     while len(attrs) < plane_sz:
@@ -275,7 +275,7 @@ def pack_map_package(map_id, submap_raw, rom):
     loc_off = 0x360000 + map_id * 14
     loc = rom[loc_off : loc_off + 14]
     ts_id = loc[1]
-    pal_id = loc[2]
+    pal_id = loc[3]
     sx0, sy0, sx1, sy1 = loc[10], loc[11], loc[12], loc[13]
 
     # Slots 0..5 at fixed 4096B offsets; slot 6 = animated chips patched at frame 0
@@ -504,7 +504,8 @@ def pack_plyrchr_actor(plyr_raw, rom):
                 qy = qi >> 1
                 ox = ((-dx - 16) if flip_x else dx) + qx * 8
                 oy = dy + qy * 8
-                quads.append((ox, oy, a_idx & 63, a_idx >> 6))
+                is_top = 0x80 if dy < -24 else 0
+                quads.append((ox, oy, a_idx & 63, (a_idx >> 6) | is_top))
         assert len(quads) <= 16
         frames_buf.extend(struct.pack(">B3s", len(quads), b"\x00\x00\x00"))
         for ox, oy, slot, pg in quads:
@@ -558,8 +559,8 @@ def build_manifest(rom):
     for map_id in range(496):
         loc = rom[0x360000 + map_id * 14 : 0x360000 + (map_id + 1) * 14]
         mus = loc[0]
-        pal_id = loc[2]
-        evt_id = struct.unpack_from("<H", loc, 7)[0]
+        pal_id = loc[3]
+        evt_id = struct.unpack_from("<H", loc, 8)[0]
         x0, y0, x1, y1 = loc[10], loc[11], loc[12], loc[13]
         # 16 B/entry: map_pak_id(u16), actr_pak_id(u16), pal_id(u16), evt_id(u16), bounds[4](u8), mus(u8), flags(u8), res(u16)
         out.extend(struct.pack(">HHHHBBBBBBH", map_id, map_id, pal_id, evt_id, x0, y0, x1, y1, mus, 0, 0))
