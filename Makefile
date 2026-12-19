@@ -82,6 +82,43 @@ $(DSOS): $(N64_MKDFS_ROOT)/ovl/%.dso: $(BUILD_DIR)/dso/%_aot.o $(N64_LIBDIR)/dso
 verify_rom: ct64.z64
 	py tools/verify_rom.py ct64.z64 $(N64_MKDFS_ROOT)
 
+NATIVE_BUILD := $(BUILD_DIR)/native
+NATIVE_OBJS := \
+	$(NATIVE_BUILD)/main.o \
+	$(NATIVE_BUILD)/platform/logo_n64.o \
+	$(NATIVE_BUILD)/platform/platform_n64.o \
+	$(NATIVE_BUILD)/save/sram.o \
+	$(NATIVE_BUILD)/psx_lz16.o \
+	$(NATIVE_BUILD)/hal/hal_pad.o \
+	$(NATIVE_BUILD)/hal/hal_cd_dfs.o \
+	$(NATIVE_BUILD)/hal/hal_gfx_rdp.o \
+	$(NATIVE_BUILD)/hal/hal_native_rt.o \
+	$(NATIVE_BUILD)/slus_native.o \
+	$(NATIVE_BUILD)/kok_native_0.o \
+	$(NATIVE_BUILD)/kok_native_1.o \
+	$(NATIVE_BUILD)/kok_native_2.o \
+	$(NATIVE_BUILD)/kok_native_3.o \
+	$(NATIVE_BUILD)/kok_native_4.o \
+	$(NATIVE_BUILD)/kok_native_5.o \
+	$(NATIVE_BUILD)/kok_native_6.o \
+	$(NATIVE_BUILD)/kok_native_7.o \
+	$(NATIVE_BUILD)/ct_indirect_dispatch.o
+
+$(NATIVE_BUILD)/%.o: src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DCT_NATIVE_FIELD -Isrc -c $< -o $@
+
+$(NATIVE_BUILD)/%.o: build/generated/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DCT_NATIVE_FIELD -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+
+$(BUILD_DIR)/ct64_native.elf: $(NATIVE_OBJS)
+
+ct64_native.z64: N64_ROM_TITLE = "CHRONO TRIGGER 64"
+ct64_native.z64: N64_ROM_SAVETYPE = sram256k
+ct64_native.z64: N64_ROM_EXPANSIONPAK = required
+ct64_native.z64: $(BUILD_DIR)/ct64_native.elf $(BUILD_DIR)/ct64.dfs
+
 clean:
 	rm -rf $(BUILD_DIR) ct64.z64 $(N64_MKDFS_ROOT)/ovl
 
