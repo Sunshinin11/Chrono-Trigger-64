@@ -476,9 +476,10 @@ def pack_scene_events(scr_id, rom, kok_tables):
     strings_buf = bytearray()
     str_offs_be = bytearray()
     n_strings = (max_str_idx + 1) if (text_table_addr is not None and max_str_idx >= 0) else 0
+    bank_base = (text_table_addr & 0xFF0000) if text_table_addr is not None else 0
     for idx in range(n_strings):
         ptr = struct.unpack_from("<H", rom, text_table_addr + idx * 2)[0]
-        txt = decode_psx_string(rom, text_table_addr + ptr, subs_1b, tabs_2b)
+        txt = decode_psx_string(rom, bank_base + ptr, subs_1b, tabs_2b)
         str_offs_be.extend(struct.pack(">I", len(strings_buf)))
         strings_buf.extend(txt.encode("ascii", errors="replace") + b"\x00")
 
@@ -715,7 +716,7 @@ def decode_d9_layers(d9):
     plane_sz = sw * sh
     p = off
     attrs = bytearray()
-    cols = bytearray()
+    cols = []
     while p + 3 <= len(d9) and len(attrs) < plane_sz:
         pb0, pb1, pb2 = d9[p], d9[p + 1], d9[p + 2]
         p += 3
@@ -728,13 +729,22 @@ def decode_d9_layers(d9):
         else:
             cnt = 1
         at = pb0 & 0x7F
-        # bit 7 (0x80): solid collision, bit 6 (0x40): bot_above_all (pb2&0x40), bit 5 (0x20): top_above_all (pb1&0x40)
-        col_val = (pb2 & 0xDF) | (0x80 if ((pb0 >> 2) & 0x1F) != 0 else 0) | (0x20 if (pb1 & 0x40) else 0)
+        shape = (pb0 >> 2) & 0x1F
+        # u16 col_val: [11:10]=z_plane [9]=ignore_z [8]=inverted [7]=npc_col [6]=bot_above [5]=top_above [4:0]=shape(0..30)
+        col_val = (
+            shape
+            | (0x0020 if (pb1 & 0x40) else 0)
+            | (0x0040 if (pb2 & 0x40) else 0)
+            | (0x0080 if (pb2 & 0x80) else 0)
+            | (0x0100 if (pb2 & 0x08) else 0)
+            | (0x0200 if (pb2 & 0x04) else 0)
+            | ((pb2 & 0x03) << 10)
+        )
         attrs.extend([at] * cnt)
         cols.extend([col_val] * cnt)
     while len(attrs) < plane_sz:
         attrs.append(0x04)
-        cols.append(0x81)
+        cols.append(0x0001)
     return (w1, h1, raw_l1), (w2, h2, raw_l2), (w3, h3, raw_l3), sw, sh, attrs[:plane_sz], cols[:plane_sz]
 
 
@@ -778,7 +788,7 @@ def pack_map_package(map_id, submap_raw, rom):
     l1_raw16 = [0] * (vw * vh)
     l2_raw16 = [0] * (vw * vh)
     l3 = bytearray(vw * vh)
-    col_buf = bytearray(vw * vh)
+    col_raw16 = [0] * (vw * vh)
     used_l12_16 = []
     used_l12_map = {0: 0}
     used_l3 = set()
@@ -808,12 +818,13 @@ def pack_map_package(map_id, submap_raw, rom):
             l1_raw16[ty * vw + tx] = used_l12_map[v1] if v1 else 0
             l2_raw16[ty * vw + tx] = used_l12_map[v2] if v2 else 0
             l3[ty * vw + tx] = v3
-            col_buf[ty * vw + tx] = cb
+            col_raw16[ty * vw + tx] = cb
             if v3:
                 used_l3.add(v3)
 
     l1 = b"".join(struct.pack(">H", v) for v in l1_raw16)
     l2 = b"".join(struct.pack(">H", v) for v in l2_raw16)
+    col_buf = b"".join(struct.pack(">H", v) for v in col_raw16)
     remapped_meta_l12 = bytearray(8)
     for m16 in used_l12_16:
         remapped_meta_l12.extend(meta_l12[m16 * 8 : m16 * 8 + 8])
@@ -844,7 +855,9 @@ def pack_map_package(map_id, submap_raw, rom):
         dest_map = dest_lo | ((dest_hf & 0x01) << 8)
         ex_w = (ex_sf & 0x7F) + 1 if not (ex_sf & 0x80) else 1
         ex_h = (ex_sf & 0x7F) + 1 if (ex_sf & 0x80) else 1
-        exits_buf.extend(struct.pack(">BBBBHBB", ex_x, ex_y, ex_w, ex_h, dest_map, dest_x, dest_y))
+        ex_xl = max(0, ex_x - x_start)
+        ex_yl = max(0, ex_y - y_start)
+        exits_buf.extend(struct.pack(">BBBBHBB", ex_xl, ex_yl, ex_w, ex_h, dest_map, dest_x, dest_y))
 
     hdr_size = 64
     body = bytearray()
@@ -892,7 +905,7 @@ def pack_map_package(map_id, submap_raw, rom):
     hdr = struct.pack(
         ">4sHHBBBBHHHHIIIIIIIIIIBBBB",
         b"CTM0",
-        2,
+        3,
         map_id,
         vw,
         vh,
@@ -912,8 +925,8 @@ def pack_map_package(map_id, submap_raw, rom):
         off_l3,
         off_exits,
         off_col,
-        sx0,
-        sy0,
+        x_start,
+        y_start,
         sx1,
         sy1,
     )
@@ -1058,13 +1071,12 @@ def main():
     with open(manifest_path, "wb") as f:
         f.write(manifest)
 
-    map_002 = pack_map_package(0x0002, submap_raw, rom)
-    with open(os.path.join(maps_dir, "map_002.ctn"), "wb") as f:
-        f.write(map_002)
-
-    map_005 = pack_map_package(0x0005, submap_raw, rom)
-    with open(os.path.join(maps_dir, "map_005.ctn"), "wb") as f:
-        f.write(map_005)
+    map_sizes = {}
+    for mid in (1, 2, 3, 4, 5, 434, 439):
+        pkg = pack_map_package(mid, submap_raw, rom)
+        map_sizes[mid] = len(pkg)
+        with open(os.path.join(maps_dir, f"map_{mid:03d}.ctn"), "wb") as f:
+            f.write(pkg)
 
     with open(PLYRCHR_PATH, "rb") as f:
         plyr_raw = f.read()
@@ -1075,7 +1087,7 @@ def main():
     kok_tables = load_kok_text_tables(KOKBIN_PATH)
     all_npcs = set()
     evt_sizes = {}
-    for scr_id in (323, 324, 27):
+    for scr_id in (323, 324, 25, 26, 27):
         evt_pkg, npcs = pack_scene_events(scr_id, rom, kok_tables)
         all_npcs.update(npcs)
         evt_sizes[scr_id] = len(evt_pkg)
@@ -1093,9 +1105,8 @@ def main():
             print(f"[CTN0 WARN] npc_{npc_id:03d} failed: {e}")
 
     print(
-        f"[CTN0] manifest={len(manifest):,d} B | map_002={len(map_002):,d} B | "
-        f"map_005={len(map_005):,d} B | plyrchr={len(plyrchr):,d} B | "
-        f"events={evt_sizes} | npcs={len(all_npcs)}"
+        f"[CTN0] manifest={len(manifest):,d} B | maps={map_sizes} | "
+        f"plyrchr={len(plyrchr):,d} B | events={evt_sizes} | npcs={len(all_npcs)}"
     )
 
 

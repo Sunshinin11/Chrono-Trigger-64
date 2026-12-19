@@ -59,5 +59,6 @@ void evt_vm_init(evt_vm_t *vm, const ctn_loaded_event_t *evt, uint8_t storyline)
 void evt_vm_tick(evt_vm_t *vm, int player_x, int player_y, uint8_t player_facing, bool btn_a_pressed);
 bool evt_vm_interact(evt_vm_t *vm, int player_x, int player_y, uint8_t player_facing);
 bool evt_vm_is_blocked(const evt_vm_t *vm, int px, int py);
+bool evt_vm_can_move(const evt_vm_t *vm, int px, int py, int nx, int ny);
 
 #endif

@@ -6,7 +6,7 @@
 #define CTN_MANIFEST_MAGIC 0x43544E30U /* "CTN0" */
 #define CTN_MAP_MAGIC      0x43544D30U /* "CTM0" */
 #define CTN_ACTOR_MAGIC    0x43544130U /* "CTA0" */
-#define CTN_MAP_VERSION    2U
+#define CTN_MAP_VERSION    3U
 
 /* Big-endian manifest header (14 bytes) */
 typedef struct __attribute__((packed)) {

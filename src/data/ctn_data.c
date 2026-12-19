@@ -81,7 +81,7 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
     out->layer1      = (const uint16_t *)(raw + hdr->off_l1);
     out->layer2      = (const uint16_t *)(raw + hdr->off_l2);
     out->layer3      = raw + hdr->off_l3;
-    out->collision   = raw + hdr->off_col;
+    out->collision   = (const uint16_t *)(raw + hdr->off_col);
     out->exits       = (const ctn_exit_t *)(raw + hdr->off_exits);
     return true;
 }

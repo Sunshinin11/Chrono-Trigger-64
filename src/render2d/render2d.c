@@ -189,9 +189,9 @@ static void draw_sprites_pass(const ctn_loaded_map_t *map,
             int tx = (int)sp->x >> 4;
             int ty = (int)sp->y >> 4;
             if (tx >= 0 && tx < (int)map->vw && ty >= 0 && ty < (int)map->vh) {
-                uint8_t cb = map->collision[ty * (int)map->vw + tx];
-                if (cb & 0x20U) p_top = 3U;
-                if (cb & 0x40U) p_bot = 3U;
+                uint16_t cb = map->collision[ty * (int)map->vw + tx];
+                if (cb & 0x0020U) p_top = 3U;
+                if (cb & 0x0040U) p_bot = 3U;
             }
         }
         draw_actor_sprite(sp, off_x, off_y, p_top == target_prio, p_bot == target_prio, stats);
@@ -349,6 +349,7 @@ void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
     rdpq_sync_pipe();
     if (dialog_text && dialog_text[0]) {
         rdpq_detach();
+        rspq_wait();
         draw_dialog_text_cpu(disp, dialog_text, box_y);
         display_show(disp);
     } else {

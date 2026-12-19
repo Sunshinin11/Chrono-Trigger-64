@@ -15,19 +15,62 @@ enum {
     DIR_E = 3,
 };
 
-static bool is_tile_solid(const ctn_loaded_map_t *map, int tx, int ty) {
+static bool is_pixel_solid(const ctn_loaded_map_t *map, int px, int py) {
+    int tx = px >> 4;
+    int ty = py >> 4;
     if (tx < 0 || tx >= (int)map->vw || ty < 0 || ty >= (int)map->vh) return true;
     if (!map->collision) return false;
-    return (map->collision[ty * (int)map->vw + tx] & 0x80U) != 0;
+    uint16_t cb = map->collision[ty * (int)map->vw + tx];
+    uint8_t shape = (uint8_t)(cb & 0x1FU);
+    bool inv = (cb & 0x0100U) != 0;
+    int lx = px & 15;
+    int ly = py & 15;
+    bool solid = false;
+
+    switch (shape) {
+        case 0:  solid = false; break;
+        case 1:  solid = true; break;
+        case 2:  solid = (lx + ly) < 16; break;                  /* Corner45NW */
+        case 3:  solid = ((15 - lx) + ly) < 16; break;           /* Corner45NE */
+        case 4:  solid = (lx + (15 - ly)) < 16; break;           /* Corner45SW */
+        case 5:  solid = ((15 - lx) + (15 - ly)) < 16; break;    /* Corner45SE */
+        case 6:  solid = (lx + 2 * ly) < 16; break;              /* Corner30NW */
+        case 7:  solid = ((15 - lx) + 2 * ly) < 16; break;       /* Corner30NE */
+        case 8:  solid = (lx + 2 * (15 - ly)) < 16; break;       /* Corner30SW */
+        case 9:  solid = ((15 - lx) + 2 * (15 - ly)) < 16; break;/* Corner30SE */
+        case 10: solid = (2 * lx + ly) < 16; break;              /* Corner22NW */
+        case 11: solid = (2 * (15 - lx) + ly) < 16; break;       /* Corner22NE */
+        case 12: solid = (2 * lx + (15 - ly)) < 16; break;       /* Corner22SW */
+        case 13: solid = (2 * (15 - lx) + (15 - ly)) < 16; break;/* Corner22SE */
+        case 14: case 18: solid = (lx + ly) < 24; break;         /* Corner75NW */
+        case 15: case 19: solid = ((15 - lx) + ly) < 24; break;  /* Corner75NE */
+        case 16: case 20: solid = (lx + (15 - ly)) < 24; break;  /* Corner75SW */
+        case 17: case 21: solid = ((15 - lx) + (15 - ly)) < 24; break; /* Corner75SE */
+        case 22: case 23: solid = false; break;                  /* StairsSWNE / StairsSENW */
+        case 24: solid = (lx < 8); break;                        /* LeftHalf */
+        case 25: solid = (ly < 8); break;                        /* TopHalf */
+        case 26: solid = (lx < 8 && ly >= 8); break;             /* SW */
+        case 27: solid = (lx >= 8 && ly >= 8); break;            /* SE */
+        case 28: solid = (lx >= 8 && ly < 8); break;             /* NE */
+        case 29: solid = (lx < 8 && ly < 8); break;              /* NW */
+        case 30: solid = false; break;                           /* Ladder */
+        default: solid = false; break;
+    }
+    if (inv && shape >= 2U && shape <= 29U && shape != 22U && shape != 23U) {
+        solid = !solid;
+    }
+    return solid;
 }
 
 static bool is_foot_blocked(const ctn_loaded_map_t *map, int px, int py) {
-    const int x0 = (px - 5) >> 4;
-    const int x1 = (px + 5) >> 4;
-    const int y0 = (py - 5) >> 4;
-    const int y1 = (py + 1) >> 4;
-    return is_tile_solid(map, x0, y0) || is_tile_solid(map, x1, y0) ||
-           is_tile_solid(map, x0, y1) || is_tile_solid(map, x1, y1);
+    return is_pixel_solid(map, px - 5, py - 5) ||
+           is_pixel_solid(map, px + 5, py - 5) ||
+           is_pixel_solid(map, px - 5, py + 1) ||
+           is_pixel_solid(map, px + 5, py + 1);
+}
+
+static bool is_tile_solid(const ctn_loaded_map_t *map, int tx, int ty) {
+    return is_pixel_solid(map, tx * 16 + 8, ty * 16 + 8);
 }
 
 static void find_spawn(const ctn_loaded_map_t *map, uint16_t map_id, int *out_px, int *out_py) {
@@ -125,6 +168,7 @@ void n2_run_field(n2_stats_t *out) {
     find_spawn(&map, map_id, &px, &py);
     int dir = DIR_S;
     uint32_t walk_ticks = 0;
+    uint32_t exit_cooldown = 0;
 
     uint32_t frames = 0;
     uint32_t over16 = 0;
@@ -175,7 +219,8 @@ void n2_run_field(n2_stats_t *out) {
 #endif
 
         if (switch_map) {
-            map_id = (map_id == 0x0002) ? 0x0005 : 0x0002;
+            uint16_t next_map = (map_id == 0x0002) ? 0x0005 : 0x0002;
+            map_id = next_map;
             ctn_reset_actors();
             if (!ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
                 !ctn_load_map(map_id, &map)) break;
@@ -188,10 +233,64 @@ void n2_run_field(n2_stats_t *out) {
             find_spawn(&map, map_id, &px, &py);
             dir = DIR_S;
             walk_ticks = 0;
+            exit_cooldown = 16;
         }
+
+        /* Check N4 door/exit trigger */
+#ifndef N2_AUTO_TEST
+        if (exit_cooldown > 0) {
+            exit_cooldown--;
+        } else if (!vm.dialog_active && map.exits && map.n_exits > 0) {
+            int ptx = px >> 4;
+            int pty = py >> 4;
+            for (uint16_t ei = 0; ei < map.n_exits; ei++) {
+                const ctn_exit_t *ex = &map.exits[ei];
+                if (ptx >= (int)ex->x && ptx < (int)ex->x + (int)ex->w &&
+                    pty >= (int)ex->y && pty < (int)ex->y + (int)ex->h) {
+                    uint16_t dst_map = ex->dest_map;
+                    int dst_tx = (int)ex->dest_x;
+                    int dst_ty = (int)ex->dest_y;
+                    if (dst_map >= 496U) {
+                        /* Overworld (deferred to N9): bridge house <-> square directly in N4 */
+                        if (map_id == 0x0001) { dst_map = 0x0005; dst_tx = 24; dst_ty = 45; }
+                        else if (map_id == 0x0005) { dst_map = 0x0001; dst_tx = 10; dst_ty = 11; }
+                        else continue;
+                    }
+                    /* Fade out (8 frames) */
+                    for (int f = 0; f < 8; f++) {
+                        display_context_t fdisp = display_get();
+                        if (fdisp) {
+                            rdpq_attach_clear(fdisp, NULL);
+                            rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+                            rdpq_fill_rectangle(0, 0, 320, 240);
+                            rdpq_detach_show();
+                        }
+                    }
+                    ctn_reset_actors();
+                    if (ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) &&
+                        ctn_load_map(dst_map, &map)) {
+                        map_id = dst_map;
+                        evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
+                        if (ctn_load_event(evt_id, &evt)) evt_vm_init(&vm, &evt, 6);
+                        else evt_vm_init(&vm, NULL, 6);
+                        px = (dst_tx - (int)map.sx0) * 16 + 8;
+                        py = (dst_ty - (int)map.sy0) * 16 + 8;
+                        if (px < 8) px = 8;
+                        if (py < 8) py = 8;
+                        if (px >= (int)map.vw * 16 - 8) px = (int)map.vw * 16 - 8;
+                        if (py >= (int)map.vh * 16 - 8) py = (int)map.vh * 16 - 8;
+                        walk_ticks = 0;
+                        exit_cooldown = 20;
+                    }
+                    break;
+                }
+            }
+        }
+#endif
 
         (void)held;
         (void)inp;
+        (void)exit_cooldown;
         bool press_a = btn.a != 0;
 #ifdef N2_AUTO_TEST
         press_a = false;
@@ -209,9 +308,9 @@ void n2_run_field(n2_stats_t *out) {
                 else if (dx > 0) dir = DIR_E;
 
                 if (dx != 0 && !is_foot_blocked(&map, px + dx, py) &&
-                    (!evt_vm_is_blocked(&vm, px + dx, py) || evt_vm_is_blocked(&vm, px, py))) px += dx;
+                    evt_vm_can_move(&vm, px, py, px + dx, py)) px += dx;
                 if (dy != 0 && !is_foot_blocked(&map, px, py + dy) &&
-                    (!evt_vm_is_blocked(&vm, px, py + dy) || evt_vm_is_blocked(&vm, px, py))) py += dy;
+                    evt_vm_can_move(&vm, px, py, px, py + dy)) py += dy;
                 walk_ticks++;
             } else {
                 walk_ticks = 0;

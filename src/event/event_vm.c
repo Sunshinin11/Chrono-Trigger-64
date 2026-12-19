@@ -87,15 +87,40 @@ static int op_operand_len(const uint8_t *s, uint32_t p, uint32_t len) {
     return 0;
 }
 
+static inline bool actors_overlap(int x0, int y0, int x1, int y1) {
+    int dx = x0 - x1;
+    int dy = y0 - y1;
+    return (dx > -12 && dx < 12 && dy > -9 && dy < 9);
+}
+
 static void step_actor(evt_vm_t *vm, uint8_t ai, int player_x, int player_y, uint8_t player_facing) {
     evt_actor_t *a = &vm->actors[ai];
     const uint8_t *s = vm->evt->script;
     uint32_t slen = vm->evt->script_len;
 
-    /* Advance active movement */
+    /* Advance active movement (generic actor-actor + actor-player collision) */
     if (a->move_steps > 0) {
-        a->x += a->move_dx;
-        a->y += a->move_dy;
+        int nx = a->x + a->move_dx;
+        int ny = a->y + a->move_dy;
+        if (a->solid) {
+            if (actors_overlap(nx, ny, player_x, player_y)) {
+                int cd2 = (a->x - player_x) * (a->x - player_x) + (a->y - player_y) * (a->y - player_y);
+                int nd2 = (nx - player_x) * (nx - player_x) + (ny - player_y) * (ny - player_y);
+                if (nd2 <= cd2) return;
+            }
+            for (int j = 0; j < EVT_MAX_ACTORS; j++) {
+                if (j == (int)ai) continue;
+                const evt_actor_t *b = &vm->actors[j];
+                if (!b->used || !b->visible || !b->solid) continue;
+                if (actors_overlap(nx, ny, b->x, b->y)) {
+                    int cd2 = (a->x - b->x) * (a->x - b->x) + (a->y - b->y) * (a->y - b->y);
+                    int nd2 = (nx - b->x) * (nx - b->x) + (ny - b->y) * (ny - b->y);
+                    if (nd2 <= cd2) return;
+                }
+            }
+        }
+        a->x = (int16_t)nx;
+        a->y = (int16_t)ny;
         a->move_steps--;
         a->anim_frame = (uint8_t)(((a->move_steps >> 3) & 1U));
         return;
@@ -437,11 +462,23 @@ bool evt_vm_is_blocked(const evt_vm_t *vm, int px, int py) {
     for (int i = 0; i < EVT_MAX_ACTORS; i++) {
         const evt_actor_t *a = &vm->actors[i];
         if (!a->used || !a->visible || !a->solid) continue;
-        int dx = px - a->x;
-        int dy = py - a->y;
-        if (dx > -12 && dx < 12 && dy > -10 && dy < 10) {
+        if (actors_overlap(px, py, a->x, a->y)) {
             return true;
         }
     }
     return false;
+}
+
+bool evt_vm_can_move(const evt_vm_t *vm, int px, int py, int nx, int ny) {
+    if (!vm) return true;
+    for (int i = 0; i < EVT_MAX_ACTORS; i++) {
+        const evt_actor_t *a = &vm->actors[i];
+        if (!a->used || !a->visible || !a->solid) continue;
+        if (actors_overlap(nx, ny, a->x, a->y)) {
+            int cd2 = (px - a->x) * (px - a->x) + (py - a->y) * (py - a->y);
+            int nd2 = (nx - a->x) * (nx - a->x) + (ny - a->y) * (ny - a->y);
+            if (nd2 <= cd2) return false;
+        }
+    }
+    return true;
 }

@@ -29,7 +29,7 @@ typedef struct {
     const uint16_t      *layer1;           /* vw * vh u16s (big-endian) */
     const uint16_t      *layer2;           /* vw * vh u16s (big-endian) */
     const uint8_t       *layer3;           /* vw * vh */
-    const uint8_t       *collision;        /* vw * vh (bit 7 = solid) */
+    const uint16_t      *collision;        /* vw * vh u16s: shapes 0..30 + prio + inverted */
     const ctn_exit_t    *exits;
 } ctn_loaded_map_t;
 
