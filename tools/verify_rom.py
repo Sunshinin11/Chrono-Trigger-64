@@ -12,40 +12,40 @@ import sys
 WORKING_CEILING_BYTES = 60 * 1024 * 1024  # 60 MiB
 MAX_CART_BYTES = 64 * 1024 * 1024         # 64 MiB (4 MiB reserve)
 
-EXPECTED_OVL_DSOS = []
+EXPECTED_OVL_DSOS = [
+    "ovl/kok.dso",
+    "ovl/kaz.dso",
+    "ovl/btl.dso",
+    "ovl/menu.dso",
+    "ovl/movie.dso",
+    "ovl/mc_read.dso",
+]
 
 EXPECTED_ROMFS_FILES = [
-    "fmv/op.m1v",
-    "fmv/op.wav64",
-    "fmv/m1.m1v",
-    "fmv/m2.m1v",
-    "fmv/m3.m1v",
-    "fmv/m4.m1v",
-    "fmv/m5.m1v",
-    "fmv/m6.m1v",
-    "fmv/m7.m1v",
-    "fmv/enosp1.m1v",
-    "fmv/enosp2.m1v",
-    "native/manifest.ctn",
-    "native/ui_theme.ctn",
-    "native/rogo.ctn",
-    "native/portraits.ctn",
-    "native/maps/map_001.ctn",
-    "native/maps/map_002.ctn",
-    "native/maps/map_003.ctn",
-    "native/maps/map_004.ctn",
-    "native/maps/map_005.ctn",
-    "native/maps/map_496.ctn",
-    "native/actors/plyrchr.ctn",
-    "native/events/evt_323.ctn",
-    "native/events/evt_324.ctn",
-    "native/events/evt_025.ctn",
-    "native/events/evt_026.ctn",
-    "native/events/evt_027.ctn",
-    "intro/dragon1.sprite",
-    "intro/dragon2.sprite",
-    "intro/dragon3.sprite",
-    "intro/dragon4.sprite",
+    "disc/slus_013.63",
+    "disc/rom.bin",
+    "disc/vrambin.bin",
+    "disc/bin/init00.bin",
+    "disc/bin/rogo.tim",
+    "disc/game1/kok.bin",
+    "disc/game1/plyrchr.bin",
+    "disc/game2/minigame.bin",
+    "disc/game2/movie.bin",
+    "disc/imai/read0.tim",
+    "disc/snd/chrono.vb",
+    "disc/snd/crobgm.bin",
+    "disc/snd/ctse.sh",
+    "disc/data/submap.pak",
+    "disc/data/monster.pak",
+    "kok.bin",
+    "submap0.bin",
+    "crobgm_s0.bin",
+    "op_60s.m1v",
+    "op_60s.wav64",
+    "audio_proof.wav64",
+    "s_016.wav64",
+    "s_037.wav64",
+    "s_052.wav64",
 ]
 
 
@@ -65,30 +65,32 @@ def verify_inventory(romfs_dir):
         sys.exit(1)
 
     def sz(rel):
-        p = os.path.join(romfs_dir, rel)
-        return os.path.getsize(p) if os.path.isfile(p) else 0
+        return os.path.getsize(os.path.join(romfs_dir, rel))
 
-    def dir_sz(sub):
-        d = os.path.join(romfs_dir, sub)
-        if not os.path.isdir(d):
-            return 0
-        return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
-
-    cat_maps = dir_sz("native/maps")
-    cat_evts = dir_sz("native/events")
-    cat_acts = dir_sz("native/actors")
-    cat_ui   = sz("native/manifest.ctn") + sz("native/ui_theme.ctn") + sz("native/rogo.ctn")
-    cat_fmv  = dir_sz("fmv")
-    cat_intro = dir_sz("intro")
-    dfs_total = dir_sz("")
+    cat_ovl = sum(sz(r) for r in EXPECTED_OVL_DSOS)
+    cat_boot = sum(sz(r) for r in (
+        "disc/slus_013.63", "disc/rom.bin", "disc/vrambin.bin",
+        "disc/bin/init00.bin", "disc/bin/rogo.tim",
+        "disc/game1/kok.bin", "disc/game1/plyrchr.bin",
+        "disc/game2/minigame.bin", "disc/game2/movie.bin",
+        "disc/imai/read0.tim",
+    ))
+    cat_data = sz("disc/data/submap.pak") + sz("disc/data/monster.pak")
+    cat_snd = sum(sz(r) for r in (
+        "disc/snd/chrono.vb", "disc/snd/crobgm.bin", "disc/snd/ctse.sh",
+        "crobgm_s0.bin", "audio_proof.wav64", "s_016.wav64", "s_037.wav64", "s_052.wav64",
+    ))
+    cat_fmv = sz("op_60s.m1v") + sz("op_60s.wav64")
+    cat_proofs = sz("kok.bin") + sz("submap0.bin")
+    dfs_total = cat_ovl + cat_boot + cat_data + cat_snd + cat_fmv + cat_proofs
     return {
         "files": len(required),
-        "maps": cat_maps,
-        "evts": cat_evts,
-        "acts": cat_acts,
-        "ui": cat_ui,
+        "ovl": cat_ovl,
+        "boot": cat_boot,
+        "data": cat_data,
+        "snd": cat_snd,
         "fmv": cat_fmv,
-        "intro": cat_intro,
+        "proofs": cat_proofs,
         "dfs_total": dfs_total,
     }
 
@@ -137,13 +139,13 @@ def main():
     print(f"  SHA-256       : {sha256}")
     print(f"  TOC0 offset   : 0x{toc_off:X}")
     print(f"  TOC0 ELF decl : 0x{toc_elf_off:X} (size {toc_elf_sz:,} B, 256B aligned: True, magic 7F454C46 verified)")
-    print(f"  DFS Inventory : {inv['files']} core files verified (total romfs {inv['dfs_total'] / 1048576:.2f} MiB)")
-    print(f"    - Native Maps (486)     : {inv['maps']:10,d} B ({inv['maps']/1048576:5.2f} MiB)")
-    print(f"    - Native Events (503)   : {inv['evts']:10,d} B ({inv['evts']/1048576:5.2f} MiB)")
-    print(f"    - Native Actors (174)   : {inv['acts']:10,d} B ({inv['acts']/1048576:5.2f} MiB)")
-    print(f"    - Native UI/Manifest    : {inv['ui']:10,d} B ({inv['ui']/1048576:5.2f} MiB)")
-    print(f"    - FMV (OP)              : {inv['fmv']:10,d} B ({inv['fmv']/1048576:5.2f} MiB)")
-    print(f"    - Intro Logo            : {inv['intro']:10,d} B ({inv['intro']/1048576:5.2f} MiB)")
+    print(f"  DFS Inventory : {inv['files']} required files verified ({inv['dfs_total'] / 1048576:.2f} MiB)")
+    print(f"    - Overlays (DSO)        : {inv['ovl']:10,d} B ({inv['ovl']/1048576:5.2f} MiB)")
+    print(f"    - Boot/Core/ROM.BIN     : {inv['boot']:10,d} B ({inv['boot']/1048576:5.2f} MiB)")
+    print(f"    - SUBMAP+MONSTER (CTPK) : {inv['data']:10,d} B ({inv['data']/1048576:5.2f} MiB)")
+    print(f"    - Sound & Proofs        : {inv['snd']:10,d} B ({inv['snd']/1048576:5.2f} MiB)")
+    print(f"    - FMV Proof (OP 60s)    : {inv['fmv']:10,d} B ({inv['fmv']/1048576:5.2f} MiB)")
+    print(f"    - Phase 1 Proof Copies  : {inv['proofs']:10,d} B ({inv['proofs']/1048576:5.2f} MiB)")
 
 
 if __name__ == "__main__":

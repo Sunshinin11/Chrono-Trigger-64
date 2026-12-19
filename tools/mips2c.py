@@ -540,6 +540,9 @@ def main():
     menu_info = emit_overlay("menu", r"build\extracted\GAME1\MENU.BIN",
                  os.path.join(args.out, "menu_aot.c"), os.path.join(args.out, "menu_aot.h"),
                  extra_seeds=slus_ovl_seeds)
+    minigame_info = emit_overlay("minigame", r"build\extracted\GAME2\MINIGAME.BIN",
+                 os.path.join(args.out, "minigame_aot.c"), os.path.join(args.out, "minigame_aot.h"),
+                 extra_seeds=slus_ovl_seeds)
 
     with open(r"build\extracted\GAME2\MOVIE.BIN", "rb") as f:
         movie_raw = f.read()
