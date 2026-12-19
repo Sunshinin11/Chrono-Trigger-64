@@ -41,12 +41,12 @@ static void fmv_skip_cb(void *ctx, int frame_idx, float time_sec, fmv_control_t 
 static void play_opening_fmv(void) {
     debugf("[BOOT] fmv_start\n");
     fmv_parms_t parms = {
-        .audio_fn = "rom:/op_60s.wav64",
+        .audio_fn = "rom:/fmv/op.wav64",
         .disable_display_init = true,
         .osd_callback = fmv_skip_cb,
         .audio_mixer_channel = 0,
     };
-    fmv_play("rom:/op_60s.m1v", &parms);
+    fmv_play("rom:/fmv/op.m1v", &parms);
     debugf("[BOOT] fmv_done\n");
 }
 
@@ -153,6 +153,7 @@ static void run_title_and_start(ct_save_slot_t *out_slot) {
     }
 
     bool has_save = ct_sram_has_any_save();
+    debugf("[TITLE] enter has_save=%d\n", has_save ? 1 : 0);
     int sel = 0;
     uint32_t frame = 0;
     uint8_t fade = 255;

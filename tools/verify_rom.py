@@ -15,8 +15,17 @@ MAX_CART_BYTES = 64 * 1024 * 1024         # 64 MiB (4 MiB reserve)
 EXPECTED_OVL_DSOS = []
 
 EXPECTED_ROMFS_FILES = [
-    "op_60s.m1v",
-    "op_60s.wav64",
+    "fmv/op.m1v",
+    "fmv/op.wav64",
+    "fmv/m1.m1v",
+    "fmv/m2.m1v",
+    "fmv/m3.m1v",
+    "fmv/m4.m1v",
+    "fmv/m5.m1v",
+    "fmv/m6.m1v",
+    "fmv/m7.m1v",
+    "fmv/enosp1.m1v",
+    "fmv/enosp2.m1v",
     "native/manifest.ctn",
     "native/ui_theme.ctn",
     "native/rogo.ctn",
@@ -69,7 +78,7 @@ def verify_inventory(romfs_dir):
     cat_evts = dir_sz("native/events")
     cat_acts = dir_sz("native/actors")
     cat_ui   = sz("native/manifest.ctn") + sz("native/ui_theme.ctn") + sz("native/rogo.ctn")
-    cat_fmv  = sz("op_60s.m1v") + sz("op_60s.wav64")
+    cat_fmv  = dir_sz("fmv")
     cat_intro = dir_sz("intro")
     dfs_total = dir_sz("")
     return {

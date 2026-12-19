@@ -178,14 +178,18 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
     render2d_set_ui_theme(&ui);
 
     uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
-    if (map_id < 496U && ctn_load_event(evt_id, &evt)) {
-        evt_vm_init(&vm, &evt, init_storyline);
-    } else {
-        evt_vm_init(&vm, NULL, init_storyline);
-    }
+    uint8_t init_globals[EVT_GLOBAL_MEM_SZ];
+    memset(init_globals, 0, sizeof(init_globals));
     if (save_slot && save_slot->magic == CT_SAVE_MAGIC) {
-        memcpy(vm.global_mem, save_slot->global_mem, sizeof(vm.global_mem));
-        vm.global_mem[0] = save_slot->storyline;
+        memcpy(init_globals, save_slot->global_mem, sizeof(init_globals));
+        init_globals[0] = save_slot->storyline;
+    } else {
+        init_globals[0] = init_storyline;
+    }
+    if (map_id < 496U && ctn_load_event(evt_id, &evt)) {
+        evt_vm_init_ex(&vm, &evt, &map, init_globals);
+    } else {
+        evt_vm_init_ex(&vm, NULL, &map, init_globals);
     }
     vm.fade_target = 15U; /* default full brightness unless 0xF0 sets otherwise */
 
@@ -269,8 +273,8 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
                         ctn_load_map(dst_map, &map)) {
                         map_id = dst_map;
                         evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
-                        if (map_id < 496U && ctn_load_event(evt_id, &evt)) evt_vm_init(&vm, &evt, vm.global_mem[0]);
-                        else evt_vm_init(&vm, NULL, vm.global_mem[0]);
+                        if (map_id < 496U && ctn_load_event(evt_id, &evt)) evt_vm_init_ex(&vm, &evt, &map, vm.global_mem);
+                        else evt_vm_init_ex(&vm, NULL, &map, vm.global_mem);
                         vm.fade_target = 15U;
                         cur_fade_alpha = 255U;
                         if (map_id == 496U) {
@@ -291,6 +295,7 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
                         anim_frame = 0;
                         anim_timer = 0;
                         exit_cooldown = 20;
+                        render2d_invalidate_baked();
                     }
                     break;
                 }
@@ -298,9 +303,68 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
         }
 
         bool press_a = btn.a != 0;
-        evt_vm_tick(&vm, px, py, (uint8_t)dir, press_a);
+        bool cutscene_locked = evt_vm_is_cutscene_locked(&vm);
 
-        if (!vm.dialog_active) {
+        if (!cutscene_locked && vm.pc_actor >= 0 && vm.actors[vm.pc_actor].used) {
+            vm.actors[vm.pc_actor].x = (int16_t)px;
+            vm.actors[vm.pc_actor].y = (int16_t)py;
+            vm.actors[vm.pc_actor].facing = (uint8_t)dir;
+        }
+
+        evt_vm_tick_ex(&vm, px, py, (uint8_t)dir, press_a, btn.d_up != 0, btn.d_down != 0);
+
+        if (vm.map_tiles_dirty) {
+            render2d_invalidate_baked();
+            vm.map_tiles_dirty = false;
+        }
+
+        if (vm.pending_map_change) {
+            uint16_t dst_map = vm.next_map;
+            uint8_t dst_tx = vm.next_tx;
+            uint8_t dst_ty = vm.next_ty;
+            uint8_t dst_dir = vm.next_dir;
+            bool instant = vm.next_instant;
+            vm.pending_map_change = false;
+            if (!instant) {
+                for (int f = 1; f <= 8; f++) {
+                    render2d_draw_scene_v2(&map, off_x, off_y, NULL, 0, NULL, (uint8_t)((f * 255) / 8), NULL);
+                }
+            }
+            ctn_reset_actors();
+            if (ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) &&
+                ctn_load_map(dst_map, &map)) {
+                map_id = dst_map;
+                evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
+                if (map_id < 496U && ctn_load_event(evt_id, &evt)) evt_vm_init_ex(&vm, &evt, &map, vm.global_mem);
+                else evt_vm_init_ex(&vm, NULL, &map, vm.global_mem);
+                vm.fade_target = 15U;
+                cur_fade_alpha = instant ? 0U : 255U;
+                if (map_id == 496U) {
+                    px = dst_tx * 8 + 4;
+                    py = dst_ty * 8 + 7;
+                } else {
+                    px = (dst_tx - (int)map.sx0) * 16 + 8;
+                    py = (dst_ty - (int)map.sy0) * 16 + 15;
+                }
+                px_fp = (int32_t)px << 8;
+                py_fp = (int32_t)py << 8;
+                dir = dst_dir;
+                anim_frame = 0;
+                anim_timer = 0;
+                exit_cooldown = 20;
+                render2d_invalidate_baked();
+            }
+        }
+
+        cutscene_locked = evt_vm_is_cutscene_locked(&vm);
+        if (cutscene_locked && vm.pc_actor >= 0 && vm.actors[vm.pc_actor].used) {
+            px = vm.actors[vm.pc_actor].x;
+            py = vm.actors[vm.pc_actor].y;
+            px_fp = (int32_t)px << 8;
+            py_fp = (int32_t)py << 8;
+            dir = vm.actors[vm.pc_actor].facing;
+            anim_frame = vm.actors[vm.pc_actor].anim_frame;
+        } else if (!cutscene_locked) {
             if (press_a) {
                 evt_vm_interact(&vm, px, py, (uint8_t)dir);
             }
@@ -381,6 +445,9 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
             dlg_state.max_chars = tb_chars;
             dlg_state.show_cursor = (tb_vis_pct >= 100U && tb_chars >= page_len);
             dlg_state.cursor_phase = (uint8_t)((frames >> 4) & 1U);
+            dlg_state.choice_sel = vm.dialog_has_choice ? (int8_t)vm.dialog_choice_sel : -1;
+            dlg_state.choice_lines[0] = vm.dialog_choice_lines[0];
+            dlg_state.choice_lines[1] = vm.dialog_choice_lines[1];
         } else {
             tb_vis_pct = 0;
             tb_chars = 0;
@@ -397,7 +464,7 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
         };
         for (int ai = 0; ai < EVT_MAX_ACTORS && n_sprites < 32; ai++) {
             const evt_actor_t *ea = &vm.actors[ai];
-            if (!ea->used || !ea->visible || !ea->sprite) continue;
+            if (!ea->used || !ea->visible || !ea->sprite || ea->is_pc) continue;
             sprites[n_sprites++] = (render2d_sprite_t){
                 .actor = ea->sprite,
                 .x = ea->x,

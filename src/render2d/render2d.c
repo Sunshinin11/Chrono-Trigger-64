@@ -85,14 +85,20 @@ static void bake_layer_pass(const ctn_loaded_map_t *map,
     }
 }
 
+void render2d_invalidate_baked(void) {
+    g_baked.map_ptr = NULL;
+    g_baked.count = 0;
+}
+
 static void ensure_baked(const ctn_loaded_map_t *map) {
     if (g_baked.tiles && g_baked.map_ptr == map && g_baked.map_id == map->map_id) {
         return;
     }
 
     uint32_t max_tiles = (uint32_t)map->vw * (uint32_t)map->vh * 4U * (map->n_pages_l3 ? 3U : 2U);
-    r2d_baked_tile_t *buf = (r2d_baked_tile_t *)plat_arena_alloc(
-        ARENA_MAP, (size_t)max_tiles * sizeof(r2d_baked_tile_t), 16U);
+    r2d_baked_tile_t *buf = (g_baked.tiles && g_baked.map_id == map->map_id)
+        ? g_baked.tiles
+        : (r2d_baked_tile_t *)plat_arena_alloc(ARENA_MAP, (size_t)max_tiles * sizeof(r2d_baked_tile_t), 16U);
     if (!buf) return;
 
     uint32_t cnt = 0;
@@ -606,8 +612,13 @@ void render2d_draw_scene_v2(const ctn_loaded_map_t *map,
         if (dlg->vis_pct >= 100U && dlg->text && dlg->text[0]) {
             draw_ui_text_rdp(g_ui, dlg->text, box_x, box_y, dlg->max_chars, stats);
             if (dlg->show_cursor) {
-                int bob = (dlg->cursor_phase & 1U) ? 1 : 0;
-                draw_ui_cursor_rdp(g_ui, box_x + 232, box_y + 58 + bob, stats);
+                if (dlg->choice_sel >= 0 && dlg->choice_sel < 2) {
+                    int cy = box_y + 10 + (int)dlg->choice_lines[dlg->choice_sel] * 16;
+                    draw_ui_cursor_rdp(g_ui, box_x + 4, cy, stats);
+                } else {
+                    int bob = (dlg->cursor_phase & 1U) ? 1 : 0;
+                    draw_ui_cursor_rdp(g_ui, box_x + 232, box_y + 58 + bob, stats);
+                }
             }
         }
     }

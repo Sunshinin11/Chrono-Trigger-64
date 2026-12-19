@@ -6,6 +6,8 @@
 #define SRAM_SLOT_STRIDE 2048U
 #define SRAM_SYS_OFFSET  (CT_SAVE_SLOTS * SRAM_SLOT_STRIDE)
 
+static bool g_sram_present = false;
+
 static uint32_t calc_slot_crc(const ct_save_slot_t *s) {
     return plat_fnv1a_32(s, offsetof(ct_save_slot_t, checksum));
 }
@@ -15,7 +17,10 @@ static uint32_t calc_sys_crc(const ct_sys_save_t *s) {
 }
 
 void ct_sram_init(void) {
-    /* libdragon sram_read/sram_write work directly when savetype is sram256k */
+    sram_init();
+    int det = sram_detect();
+    g_sram_present = (det > 0);
+    debugf("[SRAM] detect=%d bytes present=%d\n", det, g_sram_present ? 1 : 0);
 }
 
 void ct_save_slot_init_new_game(ct_save_slot_t *out, const char *crono_name) {
@@ -46,7 +51,7 @@ void ct_save_slot_init_new_game(ct_save_slot_t *out, const char *crono_name) {
 }
 
 bool ct_sram_load_slot(int slot, ct_save_slot_t *out) {
-    if (slot < 0 || slot >= CT_SAVE_SLOTS || !out) return false;
+    if (!g_sram_present || slot < 0 || slot >= CT_SAVE_SLOTS || !out) return false;
     ct_save_slot_t tmp;
     sram_read(&tmp, (size_t)slot * SRAM_SLOT_STRIDE, sizeof(tmp));
     if (tmp.magic != CT_SAVE_MAGIC || tmp.version != 1) return false;
@@ -56,7 +61,7 @@ bool ct_sram_load_slot(int slot, ct_save_slot_t *out) {
 }
 
 bool ct_sram_save_slot(int slot, const ct_save_slot_t *in) {
-    if (slot < 0 || slot >= CT_SAVE_SLOTS || !in) return false;
+    if (!g_sram_present || slot < 0 || slot >= CT_SAVE_SLOTS || !in) return false;
     ct_save_slot_t tmp = *in;
     tmp.magic = CT_SAVE_MAGIC;
     tmp.version = 1;
@@ -77,7 +82,7 @@ bool ct_sram_has_any_save(void) {
 }
 
 bool ct_sram_load_sys(ct_sys_save_t *out) {
-    if (!out) return false;
+    if (!g_sram_present || !out) return false;
     ct_sys_save_t tmp;
     sram_read(&tmp, SRAM_SYS_OFFSET, sizeof(tmp));
     if (tmp.magic != CT_SYS_SAVE_MAGIC || tmp.version != 1) return false;
@@ -87,7 +92,7 @@ bool ct_sram_load_sys(ct_sys_save_t *out) {
 }
 
 bool ct_sram_save_sys(const ct_sys_save_t *in) {
-    if (!in) return false;
+    if (!g_sram_present || !in) return false;
     ct_sys_save_t tmp = *in;
     tmp.magic = CT_SYS_SAVE_MAGIC;
     tmp.version = 1;

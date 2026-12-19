@@ -26,9 +26,12 @@ typedef struct {
     uint8_t     vis_pct;      /* 0..100 window open/close */
     bool        show_cursor;  /* waiting indicator */
     uint8_t     cursor_phase; /* animation phase */
+    int8_t      choice_sel;   /* -1 = none, 0..1 = active choice */
+    uint8_t     choice_lines[2];
 } render2d_dialog_t;
 
 void render2d_set_ui_theme(const ctn_loaded_ui_t *ui);
+void render2d_invalidate_baked(void);
 void render2d_set_portraits(const ctn_loaded_portraits_t *ports);
 void render2d_draw_rogo(const ctn_loaded_rogo_t *rogo, uint8_t fade_alpha);
 void render2d_draw_title(int sel, bool has_save, uint32_t frame, uint8_t fade_alpha);

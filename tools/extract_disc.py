@@ -116,10 +116,18 @@ def main():
                 print(f"  Extracted {p:24s} -> {sz:10,d} B")
         print(f"  Extracted all {len([p for p in files if not p.upper().endswith('.STR')])} non-STR files.")
 
-        # Extract first 60s (9000 sectors @ 150 sect/sec) of /MOVIE/OP.STR for Phase 1 FMV proof
-        op_out = os.path.join(args.out, "MOVIE", "OP_60s.str")
-        op_sz = extract_raw_str(f, files, "/MOVIE/OP.STR", op_out, max_sectors=9000)
-        print(f"  Extracted /MOVIE/OP.STR (60s) -> {op_sz:8,d} B")
+        # Extract all 10 unique /MOVIE/*.STR files in full (no 60s cut)
+        unique_movies = (
+            "/MOVIE/OP.STR",
+            "/MOVIE/M1.STR", "/MOVIE/M2.STR", "/MOVIE/M3.STR", "/MOVIE/M4.STR",
+            "/MOVIE/M5.STR", "/MOVIE/M6.STR", "/MOVIE/M7.STR",
+            "/MOVIE/ENOSP1.STR", "/MOVIE/ENOSP2.STR",
+        )
+        for mp in unique_movies:
+            if mp in files:
+                out_p = os.path.join(args.out, "MOVIE", os.path.basename(mp))
+                msz = extract_raw_str(f, files, mp, out_p, max_sectors=None)
+                print(f"  Extracted {mp:24s} -> {msz:10,d} B")
 
         # Extract SUBMAP[0] (22 sectors) for Phase 1/Spike KOK field proof
         lba_sm, _ = files["/DATA/SUBMAP.DAT"]

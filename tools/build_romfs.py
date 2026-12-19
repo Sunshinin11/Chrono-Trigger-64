@@ -185,46 +185,51 @@ def convert_audio_proofs(vb_path, out_dir, tmp_dir, force=False):
         )
 
 
-def convert_fmv_proof(str_path, out_dir, tmp_dir, force=False):
-    m1v_out = os.path.join(out_dir, "op_60s.m1v")
-    wav64_out = os.path.join(out_dir, "op_60s.wav64")
-    if not force and os.path.isfile(m1v_out) and os.path.isfile(wav64_out):
-        return
+FMV_NAMES = ("op", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "enosp1", "enosp2")
 
+
+def convert_all_fmvs(movie_dir, out_dir, tmp_dir, force=False):
+    fmv_out_dir = os.path.join(out_dir, "fmv")
+    os.makedirs(fmv_out_dir, exist_ok=True)
+    os.makedirs(tmp_dir, exist_ok=True)
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise FileNotFoundError("ffmpeg not found in PATH (needed for OP_60s.str -> op_60s.m1v)")
+        raise FileNotFoundError("ffmpeg not found in PATH")
     audioconv = find_audioconv64()
-    os.makedirs(tmp_dir, exist_ok=True)
-    tmp_wav = os.path.join(tmp_dir, "op_60s.wav")
 
-    subprocess.run(
-        [
-            ffmpeg, "-y", "-i", str_path,
-            "-an", "-vf", "scale=320:240:flags=lanczos", "-r", "24",
-            "-pix_fmt", "yuv420p", "-c:v", "mpeg1video",
-            "-b:v", "160k", "-maxrate", "220k", "-bufsize", "160k",
-            "-f", "mpeg1video", m1v_out,
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    subprocess.run(
-        [
-            ffmpeg, "-y", "-i", str_path,
-            "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", tmp_wav,
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    subprocess.run(
-        [audioconv, "--wav-compress", "1", "-o", os.path.abspath(out_dir), "op_60s.wav"],
-        cwd=tmp_dir,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    for name in FMV_NAMES:
+        str_path = os.path.join(movie_dir, f"{name.upper()}.STR")
+        if not os.path.isfile(str_path):
+            raise FileNotFoundError(f"Missing extracted FMV: {str_path}")
+        m1v_out = os.path.join(fmv_out_dir, f"{name}.m1v")
+        wav64_out = os.path.join(fmv_out_dir, f"{name}.wav64")
+        if not force and os.path.isfile(m1v_out) and os.path.isfile(wav64_out):
+            continue
+        tmp_wav = os.path.join(tmp_dir, f"{name}.wav")
+        subprocess.run(
+            [
+                ffmpeg, "-y", "-i", str_path,
+                "-an", "-vf", "scale=320:240:flags=lanczos", "-r", "24",
+                "-pix_fmt", "yuv420p", "-c:v", "mpeg1video",
+                "-b:v", "150k", "-maxrate", "200k", "-bufsize", "150k",
+                "-f", "mpeg1video", m1v_out,
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [
+                ffmpeg, "-y", "-i", str_path,
+                "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", tmp_wav,
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [audioconv, "--wav-compress", "1", "-o", os.path.abspath(fmv_out_dir), f"{name}.wav"],
+            cwd=tmp_dir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if os.path.isfile(tmp_wav):
+            os.remove(tmp_wav)
+        print(f"  [FMV] {name:6s} -> m1v={os.path.getsize(m1v_out):,d} B, wav64={os.path.getsize(wav64_out):,d} B")
 
 
 def dir_size_bytes(path):
@@ -284,7 +289,7 @@ def main():
 
     tmp_conv = os.path.join("build", "romfs_tmp")
     convert_audio_proofs(os.path.join(args.extracted, "SND", "CHRONO.VB"), args.out, tmp_conv, force=args.force)
-    convert_fmv_proof(os.path.join(args.extracted, "MOVIE", "OP_60s.str"), args.out, tmp_conv, force=args.force)
+    convert_all_fmvs(os.path.join(args.extracted, "MOVIE"), args.out, tmp_conv, force=args.force)
 
     # Generate native N1+ CTN0/CTM0 packages (manifest.ctn + map_002.ctn)
     import build_ctn
