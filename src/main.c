@@ -26,8 +26,9 @@ static void play_rogo_screen(void) {
 
 static void fmv_skip_cb(void *ctx, int frame_idx, float time_sec, fmv_control_t *ctrl) {
     (void)ctx;
-    (void)frame_idx;
-    (void)time_sec;
+    if (frame_idx == 0 || frame_idx == 30 || frame_idx == 60) {
+        debugf("[FMV] frame=%d time=%.2f\n", frame_idx, time_sec);
+    }
     joypad_poll();
     joypad_buttons_t btn = joypad_get_buttons_pressed(JOYPAD_PORT_1);
     if (btn.start || btn.a || btn.b) {
@@ -36,6 +37,7 @@ static void fmv_skip_cb(void *ctx, int frame_idx, float time_sec, fmv_control_t 
 }
 
 static void play_opening_fmv(void) {
+    debugf("[BOOT] fmv_start\n");
     fmv_parms_t parms = {
         .audio_fn = "rom:/op_60s.wav64",
         .disable_display_init = true,
@@ -43,6 +45,7 @@ static void play_opening_fmv(void) {
         .audio_mixer_channel = 0,
     };
     fmv_play("rom:/op_60s.m1v", &parms);
+    debugf("[BOOT] fmv_done\n");
 }
 
 static void run_title_screen(void) {
@@ -89,6 +92,7 @@ int main(void) {
 
     /* 1. N64brew / libdragon logo */
     ct64_play_intro_logo();
+    debugf("[BOOT] intro_done\n");
 
     audio_init(22050, 4);
     mixer_init(16);
@@ -97,7 +101,9 @@ int main(void) {
 
     /* 2. Original Squaresoft ROGO.TIM + Opening Anime FMV + Title Screen */
     play_rogo_screen();
+    debugf("[BOOT] rogo_done\n");
     play_opening_fmv();
+    debugf("[BOOT] title_enter\n");
     run_title_screen();
 
     /* 3. Start New Game from Crono's Room (0x0002, storyline 0) */

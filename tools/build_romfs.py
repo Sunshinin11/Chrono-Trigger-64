@@ -201,8 +201,8 @@ def convert_fmv_proof(str_path, out_dir, tmp_dir, force=False):
     subprocess.run(
         [
             ffmpeg, "-y", "-i", str_path,
-            "-an", "-vf", "scale=320:240:flags=lanczos", "-r", "15",
-            "-strict", "unofficial", "-pix_fmt", "yuv420p", "-c:v", "mpeg1video",
+            "-an", "-vf", "scale=320:240:flags=lanczos", "-r", "24",
+            "-pix_fmt", "yuv420p", "-c:v", "mpeg1video",
             "-b:v", "160k", "-maxrate", "220k", "-bufsize", "160k",
             "-f", "mpeg1video", m1v_out,
         ],
