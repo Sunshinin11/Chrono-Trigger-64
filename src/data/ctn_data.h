@@ -36,10 +36,20 @@ typedef struct {
 typedef struct {
     uint8_t                  n_frames;
     uint8_t                  n_pages;
-    uint16_t                *pal_rgba5551; /* 16 u16s, 16B aligned */
-    uint8_t                 *atlas;        /* n_pages * 2048 B, 16B aligned */
-    const ctn_actor_frame_t *frames;       /* n_frames entries */
+    uint8_t                  anim_delays[8]; /* original 1/60s frame delays from ROM.BIN 0x24FFE0 */
+    uint16_t                *pal_rgba5551;   /* 16 u16s, 16B aligned */
+    uint8_t                 *atlas;          /* n_pages * 2048 B, 16B aligned */
+    const ctn_actor_frame_t *frames;         /* n_frames entries */
 } ctn_loaded_actor_t;
+
+typedef struct {
+    uint16_t      *pal_rgba5551; /* 16 u16s, 16B aligned */
+    uint8_t       *win_atlas;    /* 64x24 CI4 (768 B), 16B aligned */
+    uint8_t       *cur_atlas;    /* 16x16 CI4 (128 B), 16B aligned */
+    uint8_t       *font_atlas;   /* 128x108 CI4 (6912 B), 16B aligned */
+    const uint8_t *widths;       /* 96 bytes for ASCII 32..127 */
+    const uint8_t *glyph_idx;    /* 96 bytes for ASCII 32..127 (0xFF = space/missing) */
+} ctn_loaded_ui_t;
 
 typedef struct {
     uint16_t        n_actors;
@@ -56,5 +66,6 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out);
 void ctn_reset_actors(void);
 bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out);
 bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out);
+bool ctn_load_ui_theme(ctn_loaded_ui_t *out);
 
 #endif

@@ -19,6 +19,7 @@ typedef struct {
     uint8_t              npc_id;
     uint8_t              facing; /* 0=S, 1=N, 2=W, 3=E */
     uint8_t              anim_frame;
+    uint8_t              anim_timer;
     uint8_t              speed;
     int16_t              x;
     int16_t              y;
@@ -48,6 +49,22 @@ typedef struct {
     int16_t                   dialog_actor;
     const char               *dialog_text;
     uint16_t                  dialog_page_off;
+
+    /* PC initial spawn & facing from script (0x57/0x80 + 0x8B..0x8D) */
+    bool                      pc_spawn_set;
+    int16_t                   pc_spawn_x;
+    int16_t                   pc_spawn_y;
+    uint8_t                   pc_spawn_facing;
+
+    /* Camera override from 0xE7 (MoveCameraTo) */
+    bool                      cam_override;
+    int16_t                   cam_target_x;
+    int16_t                   cam_target_y;
+
+    /* Screen fade from 0xF0 (ScreenFade: target 0..15, delay 0..15) */
+    uint8_t                   fade_target; /* 0=black, 15=bright */
+    uint8_t                   fade_delay;
+    bool                      fade_pending;
 
     /* Opcode coverage diagnostics */
     uint32_t                  ops_executed;

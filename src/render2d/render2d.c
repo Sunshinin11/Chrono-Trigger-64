@@ -26,6 +26,12 @@ static struct {
     uint32_t count;
 } g_baked;
 
+static const ctn_loaded_ui_t *g_ui;
+
+void render2d_set_ui_theme(const ctn_loaded_ui_t *ui) {
+    g_ui = ui;
+}
+
 static void bake_layer_pass(const ctn_loaded_map_t *map,
                             const uint16_t *layer16,
                             const uint8_t *layer8,
@@ -133,7 +139,7 @@ static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y,
 
     int cur_page = -1;
     int base_x = off_x + (int)sp->x;
-    int base_y = off_y + (int)sp->y;
+    int base_y = off_y + (int)sp->y + 1; /* map_renderer.rs:349 (+1 vertical offset) */
 
     for (uint8_t i = 0; i < fr->n_quads; i++) {
         const ctn_actor_quad_t *q = &fr->quads[i];
@@ -198,66 +204,154 @@ static void draw_sprites_pass(const ctn_loaded_map_t *map,
     }
 }
 
-static void draw_dialog_window_rdp(int box_y) {
-    rdpq_set_mode_fill(RGBA32(215, 222, 235, 255));
-    rdpq_fill_rectangle(16, box_y, 304, box_y + 68);
-    rdpq_set_fill_color(RGBA32(24, 38, 96, 255));
-    rdpq_fill_rectangle(18, box_y + 2, 302, box_y + 66);
-    rdpq_set_fill_color(RGBA32(12, 20, 56, 255));
-    rdpq_fill_rectangle(20, box_y + 4, 300, box_y + 64);
+static void draw_ui_window_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, int vis_h, render2d_stats_t *stats) {
+    if (!ui || !ui->win_atlas || vis_h <= 0) return;
+    const int full_h = 80; /* 10 tiles * 8 px */
+    int y_start = box_y + (full_h - vis_h) / 2;
+    int y_end   = y_start + vis_h;
+
+    rdpq_tex_upload_tlut(ui->pal_rgba5551, 144, 16);
+    stats->uploads++;
+    stats->rdp_cmds++;
+
+    rdpq_set_mode_copy(true);
+    rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_filter(FILTER_POINT);
+    rdpq_mode_dithering(DITHER_NONE_NONE);
+    stats->rdp_cmds += 4U;
+
+    surface_t wsurf = surface_make(ui->win_atlas, FMT_CI4, 64, 24, 32);
+    rdpq_texparms_t parms = { .palette = 9 };
+    rdpq_tex_upload(TILE0, &wsurf, &parms);
+    stats->uploads++;
+    stats->rdp_cmds++;
+
+    for (int ty = 0; ty < 10; ty++) {
+        int dy0 = box_y + ty * 8;
+        int dy1 = dy0 + 8;
+        if (dy1 <= y_start || dy0 >= y_end) continue;
+        int cy0 = (dy0 < y_start) ? y_start : dy0;
+        int cy1 = (dy1 > y_end)   ? y_end   : dy1;
+        int t_clip = cy0 - dy0;
+        for (int tx = 0; tx < 32; tx++) {
+            uint8_t tile;
+            if (ty == 0) {
+                tile = (tx == 0) ? 0 : (tx == 31) ? 3 : (uint8_t)(1 + (tx & 1));
+            } else if (ty == 9) {
+                tile = (tx == 0) ? 8 : (tx == 31) ? 11 : (uint8_t)(9 + (tx & 1));
+            } else if (tx == 0) {
+                tile = (uint8_t)(4 + ((ty & 1) * 2));
+            } else if (tx == 31) {
+                tile = (uint8_t)(5 + ((ty & 1) * 2));
+            } else {
+                tile = (uint8_t)(12 + (tx & 3) + ((ty & 1) << 2));
+            }
+            int s0 = (int)(tile & 7U) * 8;
+            int t0 = (int)(tile >> 3) * 8 + t_clip;
+            rdpq_texture_rectangle(TILE0, box_x + tx * 8, cy0, box_x + tx * 8 + 8, cy1, s0, t0);
+            stats->rdp_cmds++;
+        }
+    }
 }
 
-static void draw_dialog_text_cpu(surface_t *disp, const char *text, int box_y) {
-    if (!text) return;
-    graphics_set_color(graphics_make_color(245, 248, 255, 255), 0);
+static void draw_ui_text_rdp(const ctn_loaded_ui_t *ui, const char *text, int box_x, int box_y, uint16_t max_chars, render2d_stats_t *stats) {
+    if (!ui || !ui->font_atlas || !text || !text[0] || max_chars == 0) return;
+
+    int cur_band = -1;
+    rdpq_texparms_t parms = { .palette = 9 };
+
+    const int x_origin = box_x + 12;
+    const int x_limit  = box_x + 244;
+    int x = x_origin;
+    int y = box_y + 10;
     int line = 0;
-    int col = 0;
-    char buf[40];
+    uint16_t shown = 0;
+
     const char *p = text;
-    while (*p && *p != '\f' && line < 4) {
+    while (*p && *p != '\f' && line < 4 && shown < max_chars) {
         if (*p == '\n') {
-            buf[col] = '\0';
-            graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
             line++;
-            col = 0;
+            x = x_origin;
+            y = box_y + 10 + line * 16;
             p++;
+            shown++;
             continue;
         }
-        if (col >= 33) {
-            int split = col;
-            while (split > 0 && buf[split - 1] != ' ') split--;
-            if (split > 10) {
-                buf[split - 1] = '\0';
-                graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
-                line++;
-                int rem = col - split;
-                memmove(buf, buf + split, (size_t)rem);
-                col = rem;
-            } else {
-                buf[col] = '\0';
-                graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
-                line++;
-                col = 0;
+        /* Word-wrap check at word start */
+        if (*p != ' ') {
+            const char *w = p;
+            int ww = 0;
+            while (*w && *w != ' ' && *w != '\n' && *w != '\f') {
+                uint8_t uc = (uint8_t)*w;
+                ww += (uc >= 32U && uc < 128U) ? (int)ui->widths[uc - 32U] : 4;
+                w++;
             }
-            if (line >= 4) break;
+            if (x > x_origin && x + ww > x_limit) {
+                line++;
+                x = x_origin;
+                y = box_y + 10 + line * 16;
+                if (line >= 4) break;
+            }
         }
-        buf[col++] = *p++;
+        uint8_t uc = (uint8_t)*p++;
+        shown++;
+        if (uc < 32U || uc >= 128U) continue;
+        uint8_t gi = ui->glyph_idx[uc - 32U];
+        uint8_t adv = ui->widths[uc - 32U];
+        if (gi != 0xFFU) {
+            int row = (int)(gi / 10U);
+            int band = row >> 1; /* 2 glyph rows per band: 128x24 CI4 = 1536 B <= 2048 B TMEM */
+            if (band != cur_band) {
+                cur_band = band;
+                int bh = (band == 4) ? 12 : 24;
+                surface_t fsurf = surface_make(ui->font_atlas + (size_t)band * 24U * 64U, FMT_CI4, 128, bh, 64);
+                rdpq_tex_upload(TILE0, &fsurf, &parms);
+                stats->uploads++;
+                stats->rdp_cmds++;
+            }
+            int s0 = (int)(gi % 10U) * 12;
+            int t0 = (row & 1) * 12;
+            rdpq_texture_rectangle(TILE0, x, y, x + 12, y + 12, s0, t0);
+            stats->rdp_cmds++;
+        }
+        x += (int)adv;
     }
-    if (col > 0 && line < 4) {
-        buf[col] = '\0';
-        graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
-    }
-    graphics_set_color(graphics_make_color(255, 225, 110, 255), 0);
-    graphics_draw_text(disp, 286, box_y + 52, "A");
 }
 
-void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
+static void draw_ui_cursor_rdp(const ctn_loaded_ui_t *ui, int x, int y, render2d_stats_t *stats) {
+    if (!ui || !ui->cur_atlas) return;
+    surface_t csurf = surface_make(ui->cur_atlas, FMT_CI4, 16, 16, 8);
+    rdpq_texparms_t parms = { .palette = 9 };
+    rdpq_tex_upload(TILE0, &csurf, &parms);
+    stats->uploads++;
+    stats->rdp_cmds++;
+    rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 16, 0, 0);
+    stats->rdp_cmds++;
+}
+
+static void draw_fade_overlay_rdp(uint8_t fade_alpha, render2d_stats_t *stats) {
+    if (fade_alpha == 0U) return;
+    if (fade_alpha >= 250U) {
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(0, 0, 320, 240);
+        stats->rdp_cmds += 2U;
+        return;
+    }
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    rdpq_set_prim_color(RGBA32(0, 0, 0, fade_alpha));
+    rdpq_fill_rectangle(0, 0, 320, 240);
+    stats->rdp_cmds += 5U;
+}
+
+void render2d_draw_scene_v2(const ctn_loaded_map_t *map,
                             int off_x,
                             int off_y,
                             const render2d_sprite_t *sprites,
                             uint16_t n_sprites,
-                            const char *dialog_text,
-                            uint8_t dialog_pos,
+                            const render2d_dialog_t *dlg,
+                            uint8_t fade_alpha,
                             render2d_stats_t *stats) {
     render2d_stats_t local;
     if (!stats) stats = &local;
@@ -340,24 +434,48 @@ void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
         draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 3U, stats);
     }
 
-    int box_y = (dialog_pos == 1) ? 14 : 158;
-    if (dialog_text && dialog_text[0]) {
-        draw_dialog_window_rdp(box_y);
-        stats->rdp_cmds += 3U;
+    draw_fade_overlay_rdp(fade_alpha, stats);
+
+    if (dlg && dlg->vis_pct > 0U && g_ui) {
+        int box_x = 32; /* 256px window centered on 320px */
+        int box_y = (dlg->pos == 1) ? 8 : 152;
+        int vis_h = ((int)dlg->vis_pct * 80) / 100;
+        draw_ui_window_rdp(g_ui, box_x, box_y, vis_h, stats);
+        if (dlg->vis_pct >= 100U && dlg->text && dlg->text[0]) {
+            draw_ui_text_rdp(g_ui, dlg->text, box_x, box_y, dlg->max_chars, stats);
+            if (dlg->show_cursor) {
+                int bob = (dlg->cursor_phase & 1U) ? 1 : 0;
+                draw_ui_cursor_rdp(g_ui, box_x + 232, box_y + 58 + bob, stats);
+            }
+        }
     }
 
     rdpq_sync_pipe();
-    if (dialog_text && dialog_text[0]) {
-        rdpq_detach();
-        rspq_wait();
-        draw_dialog_text_cpu(disp, dialog_text, box_y);
-        display_show(disp);
-    } else {
-        rdpq_detach_show();
-    }
+    rdpq_detach_show();
     stats->work_ticks = get_ticks() - t_work0;
     stats->rdp_cmds += 2U;
     stats->fb_addr = (uint32_t)(uintptr_t)disp->buffer;
+}
+
+void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
+                            int off_x,
+                            int off_y,
+                            const render2d_sprite_t *sprites,
+                            uint16_t n_sprites,
+                            const char *dialog_text,
+                            uint8_t dialog_pos,
+                            render2d_stats_t *stats) {
+    render2d_dialog_t dlg;
+    memset(&dlg, 0, sizeof(dlg));
+    if (dialog_text && dialog_text[0]) {
+        dlg.text = dialog_text;
+        dlg.pos = dialog_pos;
+        dlg.max_chars = 0xFFFFU;
+        dlg.vis_pct = 100U;
+        dlg.show_cursor = true;
+    }
+    render2d_draw_scene_v2(map, off_x, off_y, sprites, n_sprites,
+                           (dialog_text && dialog_text[0]) ? &dlg : NULL, 0U, stats);
 }
 
 void render2d_draw_scene(const ctn_loaded_map_t *map,

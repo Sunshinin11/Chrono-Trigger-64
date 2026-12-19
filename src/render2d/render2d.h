@@ -19,6 +19,16 @@ typedef struct {
     uint8_t frame;
 } render2d_sprite_t;
 
+typedef struct {
+    const char *text;
+    uint8_t     pos;          /* 0=bottom, 1=top */
+    uint16_t    max_chars;    /* 0xFFFF = show all */
+    uint8_t     vis_pct;      /* 0..100 window open/close */
+    bool        show_cursor;  /* waiting indicator */
+    uint8_t     cursor_phase; /* animation phase */
+} render2d_dialog_t;
+
+void render2d_set_ui_theme(const ctn_loaded_ui_t *ui);
 void render2d_draw_map_static(const ctn_loaded_map_t *map, int off_x, int off_y, render2d_stats_t *stats);
 void render2d_draw_scene(const ctn_loaded_map_t *map,
                          int off_x,
@@ -32,6 +42,14 @@ void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
                             uint16_t n_sprites,
                             const char *dialog_text,
                             uint8_t dialog_pos,
+                            render2d_stats_t *stats);
+void render2d_draw_scene_v2(const ctn_loaded_map_t *map,
+                            int off_x,
+                            int off_y,
+                            const render2d_sprite_t *sprites,
+                            uint16_t n_sprites,
+                            const render2d_dialog_t *dlg,
+                            uint8_t fade_alpha,
                             render2d_stats_t *stats);
 
 #endif

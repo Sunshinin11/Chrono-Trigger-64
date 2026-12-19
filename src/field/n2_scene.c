@@ -62,50 +62,69 @@ static bool is_pixel_solid(const ctn_loaded_map_t *map, int px, int py) {
     return solid;
 }
 
+static uint8_t get_col_shape(const ctn_loaded_map_t *map, int px, int py) {
+    if (!map->collision || px < 0 || py < 0) return 1U;
+    int tx = px >> 4;
+    int ty = py >> 4;
+    if (tx >= (int)map->vw || ty >= (int)map->vh) return 1U;
+    return (uint8_t)(map->collision[ty * (int)map->vw + tx] & 0x001FU);
+}
+
 static bool is_foot_blocked(const ctn_loaded_map_t *map, int px, int py) {
-    return is_pixel_solid(map, px - 5, py - 5) ||
-           is_pixel_solid(map, px + 5, py - 5) ||
-           is_pixel_solid(map, px - 5, py + 1) ||
-           is_pixel_solid(map, px + 5, py + 1);
+    /* Original 16x16 foot-anchored hitbox: (x-8, y-16, x+8, y) [gamestate_scene.rs:265] */
+    return is_pixel_solid(map, px - 8, py - 16) ||
+           is_pixel_solid(map, px,     py - 16) ||
+           is_pixel_solid(map, px + 7, py - 16) ||
+           is_pixel_solid(map, px - 8, py - 8)  ||
+           is_pixel_solid(map, px + 7, py - 8)  ||
+           is_pixel_solid(map, px - 8, py - 1)  ||
+           is_pixel_solid(map, px,     py - 1)  ||
+           is_pixel_solid(map, px + 7, py - 1);
 }
 
 static bool is_tile_solid(const ctn_loaded_map_t *map, int tx, int ty) {
     return is_pixel_solid(map, tx * 16 + 8, ty * 16 + 8);
 }
 
-static void find_spawn(const ctn_loaded_map_t *map, uint16_t map_id, int *out_px, int *out_py) {
-    int tx = (map_id == 0x0002) ? 7 : 24;
-    int ty = (map_id == 0x0002) ? 7 : 16;
-    if (!is_tile_solid(map, tx, ty)) {
-        *out_px = tx * 16 + 8;
-        *out_py = ty * 16 + 8;
+static void find_spawn(const ctn_loaded_map_t *map, const evt_vm_t *vm,
+                       int *out_px, int *out_py, int *out_dir) {
+    if (vm && vm->pc_spawn_set && !is_foot_blocked(map, vm->pc_spawn_x, vm->pc_spawn_y)) {
+        *out_px = vm->pc_spawn_x;
+        *out_py = vm->pc_spawn_y;
+        *out_dir = (int)vm->pc_spawn_facing;
         return;
     }
     for (int y = 0; y < (int)map->vh; y++) {
         for (int x = 0; x < (int)map->vw; x++) {
-            if (!is_tile_solid(map, x, y)) {
-                *out_px = x * 16 + 8;
-                *out_py = y * 16 + 8;
+            int cx = x * 16 + 8;
+            int cy = y * 16 + 15;
+            if (!is_tile_solid(map, x, y) && !is_foot_blocked(map, cx, cy)) {
+                *out_px = cx;
+                *out_py = cy;
+                *out_dir = DIR_S;
                 return;
             }
         }
     }
     *out_px = 160;
     *out_py = 120;
+    *out_dir = DIR_S;
 }
 
-static void compute_camera(const ctn_loaded_map_t *map, int px, int py,
+static void compute_camera(const ctn_loaded_map_t *map, const evt_vm_t *vm, int px, int py,
                            int *out_cam_x, int *out_cam_y,
                            int *out_off_x, int *out_off_y) {
     int mw = (int)map->vw * 16;
     int mh = (int)map->vh * 16;
     int cx = 0, cy = 0;
     int ox = 0, oy = 0;
+    int target_x = (vm && vm->cam_override) ? (int)vm->cam_target_x : px;
+    int target_y = (vm && vm->cam_override) ? (int)vm->cam_target_y : (py - 26); /* gamestate_scene.rs:108 */
 
     if (mw <= 320) {
         ox = (320 - mw) / 2;
     } else {
-        cx = px - 160;
+        cx = target_x - 160;
         if (cx < 0) cx = 0;
         if (cx > mw - 320) cx = mw - 320;
         ox = -cx;
@@ -114,7 +133,7 @@ static void compute_camera(const ctn_loaded_map_t *map, int px, int py,
     if (mh <= 240) {
         oy = (240 - mh) / 2;
     } else {
-        cy = py - 120;
+        cy = target_y - 120;
         if (cy < 0) cy = 0;
         if (cy > mh - 240) cy = mh - 240;
         oy = -cy;
@@ -143,19 +162,22 @@ void n2_run_field(n2_stats_t *out) {
     ctn_loaded_actor_t crono;
     ctn_loaded_map_t map;
     ctn_loaded_event_t evt;
+    ctn_loaded_ui_t ui;
     static evt_vm_t vm;
     uint16_t map_id = 0x0002;
 
     ctn_reset_actors();
-    if (!ctn_load_manifest(&man) ||
+    if (!ctn_load_ui_theme(&ui) ||
+        !ctn_load_manifest(&man) ||
         !ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
         !ctn_load_map(map_id, &map)) {
-        debugf("[N2] ERROR: failed to load manifest/plyrchr/map_002\n");
+        debugf("[N2] ERROR: failed to load ui/manifest/plyrchr/map_002\n");
 #ifdef N2_AUTO_TEST
         for (int i = 0; i < 70; i++) debugf("[FLUSH] n2_err_%d\n", i);
 #endif
         return;
     }
+    render2d_set_ui_theme(&ui);
 
     uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
     if (ctn_load_event(evt_id, &evt)) {
@@ -163,11 +185,18 @@ void n2_run_field(n2_stats_t *out) {
     } else {
         evt_vm_init(&vm, NULL, 6);
     }
+    vm.fade_target = 15U; /* default full brightness unless 0xF0 sets otherwise */
 
-    int px = 0, py = 0;
-    find_spawn(&map, map_id, &px, &py);
-    int dir = DIR_S;
-    uint32_t walk_ticks = 0;
+    int px = 0, py = 0, dir = DIR_S;
+    find_spawn(&map, &vm, &px, &py, &dir);
+    int32_t px_fp = (int32_t)px << 8;
+    int32_t py_fp = (int32_t)py << 8;
+    uint8_t anim_frame = 0;
+    uint8_t anim_timer = 0;
+    uint8_t cur_fade_alpha = 0;
+    uint8_t tb_vis_pct = 0;
+    uint16_t tb_chars = 0;
+    const char *tb_last_page = NULL;
     uint32_t exit_cooldown = 0;
 
     uint32_t frames = 0;
@@ -190,31 +219,35 @@ void n2_run_field(n2_stats_t *out) {
         joypad_buttons_t btn  = joypad_get_buttons_pressed(JOYPAD_PORT_1);
         joypad_buttons_t held = joypad_get_buttons(JOYPAD_PORT_1);
         joypad_inputs_t  inp  = joypad_get_inputs(JOYPAD_PORT_1);
+        (void)inp;
+        (void)exit_cooldown;
 
-        int dx = 0, dy = 0;
+        int32_t vx = 0, vy = 0;
         bool switch_map = false;
+        /* Base walk speed = (1.0 / 18.0) * 16.0 px/tick = 227.55 in 8.8 fixed point; B = 2x dash */
+        const int32_t base_spd = held.b ? 455 : 227;
 
 #ifdef N2_AUTO_TEST
         if (frames < 120) {
             /* Map 0x0002: walk W, S, E, N */
-            if (frames < 30)       dx = -2;
-            else if (frames < 60)  dy = 2;
-            else if (frames < 90)  dx = 2;
-            else                   dy = -2;
+            if (frames < 30)       vx = -base_spd;
+            else if (frames < 60)  vy = base_spd;
+            else if (frames < 90)  vx = base_spd;
+            else                   vy = -base_spd;
         } else {
             if (frames == 120) switch_map = true;
             uint32_t f2 = frames - 120;
             /* Map 0x0005: walk S, W, N, E across Leene Square */
-            if (f2 < 45)       dy = 2;
-            else if (f2 < 90)  dx = -2;
-            else if (f2 < 135) dy = -2;
-            else               dx = 2;
+            if (f2 < 45)       vy = base_spd;
+            else if (f2 < 90)  vx = -base_spd;
+            else if (f2 < 135) vy = -base_spd;
+            else               vx = base_spd;
         }
 #else
-        if (held.d_left  || inp.stick_x < -24) dx = -2;
-        if (held.d_right || inp.stick_x >  24) dx =  2;
-        if (held.d_up    || inp.stick_y >  24) dy = -2;
-        if (held.d_down  || inp.stick_y < -24) dy =  2;
+        if (held.d_left  || inp.stick_x < -24) vx = -base_spd;
+        if (held.d_right || inp.stick_x >  24) vx =  base_spd;
+        if (held.d_up    || inp.stick_y >  24) vy = -base_spd;
+        if (held.d_down  || inp.stick_y < -24) vy =  base_spd;
         if (btn.l || btn.r) switch_map = true;
 #endif
 
@@ -230,13 +263,16 @@ void n2_run_field(n2_stats_t *out) {
             } else {
                 evt_vm_init(&vm, NULL, 6);
             }
-            find_spawn(&map, map_id, &px, &py);
-            dir = DIR_S;
-            walk_ticks = 0;
+            vm.fade_target = 15U;
+            find_spawn(&map, &vm, &px, &py, &dir);
+            px_fp = (int32_t)px << 8;
+            py_fp = (int32_t)py << 8;
+            anim_frame = 0;
+            anim_timer = 0;
             exit_cooldown = 16;
         }
 
-        /* Check N4 door/exit trigger */
+        /* Check N4 door/exit trigger using ROM.BIN 0x250000 exits (no manual bridge) */
 #ifndef N2_AUTO_TEST
         if (exit_cooldown > 0) {
             exit_cooldown--;
@@ -247,24 +283,20 @@ void n2_run_field(n2_stats_t *out) {
                 const ctn_exit_t *ex = &map.exits[ei];
                 if (ptx >= (int)ex->x && ptx < (int)ex->x + (int)ex->w &&
                     pty >= (int)ex->y && pty < (int)ex->y + (int)ex->h) {
-                    uint16_t dst_map = ex->dest_map;
+                    uint16_t dst_packed = ex->dest_map;
+                    uint16_t dst_map = dst_packed & 0x01FFU;
+                    if (dst_map >= man.hdr->num_maps || dst_map >= 496U) continue;
+                    int shift_x = (dst_packed & 0x0800U) ? -8 : 0;
+                    int shift_y = (dst_packed & 0x1000U) ? -8 : 0;
+                    uint8_t f_bits = (uint8_t)((dst_packed >> 9) & 0x03U);
+                    int dst_dir = (f_bits == 0) ? DIR_N : (f_bits == 1) ? DIR_S : (f_bits == 2) ? DIR_W : DIR_E;
                     int dst_tx = (int)ex->dest_x;
                     int dst_ty = (int)ex->dest_y;
-                    if (dst_map >= 496U) {
-                        /* Overworld (deferred to N9): bridge house <-> square directly in N4 */
-                        if (map_id == 0x0001) { dst_map = 0x0005; dst_tx = 24; dst_ty = 45; }
-                        else if (map_id == 0x0005) { dst_map = 0x0001; dst_tx = 10; dst_ty = 11; }
-                        else continue;
-                    }
-                    /* Fade out (8 frames) */
-                    for (int f = 0; f < 8; f++) {
-                        display_context_t fdisp = display_get();
-                        if (fdisp) {
-                            rdpq_attach_clear(fdisp, NULL);
-                            rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
-                            rdpq_fill_rectangle(0, 0, 320, 240);
-                            rdpq_detach_show();
-                        }
+
+                    /* Fade out to black */
+                    for (int f = 1; f <= 8; f++) {
+                        uint8_t fa = (uint8_t)((f * 255) / 8);
+                        render2d_draw_scene_v2(&map, off_x, off_y, NULL, 0, NULL, fa, NULL);
                     }
                     ctn_reset_actors();
                     if (ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) &&
@@ -273,13 +305,19 @@ void n2_run_field(n2_stats_t *out) {
                         evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
                         if (ctn_load_event(evt_id, &evt)) evt_vm_init(&vm, &evt, 6);
                         else evt_vm_init(&vm, NULL, 6);
-                        px = (dst_tx - (int)map.sx0) * 16 + 8;
-                        py = (dst_ty - (int)map.sy0) * 16 + 8;
+                        vm.fade_target = 15U;
+                        cur_fade_alpha = 255U;
+                        px = (dst_tx - (int)map.sx0) * 16 + 8 + shift_x;
+                        py = (dst_ty - (int)map.sy0) * 16 + 15 + shift_y;
                         if (px < 8) px = 8;
-                        if (py < 8) py = 8;
+                        if (py < 16) py = 16;
                         if (px >= (int)map.vw * 16 - 8) px = (int)map.vw * 16 - 8;
-                        if (py >= (int)map.vh * 16 - 8) py = (int)map.vh * 16 - 8;
-                        walk_ticks = 0;
+                        if (py >= (int)map.vh * 16 - 1) py = (int)map.vh * 16 - 1;
+                        px_fp = (int32_t)px << 8;
+                        py_fp = (int32_t)py << 8;
+                        dir = dst_dir;
+                        anim_frame = 0;
+                        anim_timer = 0;
                         exit_cooldown = 20;
                     }
                     break;
@@ -288,9 +326,6 @@ void n2_run_field(n2_stats_t *out) {
         }
 #endif
 
-        (void)held;
-        (void)inp;
-        (void)exit_cooldown;
         bool press_a = btn.a != 0;
 #ifdef N2_AUTO_TEST
         press_a = false;
@@ -301,25 +336,88 @@ void n2_run_field(n2_stats_t *out) {
             if (press_a) {
                 evt_vm_interact(&vm, px, py, (uint8_t)dir);
             }
-            if (dx != 0 || dy != 0) {
-                if (dy > 0) dir = DIR_S;
-                else if (dy < 0) dir = DIR_N;
-                else if (dx < 0) dir = DIR_W;
-                else if (dx > 0) dir = DIR_E;
+            if (vx != 0 || vy != 0) {
+                if (vy > 0) dir = DIR_S;
+                else if (vy < 0) dir = DIR_N;
+                else if (vx < 0) dir = DIR_W;
+                else if (vx > 0) dir = DIR_E;
 
-                if (dx != 0 && !is_foot_blocked(&map, px + dx, py) &&
-                    evt_vm_can_move(&vm, px, py, px + dx, py)) px += dx;
-                if (dy != 0 && !is_foot_blocked(&map, px, py + dy) &&
-                    evt_vm_can_move(&vm, px, py, px, py + dy)) py += dy;
-                walk_ticks++;
+                /* Stair diagonal assist (shapes 22 = SW-NE, 23 = SE-NW) */
+                uint8_t shape = get_col_shape(&map, px, py);
+                if (shape == 22U && vx != 0) vy -= vx;
+                else if (shape == 23U && vx != 0) vy += vx;
+
+                int32_t nxp = px_fp + vx;
+                int nx = (int)(nxp >> 8);
+                if (vx != 0 && (nx == px || (!is_foot_blocked(&map, nx, py) &&
+                    evt_vm_can_move(&vm, px, py, nx, py)))) {
+                    px_fp = nxp;
+                    px = nx;
+                }
+
+                int32_t nyp = py_fp + vy;
+                int ny = (int)(nyp >> 8);
+                if (vy != 0 && (ny == py || (!is_foot_blocked(&map, px, ny) &&
+                    evt_vm_can_move(&vm, px, py, px, ny)))) {
+                    py_fp = nyp;
+                    py = ny;
+                }
+
+                uint8_t anim_delay = crono.anim_delays[1] ? crono.anim_delays[1] : 8U;
+                anim_timer++;
+                if (anim_timer >= anim_delay) {
+                    anim_timer = 0;
+                    anim_frame ^= 1U;
+                }
             } else {
-                walk_ticks = 0;
+                anim_frame = 0;
+                anim_timer = 0;
             }
         } else {
-            walk_ticks = 0;
+            anim_frame = 0;
+            anim_timer = 0;
         }
 
-        compute_camera(&map, px, py, &cam_x, &cam_y, &off_x, &off_y);
+        compute_camera(&map, &vm, px, py, &cam_x, &cam_y, &off_x, &off_y);
+
+        /* ScreenFade 0xF0 smooth ramp */
+        uint8_t target_alpha = (uint8_t)((15U - (vm.fade_target & 0x0FU)) * 17U);
+        if (cur_fade_alpha < target_alpha) {
+            uint8_t step = 32U;
+            cur_fade_alpha = (cur_fade_alpha + step > target_alpha) ? target_alpha : (uint8_t)(cur_fade_alpha + step);
+        } else if (cur_fade_alpha > target_alpha) {
+            uint8_t step = 32U;
+            cur_fade_alpha = (cur_fade_alpha < step + target_alpha) ? target_alpha : (uint8_t)(cur_fade_alpha - step);
+        }
+
+        /* TextBox state machine: 10% open/tick, 60 chars/s typing */
+        render2d_dialog_t dlg_state;
+        memset(&dlg_state, 0, sizeof(dlg_state));
+        const char *dlg = (vm.dialog_active && vm.dialog_text) ? (vm.dialog_text + vm.dialog_page_off) : NULL;
+        if (dlg && dlg[0]) {
+            if (tb_vis_pct < 100U) {
+                tb_vis_pct = (tb_vis_pct + 15U >= 100U) ? 100U : (uint8_t)(tb_vis_pct + 15U);
+            }
+            if (dlg != tb_last_page) {
+                tb_last_page = dlg;
+                tb_chars = 0;
+            }
+            uint16_t page_len = 0;
+            while (dlg[page_len] && dlg[page_len] != '\f') page_len++;
+            if (tb_vis_pct >= 100U && tb_chars < page_len) {
+                tb_chars++;
+            }
+            dlg_state.text = dlg;
+            dlg_state.pos = vm.dialog_pos;
+            dlg_state.vis_pct = tb_vis_pct;
+            dlg_state.max_chars = tb_chars;
+            dlg_state.show_cursor = (tb_vis_pct >= 100U && tb_chars >= page_len);
+            dlg_state.cursor_phase = (uint8_t)((frames >> 4) & 1U);
+        } else {
+            tb_vis_pct = 0;
+            tb_chars = 0;
+            tb_last_page = NULL;
+        }
 
         render2d_sprite_t sprites[32];
         uint16_t n_sprites = 0;
@@ -327,7 +425,7 @@ void n2_run_field(n2_stats_t *out) {
             .actor = &crono,
             .x = (int16_t)px,
             .y = (int16_t)py,
-            .frame = (uint8_t)(dir * 2 + ((walk_ticks >> 3) & 1U)),
+            .frame = (uint8_t)(dir * 2 + (anim_frame & 1U)),
         };
         for (int ai = 0; ai < EVT_MAX_ACTORS && n_sprites < 32; ai++) {
             const evt_actor_t *ea = &vm.actors[ai];
@@ -340,8 +438,9 @@ void n2_run_field(n2_stats_t *out) {
             };
         }
 
-        const char *dlg = vm.dialog_active && vm.dialog_text ? (vm.dialog_text + vm.dialog_page_off) : NULL;
-        render2d_draw_scene_ex(&map, off_x, off_y, sprites, n_sprites, dlg, vm.dialog_pos, &last_stats);
+        render2d_draw_scene_v2(&map, off_x, off_y, sprites, n_sprites,
+                               (dlg_state.vis_pct > 0U) ? &dlg_state : NULL,
+                               cur_fade_alpha, &last_stats);
         frames++;
 
         state_hash = fnv1a_u32(state_hash, (uint32_t)map_id);
@@ -371,7 +470,7 @@ void n2_run_field(n2_stats_t *out) {
 #ifdef N2_AUTO_TEST
         if (frames >= 300) break;
 #else
-        if (btn.z || btn.b || btn.start || (held.l && held.r)) break;
+        if (btn.z || btn.start || (held.l && held.r)) break;
 #endif
     }
 

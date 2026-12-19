@@ -122,7 +122,16 @@ static void step_actor(evt_vm_t *vm, uint8_t ai, int player_x, int player_y, uin
         a->x = (int16_t)nx;
         a->y = (int16_t)ny;
         a->move_steps--;
-        a->anim_frame = (uint8_t)(((a->move_steps >> 3) & 1U));
+        uint8_t delay = (a->sprite && a->sprite->anim_delays[1] > 0) ? a->sprite->anim_delays[1] : 8U;
+        a->anim_timer++;
+        if (a->anim_timer >= delay) {
+            a->anim_timer = 0;
+            a->anim_frame ^= 1U;
+        }
+        if (a->move_steps == 0) {
+            a->anim_frame = 0;
+            a->anim_timer = 0;
+        }
         return;
     }
 
@@ -216,17 +225,29 @@ static void step_actor(evt_vm_t *vm, uint8_t ai, int player_x, int player_y, uin
             case 0x8B: /* Set tile coords */
                 a->x = (int16_t)(arg[0] * 16 + 8);
                 a->y = (int16_t)(arg[1] * 16 + 15);
+                if (a->is_pc) {
+                    vm->pc_spawn_x = a->x;
+                    vm->pc_spawn_y = a->y;
+                    vm->pc_spawn_facing = a->facing;
+                    vm->pc_spawn_set = true;
+                }
                 break;
             case 0x8C:
             case 0x8D: /* Set pixel coords */
                 a->x = (int16_t)(arg[0] * 8);
                 a->y = (int16_t)(arg[1] * 8);
+                if (a->is_pc) {
+                    vm->pc_spawn_x = a->x;
+                    vm->pc_spawn_y = a->y;
+                    vm->pc_spawn_facing = a->facing;
+                    vm->pc_spawn_set = true;
+                }
                 break;
 
-            case 0x0F: a->facing = 1; break; /* N */
-            case 0x17: a->facing = 0; break; /* S */
-            case 0x1B: a->facing = 2; break; /* W */
-            case 0x1D: a->facing = 3; break; /* E */
+            case 0x0F: a->facing = 1; if (a->is_pc) vm->pc_spawn_facing = 1; break; /* N */
+            case 0x17: a->facing = 0; if (a->is_pc) vm->pc_spawn_facing = 0; break; /* S */
+            case 0x1B: a->facing = 2; if (a->is_pc) vm->pc_spawn_facing = 2; break; /* W */
+            case 0x1D: a->facing = 3; if (a->is_pc) vm->pc_spawn_facing = 3; break; /* E */
             case 0x1E: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 1; break;
             case 0x1F: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 0; break;
             case 0x25: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 2; break;
@@ -351,11 +372,23 @@ static void step_actor(evt_vm_t *vm, uint8_t ai, int player_x, int player_y, uin
                 break;
             }
 
+            case 0xE7: /* MoveCameraTo (tx, ty) */
+                vm->cam_target_x = (int16_t)arg[0] * 16;
+                vm->cam_target_y = (int16_t)arg[1] * 16;
+                vm->cam_override = true;
+                break;
+
+            case 0xF0: /* ScreenFade: target = arg[0]&0x0F (0=black,15=bright), delay=(arg[0]>>4)&0x0F */
+                vm->fade_target = (uint8_t)(arg[0] & 0x0FU);
+                vm->fade_delay  = (uint8_t)((arg[0] >> 4) & 0x0FU);
+                vm->fade_pending = true;
+                break;
+
             case 0x08: case 0x09: case 0x0A: case 0x0D: case 0x0E:
             case 0x7E: case 0x87: case 0x8A: case 0x8E:
             case 0xAA: case 0xAB: case 0xAC: case 0xB3: case 0xB4: case 0xB5: case 0xB6: case 0xB7:
             case 0xE3: case 0xE8: case 0xEA: case 0xEB: case 0xEC: case 0xED: case 0xEE:
-            case 0xF0: case 0xF1: case 0xF2: case 0xF3: case 0x33:
+            case 0xF1: case 0xF2: case 0xF3: case 0x33:
                 /* Valid non-blocking visual/audio/anim ops in N3 */
                 break;
 

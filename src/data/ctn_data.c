@@ -126,6 +126,7 @@ bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out) {
     memset(out, 0, sizeof(*out));
     out->n_frames = hdr->n_frames;
     out->n_pages = hdr->n_pages;
+    memcpy(out->anim_delays, hdr->pad, 8);
     out->pal_rgba5551 = pal;
     out->atlas = atl;
     out->frames = frm;
@@ -156,5 +157,53 @@ bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out) {
     out->script         = (const uint8_t *)(raw + hdr->off_script);
     out->str_offs       = (const uint32_t *)(raw + hdr->off_str_offs);
     out->strings        = (const char *)(raw + hdr->off_strings);
+    return true;
+}
+
+bool ctn_load_ui_theme(ctn_loaded_ui_t *out) {
+    if (!out) return false;
+    plat_arena_reset(ARENA_CACHE);
+    size_t raw_max = 16U * 1024U;
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_CACHE, raw_max, 16U);
+    if (!raw) return false;
+
+    size_t rd = 0;
+    if (!plat_read_file("rom:/native/ui_theme.ctn", raw, raw_max, &rd)) return false;
+    if (rd < sizeof(ctn_ui_hdr_t)) return false;
+
+    const ctn_ui_hdr_t *hdr = (const ctn_ui_hdr_t *)raw;
+    if (hdr->magic != CTN_UI_MAGIC || hdr->version != 1) return false;
+
+    size_t pal_bytes    = 16U * sizeof(uint16_t);
+    size_t win_bytes    = 768U;   /* 64x24 CI4 */
+    size_t cur_bytes    = 128U;   /* 16x16 CI4 */
+    size_t font_bytes   = 6912U;  /* 128x108 CI4 */
+    size_t tables_bytes = 192U;   /* 96 widths + 96 glyph_idx */
+
+    uint16_t *pal    = (uint16_t *)plat_arena_alloc(ARENA_STATE, pal_bytes, 16U);
+    uint8_t  *win    = (uint8_t *)plat_arena_alloc(ARENA_STATE, win_bytes, 16U);
+    uint8_t  *cur    = (uint8_t *)plat_arena_alloc(ARENA_STATE, cur_bytes, 16U);
+    uint8_t  *font   = (uint8_t *)plat_arena_alloc(ARENA_STATE, font_bytes, 16U);
+    uint8_t  *tables = (uint8_t *)plat_arena_alloc(ARENA_STATE, tables_bytes, 16U);
+    if (!pal || !win || !cur || !font || !tables) return false;
+
+    memcpy(pal,    raw + hdr->off_pal,    pal_bytes);
+    memcpy(win,    raw + hdr->off_win,    win_bytes);
+    memcpy(cur,    raw + hdr->off_cur,    cur_bytes);
+    memcpy(font,   raw + hdr->off_font,   font_bytes);
+    memcpy(tables, raw + hdr->off_widths, tables_bytes);
+
+    data_cache_hit_writeback(pal,  pal_bytes);
+    data_cache_hit_writeback(win,  win_bytes);
+    data_cache_hit_writeback(cur,  cur_bytes);
+    data_cache_hit_writeback(font, font_bytes);
+
+    memset(out, 0, sizeof(*out));
+    out->pal_rgba5551 = pal;
+    out->win_atlas    = win;
+    out->cur_atlas    = cur;
+    out->font_atlas   = font;
+    out->widths       = tables;
+    out->glyph_idx    = tables + 96;
     return true;
 }

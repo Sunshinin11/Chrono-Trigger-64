@@ -14,6 +14,7 @@ import struct
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUBMAP_PATH = os.path.join(ROOT_DIR, "build", "extracted", "DATA", "SUBMAP.DAT")
 PLYRCHR_PATH = os.path.join(ROOT_DIR, "build", "extracted", "GAME1", "PLYRCHR.BIN")
+FONT8_PATH = os.path.join(ROOT_DIR, "build", "extracted", "IMAI", "FONT8.TIM")
 KOKBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "kok.bin")
 ROMBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "disc", "rom.bin")
 OUT_NATIVE_DIR = os.path.join(ROOT_DIR, "build", "romfs", "native")
@@ -364,7 +365,12 @@ def pack_npc_actor(npc_id, rom):
     off_frames = hdr_size + len(body)
     body.extend(frames_buf)
     align16(body)
-    hdr = struct.pack(">4sHBBIII12s", b"CTA0", 1, len(frame_specs), n_pages, off_pal, off_atlas, off_frames, b"\x00" * 12)
+    # Read original animation durations from ROM.BIN 0x24FFE0 ptrs[3]
+    dur_ptr = 0x240000 + struct.unpack_from("<H", rom, 0x240000 + ptrs[3] + anim_i * 2)[0]
+    d0 = rom[dur_ptr] if dur_ptr < len(rom) and rom[dur_ptr] > 0 else 8
+    d1 = rom[dur_ptr + 1] if dur_ptr + 1 < len(rom) and rom[dur_ptr + 1] > 0 else d0
+    delays_bytes = bytes([d0, d1, d0, d1, d0, d1, d0, d1, 0, 0, 0, 0])
+    hdr = struct.pack(">4sHBBIII12s", b"CTA0", 1, len(frame_specs), n_pages, off_pal, off_atlas, off_frames, delays_bytes)
     return hdr + body
 
 
@@ -852,7 +858,7 @@ def pack_map_package(map_id, submap_raw, rom):
     for i in range(n_exits):
         ex = rom[0x250000 + ex_off0 + i * 7 : 0x250000 + ex_off0 + (i + 1) * 7]
         ex_x, ex_y, ex_sf, dest_lo, dest_hf, dest_x, dest_y = ex
-        dest_map = dest_lo | ((dest_hf & 0x01) << 8)
+        dest_map = dest_lo | (dest_hf << 8)
         ex_w = (ex_sf & 0x7F) + 1 if not (ex_sf & 0x80) else 1
         ex_h = (ex_sf & 0x7F) + 1 if (ex_sf & 0x80) else 1
         ex_xl = max(0, ex_x - x_start)
@@ -1022,6 +1028,14 @@ def pack_plyrchr_actor(plyr_raw, rom):
     body.extend(frames_buf)
     align16(body)
 
+    # Crono animation durations from ROM.BIN 0x24FFE0 ptrs[3] (sprite_index=0)
+    ptrs24 = struct.unpack_from("<7H", rom, 0x24FFE0)
+    dur_ptr0 = 0x240000 + struct.unpack_from("<H", rom, 0x240000 + ptrs24[3])[0]
+    # Walk anim = anim 1 (+4 bytes in duration table): read exact walk delay ticks
+    d_idle = rom[dur_ptr0] if dur_ptr0 < len(rom) and rom[dur_ptr0] > 0 else 10
+    d_walk = rom[dur_ptr0 + 4] if dur_ptr0 + 4 < len(rom) and rom[dur_ptr0 + 4] > 0 else 6
+    delays_bytes = bytes([d_idle, d_walk, d_idle, d_walk, d_idle, d_walk, d_idle, d_walk, 0, 0, 0, 0])
+
     hdr = struct.pack(
         ">4sHBBIII12s",
         b"CTA0",
@@ -1031,7 +1045,7 @@ def pack_plyrchr_actor(plyr_raw, rom):
         off_pal,
         off_atlas,
         off_frames,
-        b"\x00" * 12,
+        delays_bytes,
     )
     assert len(hdr) == hdr_size
     return hdr + body
@@ -1049,6 +1063,136 @@ def build_manifest(rom):
         # 16 B/entry: map_pak_id(u16), actr_pak_id(u16), pal_id(u16), evt_id(u16), bounds[4](u8), mus(u8), flags(u8), res(u16)
         out.extend(struct.pack(">HHHHBBBBBBH", map_id, map_id, pal_id, evt_id, x0, y0, x1, y1, mus, 0, 0))
     return bytes(out)
+
+
+def pack_ui_theme(rom, font8_path):
+    """
+    Build CTU0 v1 native UI theme + original FONT8.TIM font package:
+      - Window tiles from ROM.BIN 0x3F9E10 (20 8x8 4bpp tiles -> 64x24 CI4, 32 B/row)
+      - Window palette from ROM.BIN 0x3FB210 (8 RGBA5551) + Font colors (slots 8..12)
+      - Cursor/indicator from ROM.BIN 0x3F9CF0 (4 8x8 4bpp tiles -> 16x16 CI4, 8 B/row)
+      - FONT8.TIM (120x108 12x12 grid, 90 glyphs) -> 128x108 CI4 (64 B/row) + VWF widths[96]
+    """
+    # Palette: slots 0..7 from 0x3FB210, slots 8..12 for FONT8 (0/white/shadow/gray/gold)
+    pal_buf = bytearray(struct.pack(">H", 0))
+    for i in range(1, 8):
+        w = struct.unpack_from("<H", rom, 0x3FB210 + i * 2)[0]
+        pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))
+    # Font colors in slots 8..12: 8=transp, 9=white, 10=dark shadow, 11=light gray, 12=gold
+    for c16 in (0x0000, 0xFFFF, 0x294B, 0xBDF7, 0xFFE9):
+        pal_buf.extend(struct.pack(">H", c16))
+    for _ in range(3):
+        pal_buf.extend(struct.pack(">H", 0x0000))
+
+    # Window 64x24 CI4 (8x3 tiles, 20 tiles from 0x3F9E10, tile 2 = repeat interior)
+    wts = rom[0x3F9E10 : 0x3F9E10 + 0x280]
+    win_atlas = bytearray(24 * 32)
+    for ti in range(20):
+        px = snes_4bpp_tile_to_pixels(wts, ti, 0, 0)
+        gx, gy = ti % 8, ti // 8
+        for y in range(8):
+            row = (gy * 8 + y) * 32 + gx * 4
+            for x in range(0, 8, 2):
+                win_atlas[row + (x >> 1)] = ((px[y * 8 + x] & 0x7) << 4) | (px[y * 8 + x + 1] & 0x7)
+
+    # Cursor 16x16 CI4 (4 tiles from 0x3F9CF0)
+    cts = rom[0x3F9CF0 : 0x3F9CF0 + 0x100]
+    cur_atlas = bytearray(16 * 8)
+    for ti in range(4):
+        px = snes_4bpp_tile_to_pixels(cts, ti, 0, 0)
+        gx, gy = ti & 1, ti >> 1
+        for y in range(8):
+            row = (gy * 8 + y) * 8 + gx * 4
+            for x in range(0, 8, 2):
+                cur_atlas[row + (x >> 1)] = ((px[y * 8 + x] & 0x7) << 4) | (px[y * 8 + x + 1] & 0x7)
+
+    # FONT8.TIM (120x108 -> 128x108 CI4, indices 0->0, 1->9, 2->10, 3->11)
+    with open(font8_path, "rb") as f:
+        fd = f.read()
+    _, fflags = struct.unpack_from("<II", fd, 0)
+    fp = 8
+    if (fflags >> 3) & 1:
+        fp += struct.unpack_from("<I", fd, fp)[0]
+    _, _, _, fiw, fih = struct.unpack_from("<IHHHH", fd, fp)
+    fp += 12
+    fw, fh = fiw * 2, fih  # 120 x 108
+    font_atlas = bytearray(108 * 64)  # 128px wide = 64 bytes/row
+    idx_map = {0: 0, 1: 9, 2: 10, 3: 11}
+    for y in range(min(fh, 108)):
+        for x in range(0, min(fw, 120), 2):
+            v0 = idx_map.get(fd[fp + y * fw + x], 9)
+            v1 = idx_map.get(fd[fp + y * fw + x + 1], 9)
+            font_atlas[y * 64 + (x >> 1)] = (v0 << 4) | v1
+
+    # Compute exact VWF widths for ASCII 32..127 from FONT8.TIM glyph order:
+    # A-Z(0..25), a-z(26..51), 0-9(52..61), ! ? / : " ' - . , ...(62..71) ; # + ( ) % ~ * @ (72..80) = (82)
+    glyph_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?/:\"'-. ,;#()+%~*@"
+    # Exact order from proof_FONT8_bright.png:
+    # Row 6: 8 9 ! ? / : " ' - .
+    # Row 7: , ... ; # + ( ) % ~ *
+    # Row 8: @ ♪ = ×
+    glyph_map = {}
+    for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?/:\"'-. ,"):
+        pass
+    order = (
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        "abcdefghijklmnopqrstuvwxyz"
+        "0123456789"
+        "!?/:\"'-. ,"
+        "\x01;#()+%~*"
+        "@\x02=x"
+    )
+    # Fix exact row 7: [70]=',', [71]='...', [72]=';', [73]='#', [74]='+', [75]='(', [76]=')', [77]='%', [78]='~', [79]='*'
+    order_list = list(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        "abcdefghijklmnopqrstuvwxyz"
+        "0123456789"
+        "!?/:\"'-."
+    ) + [",", "\x01", ";", "#", "+", "(", ")", "%", "~", "*", "@", "\x02", "=", "\x03"]
+    for gi, ch in enumerate(order_list):
+        if len(ch) == 1 and ord(ch) >= 33:
+            glyph_map[ord(ch)] = gi
+
+    widths = bytearray([4] * 96)
+    gidx_tbl = bytearray([0xFF] * 96)
+    for code in range(32, 128):
+        if code == 32:
+            widths[0] = 4
+            continue
+        gi = glyph_map.get(code, 0xFF)
+        gidx_tbl[code - 32] = gi
+        if gi != 0xFF:
+            gx, gy = (gi % 10) * 12, (gi // 10) * 12
+            max_x = 0
+            for y in range(12):
+                for x in range(12):
+                    if fd[fp + (gy + y) * fw + (gx + x)] != 0:
+                        if x > max_x:
+                            max_x = x
+            widths[code - 32] = min(11, max_x + 2)
+
+    hdr_size = 32
+    body = bytearray()
+    off_pal = hdr_size + len(body)
+    body.extend(pal_buf)
+    align16(body)
+    off_win = hdr_size + len(body)
+    body.extend(win_atlas)
+    align16(body)
+    off_cur = hdr_size + len(body)
+    body.extend(cur_atlas)
+    align16(body)
+    off_font = hdr_size + len(body)
+    body.extend(font_atlas)
+    align16(body)
+    off_widths = hdr_size + len(body)
+    body.extend(widths)
+    body.extend(gidx_tbl)
+    align16(body)
+
+    hdr = struct.pack(">4sHHIIIIII", b"CTU0", 1, 0, off_pal, off_win, off_cur, off_font, off_widths, 0)
+    assert len(hdr) == hdr_size
+    return hdr + body
 
 
 def main():
@@ -1104,8 +1248,12 @@ def main():
         except Exception as e:
             print(f"[CTN0 WARN] npc_{npc_id:03d} failed: {e}")
 
+    ui_pkg = pack_ui_theme(rom, FONT8_PATH)
+    with open(os.path.join(OUT_NATIVE_DIR, "ui_theme.ctn"), "wb") as f:
+        f.write(ui_pkg)
+
     print(
-        f"[CTN0] manifest={len(manifest):,d} B | maps={map_sizes} | "
+        f"[CTN0] manifest={len(manifest):,d} B | ui={len(ui_pkg):,d} B | maps={map_sizes} | "
         f"plyrchr={len(plyrchr):,d} B | events={evt_sizes} | npcs={len(all_npcs)}"
     )
 
