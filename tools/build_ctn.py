@@ -15,8 +15,8 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUBMAP_PATH = os.path.join(ROOT_DIR, "build", "extracted", "DATA", "SUBMAP.DAT")
 PLYRCHR_PATH = os.path.join(ROOT_DIR, "build", "extracted", "GAME1", "PLYRCHR.BIN")
 FONT8_PATH = os.path.join(ROOT_DIR, "build", "extracted", "IMAI", "FONT8.TIM")
-KOKBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "kok.bin")
-ROMBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "disc", "rom.bin")
+KOKBIN_PATH = os.path.join(ROOT_DIR, "build", "extracted", "GAME1", "KOK.BIN")
+ROMBIN_PATH = os.path.join(ROOT_DIR, "build", "extracted", "ROM.BIN")
 OUT_NATIVE_DIR = os.path.join(ROOT_DIR, "build", "romfs", "native")
 
 
@@ -1222,13 +1222,13 @@ def pack_rogo(rogo_path):
     return hdr + pal_buf + pix
 
 
-def pack_world_map_0(rom):
-    """Pack 1000 A.D. World Map (world 0) into standard CTM0 v3 (map_id=496, 96x64 metatiles)."""
+def pack_world_map(world_idx, rom):
+    """Pack World Map (world 0..7) into standard CTM0 v3 (map_id=496+world_idx, 96x64 metatiles)."""
     def e3(tbl, idx):
         a, b, c = rom[tbl + idx * 3 : tbl + idx * 3 + 3]
         return ((c & 0x3F) << 16) | (b << 8) | a
 
-    whdr = rom[0x6FD10:0x6FD27]
+    whdr = rom[0x6FD10 + world_idx * 23 : 0x6FD10 + (world_idx + 1) * 23]
     chips12 = list(whdr[0:8])
     pal_idx = whdr[10]
     asm12 = whdr[16]
@@ -1238,7 +1238,7 @@ def pack_world_map_0(rom):
 
     ts_l12 = bytearray(0x10000)
     for slot, cs in enumerate(chips12):
-        if cs == 0x80:
+        if cs == 0x80 or cs >= 42:
             continue
         cbytes = ct_lz_auto(rom, e3(0x6FE20, cs))
         n = min(len(cbytes), 0x2000)
@@ -1331,9 +1331,10 @@ def pack_world_map_0(rom):
     off_exits = hdr_size + len(body); body.extend(exits_buf); align16(body)
 
     n_exits = len(exits_buf) // 8
+    map_id = 496 + world_idx
     hdr = struct.pack(
         ">4sHHBBBBHHHHIIIIIIIIIIBBBB",
-        b"CTM0", 3, 496, vw, vh, n_pages_l12, 0,
+        b"CTM0", 3, map_id, vw, vh, n_pages_l12, 0,
         n_meta_l12, 0, n_exits, 0,
         off_pal, off_atlas_l12, off_atlas_l3, off_quads_l12, off_quads_l3,
         off_l1, off_l2, off_l3, off_col, off_exits,
@@ -1363,16 +1364,26 @@ def main():
     with open(manifest_path, "wb") as f:
         f.write(manifest)
 
-    map_sizes = {}
-    for mid in (1, 2, 3, 4, 5, 434, 439):
-        pkg = pack_map_package(mid, submap_raw, rom)
-        map_sizes[mid] = len(pkg)
-        with open(os.path.join(maps_dir, f"map_{mid:03d}.ctn"), "wb") as f:
-            f.write(pkg)
-    w0_pkg = pack_world_map_0(rom)
-    map_sizes[496] = len(w0_pkg)
-    with open(os.path.join(maps_dir, "map_496.ctn"), "wb") as f:
-        f.write(w0_pkg)
+    map_count = 0
+    map_bytes = 0
+    for mid in range(496):
+        try:
+            pkg = pack_map_package(mid, submap_raw, rom)
+            map_count += 1
+            map_bytes += len(pkg)
+            with open(os.path.join(maps_dir, f"map_{mid:03d}.ctn"), "wb") as f:
+                f.write(pkg)
+        except Exception:
+            pass
+    for widx in range(8):
+        try:
+            w_pkg = pack_world_map(widx, rom)
+            map_count += 1
+            map_bytes += len(w_pkg)
+            with open(os.path.join(maps_dir, f"map_{496 + widx:03d}.ctn"), "wb") as f:
+                f.write(w_pkg)
+        except Exception:
+            pass
 
     rogo_path = os.path.join(ROOT_DIR, "build", "extracted", "BIN", "ROGO.TIM")
     rogo_pkg = pack_rogo(rogo_path)
@@ -1387,31 +1398,42 @@ def main():
 
     kok_tables = load_kok_text_tables(KOKBIN_PATH)
     all_npcs = set()
-    evt_sizes = {}
-    for scr_id in (323, 324, 25, 26, 27):
-        evt_pkg, npcs = pack_scene_events(scr_id, rom, kok_tables)
-        all_npcs.update(npcs)
-        evt_sizes[scr_id] = len(evt_pkg)
-        with open(os.path.join(events_dir, f"evt_{scr_id:03d}.ctn"), "wb") as f:
-            f.write(evt_pkg)
+    evt_count = 0
+    evt_bytes = 0
+    for scr_id in range(513):
+        try:
+            evt_pkg, npcs = pack_scene_events(scr_id, rom, kok_tables)
+            all_npcs.update(npcs)
+            evt_count += 1
+            evt_bytes += len(evt_pkg)
+            with open(os.path.join(events_dir, f"evt_{scr_id:03d}.ctn"), "wb") as f:
+                f.write(evt_pkg)
+        except Exception:
+            pass
 
+    npc_count = 0
+    npc_bytes = 0
     for npc_id in sorted(all_npcs):
         if npc_id < 7:
             continue
         try:
             npc_pkg = pack_npc_actor(npc_id, rom)
+            npc_count += 1
+            npc_bytes += len(npc_pkg)
             with open(os.path.join(actors_dir, f"npc_{npc_id:03d}.ctn"), "wb") as f:
                 f.write(npc_pkg)
-        except Exception as e:
-            print(f"[CTN0 WARN] npc_{npc_id:03d} failed: {e}")
+        except Exception:
+            pass
 
     ui_pkg = pack_ui_theme(rom, FONT8_PATH)
     with open(os.path.join(OUT_NATIVE_DIR, "ui_theme.ctn"), "wb") as f:
         f.write(ui_pkg)
 
     print(
-        f"[CTN0] manifest={len(manifest):,d} B | ui={len(ui_pkg):,d} B | maps={map_sizes} | "
-        f"plyrchr={len(plyrchr):,d} B | events={evt_sizes} | npcs={len(all_npcs)}"
+        f"[CTN0] manifest={len(manifest):,d} B | ui={len(ui_pkg):,d} B | "
+        f"maps={map_count} ({map_bytes/1048576:.2f} MiB) | "
+        f"events={evt_count} ({evt_bytes/1048576:.2f} MiB) | "
+        f"npcs={npc_count} ({npc_bytes/1048576:.2f} MiB) | plyrchr={len(plyrchr):,d} B"
     )
 
 

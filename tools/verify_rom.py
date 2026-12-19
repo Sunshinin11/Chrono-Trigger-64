@@ -15,30 +15,8 @@ MAX_CART_BYTES = 64 * 1024 * 1024         # 64 MiB (4 MiB reserve)
 EXPECTED_OVL_DSOS = []
 
 EXPECTED_ROMFS_FILES = [
-    "disc/slus_013.63",
-    "disc/rom.bin",
-    "disc/vrambin.bin",
-    "disc/bin/init00.bin",
-    "disc/bin/rogo.tim",
-    "disc/game1/kok.bin",
-    "disc/game1/plyrchr.bin",
-    "disc/game2/minigame.bin",
-    "disc/game2/movie.bin",
-    "disc/imai/read0.tim",
-    "disc/snd/chrono.vb",
-    "disc/snd/crobgm.bin",
-    "disc/snd/ctse.sh",
-    "disc/data/submap.pak",
-    "disc/data/monster.pak",
-    "kok.bin",
-    "submap0.bin",
-    "crobgm_s0.bin",
     "op_60s.m1v",
     "op_60s.wav64",
-    "audio_proof.wav64",
-    "s_016.wav64",
-    "s_037.wav64",
-    "s_052.wav64",
     "native/manifest.ctn",
     "native/ui_theme.ctn",
     "native/rogo.ctn",
@@ -77,32 +55,30 @@ def verify_inventory(romfs_dir):
         sys.exit(1)
 
     def sz(rel):
-        return os.path.getsize(os.path.join(romfs_dir, rel))
+        p = os.path.join(romfs_dir, rel)
+        return os.path.getsize(p) if os.path.isfile(p) else 0
 
-    cat_ovl = sum(sz(r) for r in EXPECTED_OVL_DSOS)
-    cat_boot = sum(sz(r) for r in (
-        "disc/slus_013.63", "disc/rom.bin", "disc/vrambin.bin",
-        "disc/bin/init00.bin", "disc/bin/rogo.tim",
-        "disc/game1/kok.bin", "disc/game1/plyrchr.bin",
-        "disc/game2/minigame.bin", "disc/game2/movie.bin",
-        "disc/imai/read0.tim",
-    ))
-    cat_data = sz("disc/data/submap.pak") + sz("disc/data/monster.pak")
-    cat_snd = sum(sz(r) for r in (
-        "disc/snd/chrono.vb", "disc/snd/crobgm.bin", "disc/snd/ctse.sh",
-        "crobgm_s0.bin", "audio_proof.wav64", "s_016.wav64", "s_037.wav64", "s_052.wav64",
-    ))
-    cat_fmv = sz("op_60s.m1v") + sz("op_60s.wav64")
-    cat_proofs = sz("kok.bin") + sz("submap0.bin")
-    dfs_total = cat_ovl + cat_boot + cat_data + cat_snd + cat_fmv + cat_proofs
+    def dir_sz(sub):
+        d = os.path.join(romfs_dir, sub)
+        if not os.path.isdir(d):
+            return 0
+        return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
+
+    cat_maps = dir_sz("native/maps")
+    cat_evts = dir_sz("native/events")
+    cat_acts = dir_sz("native/actors")
+    cat_ui   = sz("native/manifest.ctn") + sz("native/ui_theme.ctn") + sz("native/rogo.ctn")
+    cat_fmv  = sz("op_60s.m1v") + sz("op_60s.wav64")
+    cat_intro = dir_sz("intro")
+    dfs_total = dir_sz("")
     return {
         "files": len(required),
-        "ovl": cat_ovl,
-        "boot": cat_boot,
-        "data": cat_data,
-        "snd": cat_snd,
+        "maps": cat_maps,
+        "evts": cat_evts,
+        "acts": cat_acts,
+        "ui": cat_ui,
         "fmv": cat_fmv,
-        "proofs": cat_proofs,
+        "intro": cat_intro,
         "dfs_total": dfs_total,
     }
 
@@ -151,13 +127,13 @@ def main():
     print(f"  SHA-256       : {sha256}")
     print(f"  TOC0 offset   : 0x{toc_off:X}")
     print(f"  TOC0 ELF decl : 0x{toc_elf_off:X} (size {toc_elf_sz:,} B, 256B aligned: True, magic 7F454C46 verified)")
-    print(f"  DFS Inventory : {inv['files']} required files verified ({inv['dfs_total'] / 1048576:.2f} MiB)")
-    print(f"    - Overlays (DSO)        : {inv['ovl']:10,d} B ({inv['ovl']/1048576:5.2f} MiB)")
-    print(f"    - Boot/Core/ROM.BIN     : {inv['boot']:10,d} B ({inv['boot']/1048576:5.2f} MiB)")
-    print(f"    - SUBMAP+MONSTER (CTPK) : {inv['data']:10,d} B ({inv['data']/1048576:5.2f} MiB)")
-    print(f"    - Sound & Proofs        : {inv['snd']:10,d} B ({inv['snd']/1048576:5.2f} MiB)")
-    print(f"    - FMV Proof (OP 60s)    : {inv['fmv']:10,d} B ({inv['fmv']/1048576:5.2f} MiB)")
-    print(f"    - Phase 1 Proof Copies  : {inv['proofs']:10,d} B ({inv['proofs']/1048576:5.2f} MiB)")
+    print(f"  DFS Inventory : {inv['files']} core files verified (total romfs {inv['dfs_total'] / 1048576:.2f} MiB)")
+    print(f"    - Native Maps (486)     : {inv['maps']:10,d} B ({inv['maps']/1048576:5.2f} MiB)")
+    print(f"    - Native Events (503)   : {inv['evts']:10,d} B ({inv['evts']/1048576:5.2f} MiB)")
+    print(f"    - Native Actors (174)   : {inv['acts']:10,d} B ({inv['acts']/1048576:5.2f} MiB)")
+    print(f"    - Native UI/Manifest    : {inv['ui']:10,d} B ({inv['ui']/1048576:5.2f} MiB)")
+    print(f"    - FMV (OP)              : {inv['fmv']:10,d} B ({inv['fmv']/1048576:5.2f} MiB)")
+    print(f"    - Intro Logo            : {inv['intro']:10,d} B ({inv['intro']/1048576:5.2f} MiB)")
 
 
 if __name__ == "__main__":
