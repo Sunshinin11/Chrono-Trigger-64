@@ -513,6 +513,36 @@ void render2d_draw_save_slots(int sel, const bool *slot_valid, const char (*slot
     rdpq_detach_show();
 }
 
+void render2d_draw_menu_overlay(int sel, const char *body, uint8_t cursor_phase) {
+    display_context_t disp = display_get();
+    if (!disp) return;
+
+    rdpq_attach(disp, NULL);
+    rdpq_clear(RGBA32(0, 0, 0, 255));
+
+    if (g_ui && g_ui->win_atlas && g_ui->font_atlas) {
+        render2d_stats_t dummy = {0};
+        /* Left party/info window (25x26 = 200x208) */
+        draw_ui_window_box_rdp(g_ui, 16, 16, 25, 26, 208, &dummy);
+        if (g_ports) {
+            draw_portrait_rdp(g_ports, 0, 28, 28, &dummy);
+        }
+        if (body && body[0]) {
+            draw_ui_text_rdp(g_ui, body, 16, 56, 255, &dummy);
+        }
+
+        /* Right command window (12x20 = 96x160) */
+        draw_ui_window_box_rdp(g_ui, 216, 16, 11, 18, 144, &dummy);
+        draw_ui_text_rdp(g_ui, "Items\nTechs\nEquip\nStatus\nOrder\nConfig\nSave", 220, 22, 128, &dummy);
+        if (sel >= 0 && sel < 7) {
+            draw_ui_cursor_rdp(g_ui, 214, 30 + sel * 16 + ((cursor_phase & 1U) ? 1 : 0), &dummy);
+        }
+    }
+
+    rdpq_sync_pipe();
+    rdpq_detach_show();
+}
+
 void render2d_draw_scene_v2(const ctn_loaded_map_t *map,
                             int off_x,
                             int off_y,

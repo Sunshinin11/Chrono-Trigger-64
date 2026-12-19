@@ -3,6 +3,7 @@
 #include "../data/ctn_data.h"
 #include "../event/event_vm.h"
 #include "../render2d/render2d.h"
+#include "../menu/menu.h"
 
 #include <libdragon.h>
 #include <stdio.h>
@@ -163,9 +164,16 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
     ctn_loaded_map_t map;
     ctn_loaded_event_t evt;
     ctn_loaded_ui_t ui;
+    ctn_loaded_portraits_t ports;
     static evt_vm_t vm;
-    uint16_t map_id = (save_slot && save_slot->magic == CT_SAVE_MAGIC) ? save_slot->map_id : 0x0002;
-    uint8_t init_storyline = (save_slot && save_slot->magic == CT_SAVE_MAGIC) ? save_slot->storyline : 0;
+    ct_save_slot_t live_state;
+    if (save_slot && save_slot->magic == CT_SAVE_MAGIC) {
+        live_state = *save_slot;
+    } else {
+        ct_save_slot_init_new_game(&live_state, "Crono");
+    }
+    uint16_t map_id = live_state.map_id;
+    uint8_t init_storyline = live_state.storyline;
 
     ctn_reset_actors();
     if (!ctn_load_ui_theme(&ui) ||
@@ -176,6 +184,9 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
         return;
     }
     render2d_set_ui_theme(&ui);
+    if (ctn_load_portraits(&ports)) {
+        render2d_set_portraits(&ports);
+    }
 
     uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
     uint8_t init_globals[EVT_GLOBAL_MEM_SZ];
@@ -502,8 +513,17 @@ void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
             }
         }
 
-        /* Gameplay loop continues until mode switch (menu/battle/overworld) */
-        (void)btn;
+        /* Start opens Pause Menu when player has control */
+        if (!cutscene_locked && btn.start) {
+            live_state.map_id = map_id;
+            live_state.px = (int16_t)px;
+            live_state.py = (int16_t)py;
+            live_state.dir = (uint8_t)dir;
+            live_state.storyline = vm.global_mem[0];
+            live_state.play_seconds += frames / 60U;
+            memcpy(live_state.global_mem, vm.global_mem, sizeof(live_state.global_mem));
+            ct_menu_run(MENU_UI_PAUSE, &live_state, (map_id >= 496U));
+        }
     }
 
     double total_s = plat_ticks_to_ms(plat_ticks_now() - t_run_start) / 1000.0;

@@ -39,6 +39,7 @@ void render2d_draw_naming(const char *name, int grid_x, int grid_y, uint8_t curs
 void render2d_draw_save_slots(int sel, const bool *slot_valid, const char (*slot_names)[8],
                               const uint16_t *slot_maps, const uint8_t *slot_lvs,
                               uint8_t cursor_phase, uint8_t fade_alpha);
+void render2d_draw_menu_overlay(int sel, const char *body, uint8_t cursor_phase);
 void render2d_draw_map_static(const ctn_loaded_map_t *map, int off_x, int off_y, render2d_stats_t *stats);
 void render2d_draw_scene(const ctn_loaded_map_t *map,
                          int off_x,
