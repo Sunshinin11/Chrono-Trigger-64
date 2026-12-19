@@ -29,6 +29,8 @@ typedef struct {
 } render2d_dialog_t;
 
 void render2d_set_ui_theme(const ctn_loaded_ui_t *ui);
+void render2d_draw_rogo(const ctn_loaded_rogo_t *rogo, uint8_t fade_alpha);
+void render2d_draw_title(int sel, bool has_save, uint8_t cursor_phase, uint8_t fade_alpha);
 void render2d_draw_map_static(const ctn_loaded_map_t *map, int off_x, int off_y, render2d_stats_t *stats);
 void render2d_draw_scene(const ctn_loaded_map_t *map,
                          int off_x,

@@ -64,8 +64,16 @@ typedef struct {
 bool ctn_load_manifest(ctn_manifest_t *out);
 bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out);
 void ctn_reset_actors(void);
+typedef struct {
+    uint16_t  width;
+    uint16_t  height;
+    uint16_t *pal_rgba5551; /* 256 u16s, 16B aligned */
+    uint8_t  *pixels;       /* width * height CI8, 16B aligned */
+} ctn_loaded_rogo_t;
+
 bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out);
 bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out);
 bool ctn_load_ui_theme(ctn_loaded_ui_t *out);
+bool ctn_load_rogo(ctn_loaded_rogo_t *out);
 
 #endif

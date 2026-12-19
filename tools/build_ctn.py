@@ -1195,6 +1195,154 @@ def pack_ui_theme(rom, font8_path):
     return hdr + body
 
 
+def pack_rogo(rogo_path):
+    """Pack BIN/ROGO.TIM (320x240 8bpp) into CTR0 v1 (big-endian RGBA5551 pal + CI8 pixels)."""
+    with open(rogo_path, "rb") as f:
+        d = f.read()
+    _, fl = struct.unpack_from("<II", d, 0)
+    off = 8
+    pal_buf = bytearray()
+    if (fl >> 3) & 1:
+        cs = struct.unpack_from("<I", d, off)[0]
+        nc = min(256, (cs - 12) // 2)
+        for i in range(nc):
+            w = struct.unpack_from("<H", d, off + 12 + i * 2)[0]
+            pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, True)))
+        while len(pal_buf) < 512:
+            pal_buf.extend(b"\x00\x00")
+        off += cs
+    _, _, _, dw, dh = struct.unpack_from("<IHHHH", d, off)
+    off += 12
+    w, h = dw * 2, dh
+    pix = d[off : off + w * h]
+    hdr_size = 16
+    off_pal = hdr_size
+    off_pix = hdr_size + len(pal_buf)
+    hdr = struct.pack(">4sHHHHII", b"CTR0", 1, w, h, 0, off_pal, off_pix)
+    return hdr + pal_buf + pix
+
+
+def pack_world_map_0(rom):
+    """Pack 1000 A.D. World Map (world 0) into standard CTM0 v3 (map_id=496, 96x64 metatiles)."""
+    def e3(tbl, idx):
+        a, b, c = rom[tbl + idx * 3 : tbl + idx * 3 + 3]
+        return ((c & 0x3F) << 16) | (b << 8) | a
+
+    whdr = rom[0x6FD10:0x6FD27]
+    chips12 = list(whdr[0:8])
+    pal_idx = whdr[10]
+    asm12 = whdr[16]
+    midx = whdr[17]
+    mprops = whdr[18]
+    ex_idx = whdr[21]
+
+    ts_l12 = bytearray(0x10000)
+    for slot, cs in enumerate(chips12):
+        if cs == 0x80:
+            continue
+        cbytes = ct_lz_auto(rom, e3(0x6FE20, cs))
+        n = min(len(cbytes), 0x2000)
+        ts_l12[slot * 0x2000 : slot * 0x2000 + n] = cbytes[:n]
+
+    meta_l12 = bytearray(ct_lz_auto(rom, e3(0x6FF00, asm12)))
+    if len(meta_l12) < 512 * 8:
+        meta_l12.extend(b"\x00" * (512 * 8 - len(meta_l12)))
+
+    mdata = bytearray(ct_lz_auto(rom, e3(0x6FF20, midx)))
+    vw, vh = 96, 64
+    need = vw * vh * 2
+    if len(mdata) < need:
+        mdata.extend(b"\x00" * (need - len(mdata)))
+
+    l1_raw16 = [mdata[i] for i in range(vw * vh)]
+    l2_raw16 = [256 + mdata[vw * vh + i] for i in range(vw * vh)]
+
+    props_raw = bytearray(ct_lz_auto(rom, e3(0x6FF80, mprops)))
+    if len(props_raw) < 0x200:
+        props_raw.extend(b"\x00" * (0x200 - len(props_raw)))
+
+    col_raw16 = [0] * (vw * vh)
+    for i in range(vw * vh):
+        t2 = l2_raw16[i] - 256
+        b0 = props_raw[t2 * 2]
+        b1 = props_raw[t2 * 2 + 1]
+        # BLOCK_WALK is bit 1 (0x02) per 8x8 nibble
+        c0 = ((b0 >> 4) & 2) != 0
+        c1 = ((b0 & 0xF) & 2) != 0
+        c2 = ((b1 >> 4) & 2) != 0
+        c3 = ((b1 & 0xF) & 2) != 0
+        if c0 and c1 and c2 and c3:
+            col_raw16[i] = 1
+        elif c0 or c1 or c2 or c3:
+            col_raw16[i] = 1
+
+    used_set = sorted(set(l1_raw16) | set(l2_raw16))
+    remap = {m: idx + 1 for idx, m in enumerate(used_set)}
+    l1_r = [remap[v] for v in l1_raw16]
+    l2_r = [remap[v] for v in l2_raw16]
+    remapped_meta = bytearray(8)
+    for m in used_set:
+        remapped_meta.extend(meta_l12[m * 8 : m * 8 + 8])
+    used_idx = set(range(1, len(used_set) + 1))
+
+    pages_l12, n_pages_l12, quads_l12, n_meta_l12 = build_64x64_ci4_atlas(
+        bytes(ts_l12), 0, bytes(remapped_meta), used_idx, is_2bpp=False
+    )
+
+    pal_raw = ct_lz_auto(rom, e3(0x6FEA0, pal_idx))
+    pal_buf = bytearray()
+    for p_idx in range(8):
+        pal_buf.extend(struct.pack(">H", 0))
+        for c in range(1, 16):
+            w = struct.unpack_from("<H", pal_raw, (p_idx * 16 + c) * 2)[0]
+            pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))
+
+    edata = ct_lz_auto(rom, e3(0x6FFC0, ex_idx))
+    ecnt = edata[0]
+    exits_buf = bytearray()
+    for i in range(ecnt):
+        ex_x, ex_y, _name, slo, shi, sx, sy = edata[1 + i * 7 : 1 + (i + 1) * 7]
+        if (ex_x & 0x80) == 0:
+            continue
+        wx = ex_x & 0x7F
+        wy = ex_y & 0x3F
+        if wx >= vw or wy >= vh:
+            continue
+        dest_map = slo | (shi << 8)
+        if (dest_map & 0x1FF) >= 496:
+            continue
+        exits_buf.extend(struct.pack(">BBBBHBB", wx, wy, 1, 1, dest_map, sx, sy))
+
+    l1 = b"".join(struct.pack(">H", v) for v in l1_r)
+    l2 = b"".join(struct.pack(">H", v) for v in l2_r)
+    col_buf = b"".join(struct.pack(">H", v) for v in col_raw16)
+
+    hdr_size = 64
+    body = bytearray()
+    off_pal = hdr_size + len(body); body.extend(pal_buf); align16(body)
+    off_atlas_l12 = hdr_size + len(body); body.extend(pages_l12); align16(body)
+    off_atlas_l3 = hdr_size + len(body)
+    off_quads_l12 = hdr_size + len(body); body.extend(quads_l12); align16(body)
+    off_quads_l3 = hdr_size + len(body)
+    off_l1 = hdr_size + len(body); body.extend(l1); align16(body)
+    off_l2 = hdr_size + len(body); body.extend(l2); align16(body)
+    off_l3 = hdr_size + len(body)
+    off_col = hdr_size + len(body); body.extend(col_buf); align16(body)
+    off_exits = hdr_size + len(body); body.extend(exits_buf); align16(body)
+
+    n_exits = len(exits_buf) // 8
+    hdr = struct.pack(
+        ">4sHHBBBBHHHHIIIIIIIIIIBBBB",
+        b"CTM0", 3, 496, vw, vh, n_pages_l12, 0,
+        n_meta_l12, 0, n_exits, 0,
+        off_pal, off_atlas_l12, off_atlas_l3, off_quads_l12, off_quads_l3,
+        off_l1, off_l2, off_l3, off_col, off_exits,
+        0, 0, vw - 1, vh - 1,
+    )
+    assert len(hdr) == hdr_size
+    return hdr + body
+
+
 def main():
     if not os.path.isfile(SUBMAP_PATH) or not os.path.isfile(ROMBIN_PATH):
         raise FileNotFoundError("Missing extracted SUBMAP.DAT or rom.bin; run build_romfs.py first.")
@@ -1221,6 +1369,15 @@ def main():
         map_sizes[mid] = len(pkg)
         with open(os.path.join(maps_dir, f"map_{mid:03d}.ctn"), "wb") as f:
             f.write(pkg)
+    w0_pkg = pack_world_map_0(rom)
+    map_sizes[496] = len(w0_pkg)
+    with open(os.path.join(maps_dir, "map_496.ctn"), "wb") as f:
+        f.write(w0_pkg)
+
+    rogo_path = os.path.join(ROOT_DIR, "build", "extracted", "BIN", "ROGO.TIM")
+    rogo_pkg = pack_rogo(rogo_path)
+    with open(os.path.join(OUT_NATIVE_DIR, "rogo.ctn"), "wb") as f:
+        f.write(rogo_pkg)
 
     with open(PLYRCHR_PATH, "rb") as f:
         plyr_raw = f.read()

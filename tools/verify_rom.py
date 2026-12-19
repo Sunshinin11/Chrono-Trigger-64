@@ -12,14 +12,7 @@ import sys
 WORKING_CEILING_BYTES = 60 * 1024 * 1024  # 60 MiB
 MAX_CART_BYTES = 64 * 1024 * 1024         # 64 MiB (4 MiB reserve)
 
-EXPECTED_OVL_DSOS = [
-    "ovl/kok.dso",
-    "ovl/kaz.dso",
-    "ovl/btl.dso",
-    "ovl/menu.dso",
-    "ovl/movie.dso",
-    "ovl/mc_read.dso",
-]
+EXPECTED_OVL_DSOS = []
 
 EXPECTED_ROMFS_FILES = [
     "disc/slus_013.63",
@@ -48,11 +41,13 @@ EXPECTED_ROMFS_FILES = [
     "s_052.wav64",
     "native/manifest.ctn",
     "native/ui_theme.ctn",
+    "native/rogo.ctn",
     "native/maps/map_001.ctn",
     "native/maps/map_002.ctn",
     "native/maps/map_003.ctn",
     "native/maps/map_004.ctn",
     "native/maps/map_005.ctn",
+    "native/maps/map_496.ctn",
     "native/actors/plyrchr.ctn",
     "native/events/evt_323.ctn",
     "native/events/evt_324.ctn",

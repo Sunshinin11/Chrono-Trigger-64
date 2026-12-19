@@ -207,3 +207,35 @@ bool ctn_load_ui_theme(ctn_loaded_ui_t *out) {
     out->glyph_idx    = tables + 96;
     return true;
 }
+
+bool ctn_load_rogo(ctn_loaded_rogo_t *out) {
+    if (!out) return false;
+    plat_arena_reset(ARENA_CACHE);
+    size_t raw_max = 80U * 1024U;
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_CACHE, raw_max, 16U);
+    if (!raw) return false;
+
+    size_t rd = 0;
+    if (!plat_read_file("rom:/native/rogo.ctn", raw, raw_max, &rd)) return false;
+    if (rd < sizeof(ctn_rogo_hdr_t)) return false;
+
+    const ctn_rogo_hdr_t *hdr = (const ctn_rogo_hdr_t *)raw;
+    if (hdr->magic != CTN_ROGO_MAGIC || hdr->version != 1) return false;
+
+    size_t pal_bytes = 256U * sizeof(uint16_t);
+    size_t pix_bytes = (size_t)hdr->width * (size_t)hdr->height;
+    uint16_t *pal = (uint16_t *)plat_arena_alloc(ARENA_CACHE, pal_bytes, 16U);
+    uint8_t  *pix = (uint8_t *)plat_arena_alloc(ARENA_CACHE, pix_bytes, 16U);
+    if (!pal || !pix) return false;
+
+    memcpy(pal, raw + hdr->off_pal, pal_bytes);
+    memcpy(pix, raw + hdr->off_pix, pix_bytes);
+    data_cache_hit_writeback(pal, pal_bytes);
+    data_cache_hit_writeback(pix, pix_bytes);
+
+    out->width = hdr->width;
+    out->height = hdr->height;
+    out->pal_rgba5551 = pal;
+    out->pixels = pix;
+    return true;
+}

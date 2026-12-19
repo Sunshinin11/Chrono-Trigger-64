@@ -181,9 +181,9 @@ void n2_run_field(n2_stats_t *out) {
 
     uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
     if (ctn_load_event(evt_id, &evt)) {
-        evt_vm_init(&vm, &evt, 6);
+        evt_vm_init(&vm, &evt, 0); /* New Game starts at storyline 0 */
     } else {
-        evt_vm_init(&vm, NULL, 6);
+        evt_vm_init(&vm, NULL, 0);
     }
     vm.fade_target = 15U; /* default full brightness unless 0xF0 sets otherwise */
 
@@ -223,57 +223,15 @@ void n2_run_field(n2_stats_t *out) {
         (void)exit_cooldown;
 
         int32_t vx = 0, vy = 0;
-        bool switch_map = false;
         /* Base walk speed = (1.0 / 18.0) * 16.0 px/tick = 227.55 in 8.8 fixed point; B = 2x dash */
         const int32_t base_spd = held.b ? 455 : 227;
 
-#ifdef N2_AUTO_TEST
-        if (frames < 120) {
-            /* Map 0x0002: walk W, S, E, N */
-            if (frames < 30)       vx = -base_spd;
-            else if (frames < 60)  vy = base_spd;
-            else if (frames < 90)  vx = base_spd;
-            else                   vy = -base_spd;
-        } else {
-            if (frames == 120) switch_map = true;
-            uint32_t f2 = frames - 120;
-            /* Map 0x0005: walk S, W, N, E across Leene Square */
-            if (f2 < 45)       vy = base_spd;
-            else if (f2 < 90)  vx = -base_spd;
-            else if (f2 < 135) vy = -base_spd;
-            else               vx = base_spd;
-        }
-#else
         if (held.d_left  || inp.stick_x < -24) vx = -base_spd;
         if (held.d_right || inp.stick_x >  24) vx =  base_spd;
         if (held.d_up    || inp.stick_y >  24) vy = -base_spd;
         if (held.d_down  || inp.stick_y < -24) vy =  base_spd;
-        if (btn.l || btn.r) switch_map = true;
-#endif
 
-        if (switch_map) {
-            uint16_t next_map = (map_id == 0x0002) ? 0x0005 : 0x0002;
-            map_id = next_map;
-            ctn_reset_actors();
-            if (!ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
-                !ctn_load_map(map_id, &map)) break;
-            evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
-            if (ctn_load_event(evt_id, &evt)) {
-                evt_vm_init(&vm, &evt, 6);
-            } else {
-                evt_vm_init(&vm, NULL, 6);
-            }
-            vm.fade_target = 15U;
-            find_spawn(&map, &vm, &px, &py, &dir);
-            px_fp = (int32_t)px << 8;
-            py_fp = (int32_t)py << 8;
-            anim_frame = 0;
-            anim_timer = 0;
-            exit_cooldown = 16;
-        }
-
-        /* Check N4 door/exit trigger using ROM.BIN 0x250000 exits (no manual bridge) */
-#ifndef N2_AUTO_TEST
+        /* Check door/exit trigger using ROM.BIN 0x250000 exits (no manual bridge) */
         if (exit_cooldown > 0) {
             exit_cooldown--;
         } else if (!vm.dialog_active && map.exits && map.n_exits > 0) {
@@ -285,7 +243,7 @@ void n2_run_field(n2_stats_t *out) {
                     pty >= (int)ex->y && pty < (int)ex->y + (int)ex->h) {
                     uint16_t dst_packed = ex->dest_map;
                     uint16_t dst_map = dst_packed & 0x01FFU;
-                    if (dst_map >= man.hdr->num_maps || dst_map >= 496U) continue;
+                    if (dst_map >= man.hdr->num_maps && dst_map != 496U) continue;
                     int shift_x = (dst_packed & 0x0800U) ? -8 : 0;
                     int shift_y = (dst_packed & 0x1000U) ? -8 : 0;
                     uint8_t f_bits = (uint8_t)((dst_packed >> 9) & 0x03U);
@@ -303,12 +261,18 @@ void n2_run_field(n2_stats_t *out) {
                         ctn_load_map(dst_map, &map)) {
                         map_id = dst_map;
                         evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
-                        if (ctn_load_event(evt_id, &evt)) evt_vm_init(&vm, &evt, 6);
-                        else evt_vm_init(&vm, NULL, 6);
+                        if (map_id < 496U && ctn_load_event(evt_id, &evt)) evt_vm_init(&vm, &evt, vm.global_mem[0]);
+                        else evt_vm_init(&vm, NULL, vm.global_mem[0]);
                         vm.fade_target = 15U;
                         cur_fade_alpha = 255U;
-                        px = (dst_tx - (int)map.sx0) * 16 + 8 + shift_x;
-                        py = (dst_ty - (int)map.sy0) * 16 + 15 + shift_y;
+                        if (map_id == 496U) {
+                            /* Scene -> World Map exits store 8x8 world coords */
+                            px = dst_tx * 8 + 4;
+                            py = dst_ty * 8 + 7;
+                        } else {
+                            px = (dst_tx - (int)map.sx0) * 16 + 8 + shift_x;
+                            py = (dst_ty - (int)map.sy0) * 16 + 15 + shift_y;
+                        }
                         if (px < 8) px = 8;
                         if (py < 16) py = 16;
                         if (px >= (int)map.vw * 16 - 8) px = (int)map.vw * 16 - 8;
@@ -324,12 +288,8 @@ void n2_run_field(n2_stats_t *out) {
                 }
             }
         }
-#endif
 
         bool press_a = btn.a != 0;
-#ifdef N2_AUTO_TEST
-        press_a = false;
-#endif
         evt_vm_tick(&vm, px, py, (uint8_t)dir, press_a);
 
         if (!vm.dialog_active) {
@@ -467,11 +427,8 @@ void n2_run_field(n2_stats_t *out) {
             }
         }
 
-#ifdef N2_AUTO_TEST
-        if (frames >= 300) break;
-#else
-        if (btn.z || btn.start || (held.l && held.r)) break;
-#endif
+        /* Gameplay loop continues until mode switch (menu/battle/overworld) */
+        (void)btn;
     }
 
     double total_s = plat_ticks_to_ms(plat_ticks_now() - t_run_start) / 1000.0;

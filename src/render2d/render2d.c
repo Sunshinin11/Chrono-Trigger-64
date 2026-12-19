@@ -85,7 +85,7 @@ static void ensure_baked(const ctn_loaded_map_t *map) {
         return;
     }
 
-    uint32_t max_tiles = (uint32_t)map->vw * (uint32_t)map->vh * 4U * 3U;
+    uint32_t max_tiles = (uint32_t)map->vw * (uint32_t)map->vh * 4U * (map->n_pages_l3 ? 3U : 2U);
     r2d_baked_tile_t *buf = (r2d_baked_tile_t *)plat_arena_alloc(
         ARENA_MAP, (size_t)max_tiles * sizeof(r2d_baked_tile_t), 16U);
     if (!buf) return;
@@ -343,6 +343,59 @@ static void draw_fade_overlay_rdp(uint8_t fade_alpha, render2d_stats_t *stats) {
     rdpq_set_prim_color(RGBA32(0, 0, 0, fade_alpha));
     rdpq_fill_rectangle(0, 0, 320, 240);
     stats->rdp_cmds += 5U;
+}
+
+void render2d_draw_rogo(const ctn_loaded_rogo_t *rogo, uint8_t fade_alpha) {
+    if (!rogo || !rogo->pixels || !rogo->pal_rgba5551) return;
+    display_context_t disp = display_get();
+    if (!disp) return;
+
+    rdpq_attach(disp, NULL);
+    rdpq_clear(RGBA32(255, 255, 255, 255));
+    rdpq_tex_upload_tlut(rogo->pal_rgba5551, 0, 256);
+
+    rdpq_set_mode_copy(false);
+    rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_filter(FILTER_POINT);
+    rdpq_mode_dithering(DITHER_NONE_NONE);
+
+    surface_t full = surface_make(rogo->pixels, FMT_CI8, rogo->width, rogo->height, rogo->width);
+    for (int ty = 0; ty < (int)rogo->height; ty += 32) {
+        int h = (ty + 32 <= (int)rogo->height) ? 32 : ((int)rogo->height - ty);
+        for (int tx = 0; tx < (int)rogo->width; tx += 64) {
+            int w = (tx + 64 <= (int)rogo->width) ? 64 : ((int)rogo->width - tx);
+            surface_t sub = surface_make_sub(&full, tx, ty, w, h);
+            rdpq_tex_upload(TILE0, &sub, NULL);
+            rdpq_texture_rectangle(TILE0, tx, ty, tx + w, ty + h, 0, 0);
+        }
+    }
+
+    render2d_stats_t dummy = {0};
+    draw_fade_overlay_rdp(fade_alpha, &dummy);
+    rdpq_sync_pipe();
+    rdpq_detach_show();
+}
+
+void render2d_draw_title(int sel, bool has_save, uint8_t cursor_phase, uint8_t fade_alpha) {
+    display_context_t disp = display_get();
+    if (!disp) return;
+
+    rdpq_attach(disp, NULL);
+    rdpq_clear(RGBA32(0, 0, 0, 255));
+
+    if (g_ui && g_ui->win_atlas && g_ui->font_atlas) {
+        render2d_stats_t dummy = {0};
+        /* Draw title header & menu window using original 0x3F9E10 + FONT8.TIM + 0x3F9CF0 */
+        draw_ui_window_rdp(g_ui, 32, 132, 80, &dummy);
+        draw_ui_text_rdp(g_ui, "CHRONO TRIGGER", 96, 68, 16, &dummy);
+        draw_ui_text_rdp(g_ui, has_save ? "NEW GAME\nCONTINUE" : "NEW GAME\nCONTINUE (NO SAVE)", 92, 138, 64, &dummy);
+        int cy = 148 + (sel ? 16 : 0) + ((cursor_phase & 1U) ? 1 : 0);
+        draw_ui_cursor_rdp(g_ui, 84, cy, &dummy);
+        draw_fade_overlay_rdp(fade_alpha, &dummy);
+    }
+
+    rdpq_sync_pipe();
+    rdpq_detach_show();
 }
 
 void render2d_draw_scene_v2(const ctn_loaded_map_t *map,

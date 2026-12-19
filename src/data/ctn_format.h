@@ -106,6 +106,7 @@ typedef struct __attribute__((packed)) {
 
 #define CTN_EVENT_MAGIC 0x43544530U /* "CTE0" */
 #define CTN_UI_MAGIC    0x43545530U /* "CTU0" */
+#define CTN_ROGO_MAGIC  0x43545230U /* "CTR0" */
 
 /* Big-endian event package header (32 bytes) */
 typedef struct __attribute__((packed)) {
@@ -133,5 +134,16 @@ typedef struct __attribute__((packed)) {
     uint32_t off_widths;
     uint32_t reserved;
 } ctn_ui_hdr_t;
+
+/* Big-endian ROGO.TIM package header (16 bytes) */
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t width;
+    uint16_t height;
+    uint16_t reserved;
+    uint32_t off_pal;
+    uint32_t off_pix;
+} ctn_rogo_hdr_t;
 
 #endif
