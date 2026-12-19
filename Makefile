@@ -16,7 +16,8 @@ N64_CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
 OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o $(BUILD_DIR)/psx_snes_bridge.o $(BUILD_DIR)/sntp_player.o \
        $(BUILD_DIR)/psx_aot_rt.o $(BUILD_DIR)/slus_aot.o \
        $(BUILD_DIR)/platform/platform_n64.o $(BUILD_DIR)/data/ctn_data.o \
-       $(BUILD_DIR)/render2d/render2d.o $(BUILD_DIR)/field/n1_scene.o
+       $(BUILD_DIR)/render2d/render2d.o $(BUILD_DIR)/field/n1_scene.o \
+       $(BUILD_DIR)/field/n2_scene.o
 
 OVL_NAMES = kok kaz btl menu movie mc_read
 DSOS      = $(patsubst %,$(N64_MKDFS_ROOT)/ovl/%.dso,$(OVL_NAMES))

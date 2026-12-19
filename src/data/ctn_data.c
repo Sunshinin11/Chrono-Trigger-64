@@ -27,16 +27,17 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
     char path[64];
     snprintf(path, sizeof(path), "rom:/native/maps/map_%03u.ctn", (unsigned)map_id);
 
-    /* Read header first or entire map file into ARENA_MAP, then copy atlas pages to ARENA_ATLAS */
+    /* Read entire map file into ARENA_MAP (up to 64 KiB), leaving room for baked tiles */
     size_t map_cap = plat_arena_cap(ARENA_MAP);
-    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_MAP, 64U * 1024U, 16U);
+    size_t raw_cap = (map_cap > 64U * 1024U) ? (64U * 1024U) : map_cap;
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_MAP, raw_cap, 16U);
     if (!raw) return false;
     size_t rd = 0;
-    if (!plat_read_file(path, raw, map_cap, &rd)) return false;
+    if (!plat_read_file(path, raw, raw_cap, &rd)) return false;
     if (rd < sizeof(ctn_map_hdr_t)) return false;
 
     const ctn_map_hdr_t *hdr = (const ctn_map_hdr_t *)raw;
-    if (hdr->magic != CTN_MAP_MAGIC || hdr->version != 1) return false;
+    if (hdr->magic != CTN_MAP_MAGIC || hdr->version != CTN_MAP_VERSION) return false;
 
     size_t pal_bytes = 8U * 16U * sizeof(uint16_t);
     size_t atl12_bytes = (size_t)hdr->n_pages_l12 * 2048U;
@@ -73,9 +74,50 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
     out->atlas_l3    = a3;
     out->quads_l12   = (const uint16_t *)(raw + hdr->off_quads_l12);
     out->quads_l3    = (const uint16_t *)(raw + hdr->off_quads_l3);
-    out->layer1      = raw + hdr->off_l1;
-    out->layer2      = raw + hdr->off_l2;
+    out->layer1      = (const uint16_t *)(raw + hdr->off_l1);
+    out->layer2      = (const uint16_t *)(raw + hdr->off_l2);
     out->layer3      = raw + hdr->off_l3;
+    out->collision   = raw + hdr->off_col;
     out->exits       = (const ctn_exit_t *)(raw + hdr->off_exits);
+    return true;
+}
+
+bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out) {
+    if (!rom_path || !out) return false;
+    plat_arena_reset(ARENA_ACTORS);
+
+    size_t cap = plat_arena_cap(ARENA_ACTORS);
+    /* Reserve up to 32 KiB for raw actor package; rest of ARENA_ACTORS holds aligned pal + atlas */
+    size_t raw_max = 32U * 1024U;
+    if (raw_max > cap) return false;
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_ACTORS, raw_max, 16U);
+    if (!raw) return false;
+
+    size_t rd = 0;
+    if (!plat_read_file(rom_path, raw, raw_max, &rd)) return false;
+    if (rd < sizeof(ctn_actor_hdr_t)) return false;
+
+    const ctn_actor_hdr_t *hdr = (const ctn_actor_hdr_t *)raw;
+    if (hdr->magic != CTN_ACTOR_MAGIC || hdr->version != 1) return false;
+
+    size_t pal_bytes = 16U * sizeof(uint16_t);
+    size_t atl_bytes = (size_t)hdr->n_pages * 2048U;
+    uint16_t *pal = (uint16_t *)plat_arena_alloc(ARENA_ACTORS, pal_bytes, 16U);
+    uint8_t  *atl = atl_bytes ? (uint8_t *)plat_arena_alloc(ARENA_ACTORS, atl_bytes, 16U) : NULL;
+    if (!pal || (atl_bytes && !atl)) return false;
+
+    memcpy(pal, raw + hdr->off_pal, pal_bytes);
+    data_cache_hit_writeback(pal, pal_bytes);
+    if (atl_bytes) {
+        memcpy(atl, raw + hdr->off_atlas, atl_bytes);
+        data_cache_hit_writeback(atl, atl_bytes);
+    }
+
+    memset(out, 0, sizeof(*out));
+    out->n_frames = hdr->n_frames;
+    out->n_pages = hdr->n_pages;
+    out->pal_rgba5551 = pal;
+    out->atlas = atl;
+    out->frames = (const ctn_actor_frame_t *)(raw + hdr->off_frames);
     return true;
 }

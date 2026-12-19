@@ -5,6 +5,8 @@
 
 #define CTN_MANIFEST_MAGIC 0x43544E30U /* "CTN0" */
 #define CTN_MAP_MAGIC      0x43544D30U /* "CTM0" */
+#define CTN_ACTOR_MAGIC    0x43544130U /* "CTA0" */
+#define CTN_MAP_VERSION    2U
 
 /* Big-endian manifest header (14 bytes) */
 typedef struct __attribute__((packed)) {
@@ -52,8 +54,34 @@ typedef struct __attribute__((packed)) {
     uint32_t off_l2;
     uint32_t off_l3;
     uint32_t off_exits;
-    uint8_t  pad[8];
+    uint32_t off_col; /* vw * vh bytes: bit 7 (0x80) = solid, bit 6 (0x40) = z-plane */
+    uint8_t  pad[4];
 } ctn_map_hdr_t;
+
+/* Big-endian actor package header (32 bytes) */
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint16_t version;
+    uint8_t  n_frames;
+    uint8_t  n_pages;
+    uint32_t off_pal;
+    uint32_t off_atlas;
+    uint32_t off_frames;
+    uint8_t  pad[12];
+} ctn_actor_hdr_t;
+
+typedef struct __attribute__((packed)) {
+    int8_t  dx;
+    int8_t  dy;
+    uint8_t slot;
+    uint8_t page;
+} ctn_actor_quad_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t          n_quads;
+    uint8_t          pad[3];
+    ctn_actor_quad_t quads[16];
+} ctn_actor_frame_t;
 
 typedef struct __attribute__((packed)) {
     uint8_t  x;

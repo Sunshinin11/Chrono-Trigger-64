@@ -9,9 +9,11 @@
 #include "psx_aot_rt.h"
 #include "slus_aot.h"
 #include "field/n1_scene.h"
+#include "field/n2_scene.h"
 
 typedef enum {
     SCR_TITLE = 0,
+    SCR_N2_DIAG,
     SCR_N1_DIAG,
     SCR_MARCO24,
     SCR_MARCO23,
@@ -24,8 +26,10 @@ typedef enum {
 static psx_frame_census_t g_m23;
 static psx_field_stats_t  g_m24;
 static n1_stats_t         g_n1;
+static n2_stats_t         g_n2;
 
 static const char *k_title_items[] = {
+    "N2: Native Field + Crono (60fps)",
     "N1: Native Crono's Room (60fps)",
     "Marco 2.4: Playable Field (KOK)",
     "Marco 2.3: KOK AOT First Frame",
@@ -33,7 +37,7 @@ static const char *k_title_items[] = {
     "Extras",
     "Spike Proofs & Benchmarks",
 };
-#define NUM_TITLE_ITEMS 6
+#define NUM_TITLE_ITEMS 7
 
 static const char *k_extras_items[] = {
     "Theater (FMV Proof: OP 60s 15fps)",
@@ -180,10 +184,11 @@ int main(void) {
     mixer_init(16);
     video_register_codec(&mpeg1_codec);
 
-#ifdef N1_AUTO_TEST
+#ifdef N2_AUTO_TEST
+    n2_run_field(&g_n2);
+#elif defined(N1_AUTO_TEST)
     n1_run_crono_room(&g_n1);
-#endif
-#ifndef N1_AUTO_TEST
+#else
     run_overlay_benchmark();
 #endif
 
@@ -197,7 +202,9 @@ int main(void) {
      * so 8 MiB Expansion Pak has >2 MiB free RAM during Marco 2.3. */
 
     screen_t screen = SCR_TITLE;
-#ifdef N1_AUTO_TEST
+#ifdef N2_AUTO_TEST
+    screen = SCR_N2_DIAG;
+#elif defined(N1_AUTO_TEST)
     screen = SCR_N1_DIAG;
 #endif
     int title_sel = 0;
@@ -215,27 +222,35 @@ int main(void) {
             if (btn.a || btn.start) {
                 if (title_sel == 0) {
                     if (sntp_is_playing()) sntp_stop();
+                    n2_run_field(&g_n2);
+                    screen = SCR_N2_DIAG;
+                }
+                else if (title_sel == 1) {
+                    if (sntp_is_playing()) sntp_stop();
                     n1_run_crono_room(&g_n1);
                     screen = SCR_N1_DIAG;
                 }
-                else if (title_sel == 1) {
+                else if (title_sel == 2) {
                     if (sntp_is_playing()) sntp_stop();
                     psx_run_marco24_field(&g_m24);
                     screen = SCR_MARCO24;
                 }
-                else if (title_sel == 2) {
+                else if (title_sel == 3) {
                     if (sntp_is_playing()) sntp_stop();
                     psx_run_marco23_first_frame(&g_m23);
                     screen = SCR_MARCO23;
                 }
-                else if (title_sel == 3) {
+                else if (title_sel == 4) {
                     static int kfp_loaded = 0;
                     if (!kfp_loaded) { kok_field_proof_init(); kfp_loaded = 1; }
                     screen = SCR_FIELD_PROOF;
                 }
-                else if (title_sel == 4) screen = SCR_EXTRAS;
-                else if (title_sel == 5) screen = SCR_PROOFS;
+                else if (title_sel == 5) screen = SCR_EXTRAS;
+                else if (title_sel == 6) screen = SCR_PROOFS;
             }
+        } else if (screen == SCR_N2_DIAG) {
+            if (btn.b || btn.start) screen = SCR_TITLE;
+            else if (btn.a) n2_run_field(&g_n2);
         } else if (screen == SCR_N1_DIAG) {
             if (btn.b || btn.start) screen = SCR_TITLE;
             else if (btn.a) n1_run_crono_room(&g_n1);
@@ -289,7 +304,41 @@ int main(void) {
         surface_t *disp = display_get();
         char line[96];
 
-        if (screen == SCR_N1_DIAG) {
+        if (screen == SCR_N2_DIAG) {
+            draw_header(disp, "N2 - NATIVE FIELD + CRONO (60FPS)");
+            if (!g_n2.ok) {
+                graphics_draw_text(disp, 16, 44, "Failed to load N2 native assets");
+            } else {
+                snprintf(line, sizeof(line), "Frames: %lu  Over16.7ms: %lu",
+                         (unsigned long)g_n2.frames, (unsigned long)g_n2.over16);
+                graphics_draw_text(disp, 16, 38, line);
+                snprintf(line, sizeof(line), "Logic: %.2f fps  Draw: %.2f fps",
+                         g_n2.logic_fps, g_n2.draw_fps);
+                graphics_draw_text(disp, 16, 54, line);
+                snprintf(line, sizeof(line), "Avg: %.3f ms  Worst: %.3f ms",
+                         g_n2.avg_ms, g_n2.worst_ms);
+                graphics_draw_text(disp, 16, 70, line);
+                snprintf(line, sizeof(line), "Uploads: %lu  Cmds: %lu  Tiles: %lu",
+                         (unsigned long)g_n2.uploads, (unsigned long)g_n2.rdp_cmds,
+                         (unsigned long)g_n2.tiles_drawn);
+                graphics_draw_text(disp, 16, 86, line);
+                snprintf(line, sizeof(line), "State: 0x%08lX  FB: 0x%08lX",
+                         (unsigned long)g_n2.state_hash, (unsigned long)g_n2.fb_hash);
+                graphics_draw_text(disp, 16, 102, line);
+                snprintf(line, sizeof(line), "End: Map=%u XY=(%d,%d) Cam=(%d,%d)",
+                         (unsigned)g_n2.end_map_id, (int)g_n2.end_px, (int)g_n2.end_py,
+                         (int)g_n2.end_cam_x, (int)g_n2.end_cam_y);
+                graphics_draw_text(disp, 16, 118, line);
+                snprintf(line, sizeof(line), "Arenas: S=%luK M=%luK A=%luK Act=%luK",
+                         (unsigned long)(g_n2.arena_used[0] / 1024),
+                         (unsigned long)(g_n2.arena_used[1] / 1024),
+                         (unsigned long)(g_n2.arena_used[2] / 1024),
+                         (unsigned long)(g_n2.arena_used[3] / 1024));
+                graphics_draw_text(disp, 16, 136, line);
+                graphics_draw_text(disp, 16, 156, "Controls: D-Pad/Stick Move  L/R: Map");
+            }
+            graphics_draw_text(disp, 16, 212, "A: Re-run   B/Start: Title");
+        } else if (screen == SCR_N1_DIAG) {
             draw_header(disp, "N1 - NATIVE CRONO'S ROOM (60FPS)");
             if (!g_n1.ok) {
                 graphics_draw_text(disp, 16, 44, "Failed to load native/manifest.ctn");

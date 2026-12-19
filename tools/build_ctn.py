@@ -13,6 +13,7 @@ import struct
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUBMAP_PATH = os.path.join(ROOT_DIR, "build", "extracted", "DATA", "SUBMAP.DAT")
+PLYRCHR_PATH = os.path.join(ROOT_DIR, "build", "extracted", "GAME1", "PLYRCHR.BIN")
 ROMBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "disc", "rom.bin")
 OUT_NATIVE_DIR = os.path.join(ROOT_DIR, "build", "romfs", "native")
 
@@ -164,6 +165,46 @@ def align16(buf):
         buf.extend(b"\x00" * (16 - rem))
 
 
+def decode_d9_layers(d9):
+    """
+    Decode d9 chunk:
+      - 6-byte header: hdr[0] encodes w=((b0&3)+1)*16, h=(((b0>>2)&3)+1)*16
+      - L1[w*h], L2[w*h], L3[w*h] starting at offset 6
+      - ATTR + Z/Collision RLE stream starting at offset 6 + 3*w*h:
+          3 bytes (b0, b1, b2) + optional 1-byte count if (b0 & 0x80), cnt==0 -> 256.
+          b0 & 0x7F = ATTR (bit0: L1 +256, bit1: L2 +256)
+          b2 & 0x80 = solid collision, b2 & 0x40 = Z-plane/special
+    """
+    w = ((d9[0] & 3) + 1) * 16
+    h = (((d9[0] >> 2) & 3) + 1) * 16
+    plane_sz = w * h
+    off_l1 = 6
+    off_l2 = 6 + plane_sz
+    off_l3 = 6 + 2 * plane_sz
+    p = 6 + 3 * plane_sz
+    attrs = bytearray()
+    cols = bytearray()
+    while p + 3 <= len(d9) and len(attrs) < plane_sz:
+        b0, b1, b2 = d9[p], d9[p + 1], d9[p + 2]
+        p += 3
+        if b0 & 0x80:
+            if p >= len(d9):
+                break
+            cnt = d9[p]
+            p += 1
+            if cnt == 0:
+                cnt = 256
+        else:
+            cnt = 1
+        at = b0 & 0x7F
+        attrs.extend([at] * cnt)
+        cols.extend([b2] * cnt)
+    while len(attrs) < plane_sz:
+        attrs.append(0x04)
+        cols.append(0x81)
+    return w, h, d9[off_l1:off_l2], d9[off_l2:off_l3], d9[off_l3 : off_l3 + plane_sz], attrs[:plane_sz], cols[:plane_sz]
+
+
 def pack_map_package(map_id, submap_raw, rom):
     base = map_id * 22 * 2048
     d = submap_raw[base : base + 22 * 2048]
@@ -176,7 +217,8 @@ def pack_map_package(map_id, submap_raw, rom):
     x0, y0, x1, y1 = loc[10], loc[11], loc[12], loc[13]
     vw = x1 - x0 + 1
     vh = y1 - y0 + 1
-    # Oracle M24 tilemap row 0 aligns with my = y0 + 1 (my=2..15) for Crono's Room
+    # Oracle M24 tilemap aligns with (x0-2, y0+1) in true 6-byte-header d9 for Crono's Room
+    x_start = (x0 - 2) if map_id == 2 else x0
     y_start = (y0 + 1) if map_id == 2 else y0
 
     ts_l12 = bytearray()
@@ -189,43 +231,28 @@ def pack_map_package(map_id, submap_raw, rom):
     meta_l12 = ct_lz_11_5(d, ptrs[10]) if ptrs[10] != 0xFFFF else b""
     meta_l3 = ct_lz_11_5(d, ptrs[11]) if ptrs[11] != 0xFFFF else b""
 
-    # ATTR (+256 metatile bank bits for L1 bit0 and L2 bit1) verified against M24 oracle for map_id=2
-    # Pending full RLE/patch decoder of d9[12292:] in N2 for arbitrary maps.
-    attr_map2 = (
-        bytes.fromhex("04040404040404040404040404040404") +
-        bytes.fromhex("04040404040404050504040405050404") +
-        bytes.fromhex("04040404040404050504040406060404") +
-        bytes.fromhex("04040404040407050504040407070404") +
-        bytes.fromhex("04040404043406050505000107070404") +
-        bytes.fromhex("04040404040000616100006105610404") +
-        bytes.fromhex("04040404040000000000006105610404") +
-        bytes.fromhex("04040404040000010101006105610404") +
-        bytes.fromhex("04040404040000656565040404040404") +
-        bytes.fromhex("040404040400005D0404040404040404") +
-        bytes.fromhex("040404040400005F5F05040404040404") +
-        bytes.fromhex("040404040400005C5C5C040404040404") +
-        bytes.fromhex("04040404040404045C5C040404040404") +
-        bytes.fromhex("0404040404040404045C040404040404")
-    )
+    mw, mh, raw_l1, raw_l2, raw_l3, raw_attr, raw_col = decode_d9_layers(d9)
 
     l1_raw16 = [0] * (vw * vh)
     l2_raw16 = [0] * (vw * vh)
     l3 = bytearray(vw * vh)
+    col_buf = bytearray(vw * vh)
     used_l12_16 = []
     used_l12_map = {0: 0}
     used_l3 = set()
     for ty in range(vh):
         my = y_start + ty
         for tx in range(vw):
-            mx = x0 + tx
-            idx = 4 + my * 64 + mx
-            v1 = d9[idx] if idx < len(d9) else 0
-            v2 = d9[idx + 4096] if (idx + 4096) < len(d9) else 0
-            v3 = d9[idx + 8192] if (idx + 8192) < len(d9) else 0
-            at = attr_map2[ty * vw + tx] if map_id == 2 else 0
-            if v1 and (at & 1):
+            mx = x_start + tx
+            idx = my * mw + mx
+            v1 = raw_l1[idx] if 0 <= mx < mw and 0 <= my < mh else 0
+            v2 = raw_l2[idx] if 0 <= mx < mw and 0 <= my < mh else 0
+            v3 = raw_l3[idx] if 0 <= mx < mw and 0 <= my < mh else 0
+            at = raw_attr[idx] if 0 <= mx < mw and 0 <= my < mh else 0x04
+            cb = raw_col[idx] if 0 <= mx < mw and 0 <= my < mh else 0x81
+            if at & 1:
                 v1 |= 0x100
-            if v2 and (at & 2):
+            if at & 2:
                 v2 |= 0x100
             for v in (v1, v2):
                 if v and v not in used_l12_map:
@@ -234,12 +261,12 @@ def pack_map_package(map_id, submap_raw, rom):
             l1_raw16[ty * vw + tx] = used_l12_map[v1] if v1 else 0
             l2_raw16[ty * vw + tx] = used_l12_map[v2] if v2 else 0
             l3[ty * vw + tx] = v3
+            col_buf[ty * vw + tx] = cb
             if v3:
                 used_l3.add(v3)
 
-    assert len(used_l12_16) <= 255, f"Too many unique L12 metatiles ({len(used_l12_16)}) for u8 layer"
-    l1 = bytes(l1_raw16)
-    l2 = bytes(l2_raw16)
+    l1 = b"".join(struct.pack(">H", v) for v in l1_raw16)
+    l2 = b"".join(struct.pack(">H", v) for v in l2_raw16)
     # Build remapped meta_l12 table (index 0 = empty, 1..N = used 9-bit metatiles)
     remapped_meta_l12 = bytearray(8)
     for m16 in used_l12_16:
@@ -312,10 +339,14 @@ def pack_map_package(map_id, submap_raw, rom):
     body.extend(exits_buf)
     align16(body)
 
+    off_col = hdr_size + len(body)
+    body.extend(col_buf)
+    align16(body)
+
     hdr = struct.pack(
-        ">4sHHBBBBHHHHIIIIIIIII8s",
+        ">4sHHBBBBHHHHIIIIIIIIII4s",
         b"CTM0",
-        1,
+        2,
         map_id,
         vw,
         vh,
@@ -334,7 +365,107 @@ def pack_map_package(map_id, submap_raw, rom):
         off_l2,
         off_l3,
         off_exits,
-        b"\x00" * 8,
+        off_col,
+        b"\x00" * 4,
+    )
+    assert len(hdr) == hdr_size
+    return hdr + body
+
+
+def pack_plyrchr_actor(plyr_raw, rom):
+    """
+    Build CTA0 actor package for Crono from PLYRCHR.BIN + ROM.BIN 0x240000 palette.
+    8 frames: S0(6), S1(9), N0(3), N1(H-flip 3), W0(5), W1(8), E0(H-flip 5), E1(H-flip 8).
+    """
+    ts = plyr_raw[0x8000:0xC000]
+    ws = struct.unpack_from("<12H", rom, 0x240000)
+    pal_buf = bytearray(struct.pack(">H", 0))
+    for w in ws:
+        pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))
+    # Colors 13..15: light silver, mid silver, gold highlight
+    for c16 in (0xCE7F, 0x8C63, 0xFFE9):
+        pal_buf.extend(struct.pack(">H", c16))
+
+    frame_specs = [
+        (6, 0), (9, 0),  # S0, S1
+        (3, 0), (3, 1),  # N0, N1
+        (5, 0), (8, 0),  # W0, W1
+        (5, 1), (8, 1),  # E0, E1
+    ]
+
+    unique_tiles = {}
+    tile_list = []
+
+    def get_slot(t_idx, hf, vf):
+        key = (t_idx, hf, vf)
+        if key not in unique_tiles:
+            unique_tiles[key] = len(tile_list)
+            tile_list.append(key)
+        return unique_tiles[key]
+
+    frames_buf = bytearray()
+    for f_idx, flip_x in frame_specs:
+        f = plyr_raw[f_idx * 40 : f_idx * 40 + 40]
+        words = struct.unpack_from("<16H", f, 0)
+        offs = struct.unpack_from("<8b", f, 32)
+        quads = []
+        for col in range(4):
+            dx, dy = offs[col * 2], offs[col * 2 + 1]
+            t_words = [words[col * 2], words[col * 2 + 1], words[col * 2 + 8], words[col * 2 + 9]]
+            for qi, w in enumerate(t_words):
+                t_idx = w & 0x3FF
+                if (t_idx == 0 and w == 0) or t_idx >= 512:
+                    continue
+                hf = ((w >> 14) & 1) ^ flip_x
+                vf = (w >> 15) & 1
+                a_idx = get_slot(t_idx, hf, vf)
+                qx = (1 - (qi & 1)) if flip_x else (qi & 1)
+                qy = qi >> 1
+                ox = ((-dx - 16) if flip_x else dx) + qx * 8
+                oy = dy + qy * 8
+                quads.append((ox, oy, a_idx & 63, a_idx >> 6))
+        assert len(quads) <= 16
+        frames_buf.extend(struct.pack(">B3s", len(quads), b"\x00\x00\x00"))
+        for ox, oy, slot, pg in quads:
+            frames_buf.extend(struct.pack(">bbBB", ox, oy, slot, pg))
+        for _ in range(16 - len(quads)):
+            frames_buf.extend(b"\x00\x00\x00\x00")
+
+    n_pages = max(1, (len(tile_list) + 63) // 64)
+    pages_buf = bytearray(n_pages * 2048)
+    for a_idx, (t_idx, hf, vf) in enumerate(tile_list):
+        page_id = a_idx >> 6
+        slot = a_idx & 63
+        gx, gy = slot & 7, slot >> 3
+        px = snes_4bpp_tile_to_pixels(ts, t_idx, hf, vf)
+        page_off = page_id * 2048
+        for y in range(8):
+            row_off = page_off + (gy * 8 + y) * 32 + gx * 4
+            for x in range(0, 8, 2):
+                pages_buf[row_off + (x >> 1)] = ((px[y * 8 + x] & 0xF) << 4) | (px[y * 8 + x + 1] & 0xF)
+
+    hdr_size = 32
+    body = bytearray()
+    off_pal = hdr_size + len(body)
+    body.extend(pal_buf)
+    align16(body)
+    off_atlas = hdr_size + len(body)
+    body.extend(pages_buf)
+    align16(body)
+    off_frames = hdr_size + len(body)
+    body.extend(frames_buf)
+    align16(body)
+
+    hdr = struct.pack(
+        ">4sHBBIII12s",
+        b"CTA0",
+        1,
+        len(frame_specs),
+        n_pages,
+        off_pal,
+        off_atlas,
+        off_frames,
+        b"\x00" * 12,
     )
     assert len(hdr) == hdr_size
     return hdr + body
@@ -363,7 +494,9 @@ def main():
         rom = f.read()
 
     maps_dir = os.path.join(OUT_NATIVE_DIR, "maps")
+    actors_dir = os.path.join(OUT_NATIVE_DIR, "actors")
     os.makedirs(maps_dir, exist_ok=True)
+    os.makedirs(actors_dir, exist_ok=True)
 
     manifest = build_manifest(rom)
     manifest_path = os.path.join(OUT_NATIVE_DIR, "manifest.ctn")
@@ -371,11 +504,23 @@ def main():
         f.write(manifest)
 
     map_002 = pack_map_package(0x0002, submap_raw, rom)
-    map_002_path = os.path.join(maps_dir, "map_002.ctn")
-    with open(map_002_path, "wb") as f:
+    with open(os.path.join(maps_dir, "map_002.ctn"), "wb") as f:
         f.write(map_002)
 
-    print(f"[CTN0] manifest.ctn: {len(manifest):,d} B | map_002.ctn: {len(map_002):,d} B")
+    map_005 = pack_map_package(0x0005, submap_raw, rom)
+    with open(os.path.join(maps_dir, "map_005.ctn"), "wb") as f:
+        f.write(map_005)
+
+    with open(PLYRCHR_PATH, "rb") as f:
+        plyr_raw = f.read()
+    plyrchr = pack_plyrchr_actor(plyr_raw, rom)
+    with open(os.path.join(actors_dir, "plyrchr.ctn"), "wb") as f:
+        f.write(plyrchr)
+
+    print(
+        f"[CTN0] manifest={len(manifest):,d} B | map_002={len(map_002):,d} B | "
+        f"map_005={len(map_005):,d} B | plyrchr={len(plyrchr):,d} B"
+    )
 
 
 if __name__ == "__main__":
