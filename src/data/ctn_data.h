@@ -20,6 +20,7 @@ typedef struct {
     uint16_t             n_meta_l12;
     uint16_t             n_meta_l3;
     uint16_t             n_exits;
+    uint8_t              sx0, sy0, sx1, sy1;
     uint16_t            *palettes_rgba5551; /* 8 * 16 colors = 128 u16s, 16B aligned */
     uint8_t             *atlas_l12;        /* n_pages_l12 * 2048 B, 16B aligned */
     uint8_t             *atlas_l3;         /* n_pages_l3  * 2048 B, 16B aligned */

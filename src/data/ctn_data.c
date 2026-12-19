@@ -69,6 +69,10 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
     out->n_meta_l12  = hdr->n_meta_l12;
     out->n_meta_l3   = hdr->n_meta_l3;
     out->n_exits     = hdr->n_exits;
+    out->sx0         = hdr->sx0;
+    out->sy0         = hdr->sy0;
+    out->sx1         = hdr->sx1;
+    out->sy1         = hdr->sy1;
     out->palettes_rgba5551 = pal;
     out->atlas_l12   = a12;
     out->atlas_l3    = a3;

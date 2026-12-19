@@ -30,13 +30,8 @@ static bool is_foot_blocked(const ctn_loaded_map_t *map, int px, int py) {
 }
 
 static void find_spawn(const ctn_loaded_map_t *map, uint16_t map_id, int *out_px, int *out_py) {
-    if (map_id == 0x0002) {
-        *out_px = 7 * 16 + 8;
-        *out_py = 6 * 16 + 8;
-        return;
-    }
-    /* Leene Square (0x0005): open plaza south of fountain */
-    int tx = 24, ty = 16;
+    int tx = (map_id == 0x0002) ? 7 : 24;
+    int ty = (map_id == 0x0002) ? 7 : 16;
     if (!is_tile_solid(map, tx, ty)) {
         *out_px = tx * 16 + 8;
         *out_py = ty * 16 + 8;

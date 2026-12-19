@@ -55,7 +55,10 @@ typedef struct __attribute__((packed)) {
     uint32_t off_l3;
     uint32_t off_exits;
     uint32_t off_col; /* vw * vh bytes: bit 7 (0x80) = solid, bit 6 (0x40) = z-plane */
-    uint8_t  pad[4];
+    uint8_t  sx0;     /* scroll_mask left (0x80 = full map) */
+    uint8_t  sy0;
+    uint8_t  sx1;
+    uint8_t  sy1;
 } ctn_map_hdr_t;
 
 /* Big-endian actor package header (32 bytes) */
@@ -94,11 +97,11 @@ typedef struct __attribute__((packed)) {
 } ctn_exit_t;
 
 /* Packed 16-bit quadrant descriptor in quads_l12/quads_l3:
- * [page_id:4][pal:3][prio:1][slot:6][valid:1][unused:1] */
+ * [page_id:5][pal:3][prio:1][slot:6][valid:1] */
 #define CTN_QUAD_VALID(q)   ((q) & 0x0001U)
-#define CTN_QUAD_SLOT(q)    (((q) >> 2) & 0x3FU)
-#define CTN_QUAD_PRIO(q)    (((q) >> 8) & 0x01U)
-#define CTN_QUAD_PAL(q)     (((q) >> 9) & 0x07U)
-#define CTN_QUAD_PAGE(q)    (((q) >> 12) & 0x0FU)
+#define CTN_QUAD_SLOT(q)    (((q) >> 1) & 0x3FU)
+#define CTN_QUAD_PRIO(q)    (((q) >> 7) & 0x01U)
+#define CTN_QUAD_PAL(q)     (((q) >> 8) & 0x07U)
+#define CTN_QUAD_PAGE(q)    (((q) >> 11) & 0x1FU)
 
 #endif

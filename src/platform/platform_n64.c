@@ -13,7 +13,7 @@ typedef struct {
 
 #define ARENA_POOL_TOTAL ( \
     ( 64U * 1024U) + \
-    (256U * 1024U) + \
+    (512U * 1024U) + \
     (512U * 1024U) + \
     (256U * 1024U) + \
     (512U * 1024U) + \
@@ -23,7 +23,7 @@ static uint8_t g_arena_pool[ARENA_POOL_TOTAL] __attribute__((aligned(16)));
 
 static plat_arena_t g_arenas[ARENA_COUNT] = {
     [ARENA_STATE]      = { "state",       64U * 1024U,  NULL, 0 },
-    [ARENA_MAP]        = { "map",        256U * 1024U,  NULL, 0 },
+    [ARENA_MAP]        = { "map",        512U * 1024U,  NULL, 0 },
     [ARENA_ATLAS]      = { "atlas",      512U * 1024U,  NULL, 0 },
     [ARENA_ACTORS]     = { "actors",     256U * 1024U,  NULL, 0 },
     [ARENA_CACHE]      = { "cache",      512U * 1024U,  NULL, 0 },
