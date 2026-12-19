@@ -1,6 +1,7 @@
 #ifndef CT64_N2_SCENE_H
 #define CT64_N2_SCENE_H
 
+#include "../save/sram.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -31,5 +32,6 @@ typedef struct {
 } n2_stats_t;
 
 void n2_run_field(n2_stats_t *out);
+void n2_run_field_from_save(const ct_save_slot_t *slot, n2_stats_t *out);
 
 #endif

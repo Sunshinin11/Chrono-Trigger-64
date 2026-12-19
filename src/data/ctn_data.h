@@ -71,9 +71,16 @@ typedef struct {
     uint8_t  *pixels;       /* width * height CI8, 16B aligned */
 } ctn_loaded_rogo_t;
 
+typedef struct {
+    uint16_t  n_portraits;
+    uint16_t *pal_rgba5551; /* 7 * 16 u16s, 16B aligned */
+    uint8_t  *pixels;       /* 7 * 288 B (24x24 CI4), 16B aligned */
+} ctn_loaded_portraits_t;
+
 bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out);
 bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out);
 bool ctn_load_ui_theme(ctn_loaded_ui_t *out);
 bool ctn_load_rogo(ctn_loaded_rogo_t *out);
+bool ctn_load_portraits(ctn_loaded_portraits_t *out);
 
 #endif

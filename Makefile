@@ -15,7 +15,7 @@ N64_CFLAGS += -O2 -Wall -Wextra -MMD -MP -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
 
 OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/sntp_player.o \
        $(BUILD_DIR)/platform/platform_n64.o $(BUILD_DIR)/platform/logo_n64.o $(BUILD_DIR)/data/ctn_data.o \
-       $(BUILD_DIR)/event/event_vm.o $(BUILD_DIR)/render2d/render2d.o \
+       $(BUILD_DIR)/save/sram.o $(BUILD_DIR)/event/event_vm.o $(BUILD_DIR)/render2d/render2d.o \
        $(BUILD_DIR)/field/n2_scene.o
 
 -include $(OBJS:.o=.d)

@@ -27,9 +27,14 @@ static struct {
 } g_baked;
 
 static const ctn_loaded_ui_t *g_ui;
+static const ctn_loaded_portraits_t *g_ports;
 
 void render2d_set_ui_theme(const ctn_loaded_ui_t *ui) {
     g_ui = ui;
+}
+
+void render2d_set_portraits(const ctn_loaded_portraits_t *ports) {
+    g_ports = ports;
 }
 
 static void bake_layer_pass(const ctn_loaded_map_t *map,
@@ -204,9 +209,9 @@ static void draw_sprites_pass(const ctn_loaded_map_t *map,
     }
 }
 
-static void draw_ui_window_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, int vis_h, render2d_stats_t *stats) {
-    if (!ui || !ui->win_atlas || vis_h <= 0) return;
-    const int full_h = 80; /* 10 tiles * 8 px */
+static void draw_ui_window_box_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, int tw, int th, int vis_h, render2d_stats_t *stats) {
+    if (!ui || !ui->win_atlas || vis_h <= 0 || tw < 2 || th < 2) return;
+    const int full_h = th * 8;
     int y_start = box_y + (full_h - vis_h) / 2;
     int y_end   = y_start + vis_h;
 
@@ -226,22 +231,22 @@ static void draw_ui_window_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, 
     stats->uploads++;
     stats->rdp_cmds++;
 
-    for (int ty = 0; ty < 10; ty++) {
+    for (int ty = 0; ty < th; ty++) {
         int dy0 = box_y + ty * 8;
         int dy1 = dy0 + 8;
         if (dy1 <= y_start || dy0 >= y_end) continue;
         int cy0 = (dy0 < y_start) ? y_start : dy0;
         int cy1 = (dy1 > y_end)   ? y_end   : dy1;
         int t_clip = cy0 - dy0;
-        for (int tx = 0; tx < 32; tx++) {
+        for (int tx = 0; tx < tw; tx++) {
             uint8_t tile;
             if (ty == 0) {
-                tile = (tx == 0) ? 0 : (tx == 31) ? 3 : (uint8_t)(1 + (tx & 1));
-            } else if (ty == 9) {
-                tile = (tx == 0) ? 8 : (tx == 31) ? 11 : (uint8_t)(9 + (tx & 1));
+                tile = (tx == 0) ? 0 : (tx == tw - 1) ? 3 : (uint8_t)(1 + (tx & 1));
+            } else if (ty == th - 1) {
+                tile = (tx == 0) ? 8 : (tx == tw - 1) ? 11 : (uint8_t)(9 + (tx & 1));
             } else if (tx == 0) {
                 tile = (uint8_t)(4 + ((ty & 1) * 2));
-            } else if (tx == 31) {
+            } else if (tx == tw - 1) {
                 tile = (uint8_t)(5 + ((ty & 1) * 2));
             } else {
                 tile = (uint8_t)(12 + (tx & 3) + ((ty & 1) << 2));
@@ -252,6 +257,25 @@ static void draw_ui_window_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, 
             stats->rdp_cmds++;
         }
     }
+}
+
+static void draw_ui_window_rdp(const ctn_loaded_ui_t *ui, int box_x, int box_y, int vis_h, render2d_stats_t *stats) {
+    draw_ui_window_box_rdp(ui, box_x, box_y, 32, 10, vis_h, stats);
+}
+
+static void draw_portrait_rdp(const ctn_loaded_portraits_t *ports, uint8_t idx, int x, int y, render2d_stats_t *stats) {
+    if (!ports || !ports->pixels || idx >= ports->n_portraits) return;
+    rdpq_tex_upload_tlut(ports->pal_rgba5551 + (size_t)idx * 16U, 160, 16);
+    rdpq_set_mode_copy(true);
+    rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_filter(FILTER_POINT);
+    rdpq_mode_dithering(DITHER_NONE_NONE);
+    surface_t psurf = surface_make(ports->pixels + (size_t)idx * 288U, FMT_CI4, 24, 24, 12);
+    rdpq_texparms_t parms = { .palette = 10 };
+    rdpq_tex_upload(TILE0, &psurf, &parms);
+    rdpq_texture_rectangle(TILE0, x, y, x + 24, y + 24, 0, 0);
+    stats->uploads += 2U;
+    stats->rdp_cmds += 7U;
 }
 
 static void draw_ui_text_rdp(const ctn_loaded_ui_t *ui, const char *text, int box_x, int box_y, uint16_t max_chars, render2d_stats_t *stats) {
@@ -376,7 +400,49 @@ void render2d_draw_rogo(const ctn_loaded_rogo_t *rogo, uint8_t fade_alpha) {
     rdpq_detach_show();
 }
 
-void render2d_draw_title(int sel, bool has_save, uint8_t cursor_phase, uint8_t fade_alpha) {
+void render2d_draw_title(int sel, bool has_save, uint32_t frame, uint8_t fade_alpha) {
+    /* Exact sine table from K_NEW3.BIN 0xDC80 for pendulum oscillation */
+    static const int8_t k_pendulum_sin[24] = {
+        6, 6, 5, 5, 4, 3, 2, 1, 0, -1, -2, -3,
+        -4, -5, -5, -6, -6, -6, -5, -5, -4, -3, -2, -1
+    };
+    display_context_t disp = display_get();
+    if (!disp) return;
+
+    rdpq_attach(disp, NULL);
+    rdpq_clear(RGBA32(0, 0, 0, 255));
+
+    /* Swinging pendulum */
+    int swing = (int)k_pendulum_sin[(frame >> 2) % 24U] * 3;
+    rdpq_set_mode_fill(RGBA32(180, 150, 70, 255));
+    rdpq_fill_rectangle(159 + swing / 2, 16, 161 + swing / 2, 52);
+    rdpq_set_fill_color(RGBA32(240, 208, 96, 255));
+    rdpq_fill_rectangle(153 + swing, 50, 167 + swing, 64);
+
+    if (g_ui && g_ui->win_atlas && g_ui->font_atlas) {
+        render2d_stats_t dummy = {0};
+        uint8_t cursor_phase = (uint8_t)((frame >> 4) & 1U);
+        draw_ui_window_box_rdp(g_ui, 64, 128, 24, 9, 72, &dummy);
+        draw_ui_text_rdp(g_ui, "CHRONO TRIGGER", 96, 76, 16, &dummy);
+        draw_ui_text_rdp(g_ui, has_save ? "NEW GAME\nCONTINUE" : "NEW GAME\nCONTINUE (EMPTY)", 108, 134, 64, &dummy);
+        int cy = 144 + (sel ? 16 : 0) + ((cursor_phase & 1U) ? 1 : 0);
+        draw_ui_cursor_rdp(g_ui, 100, cy, &dummy);
+        draw_fade_overlay_rdp(fade_alpha, &dummy);
+    }
+
+    rdpq_sync_pipe();
+    rdpq_detach_show();
+}
+
+void render2d_draw_naming(const char *name, int grid_x, int grid_y, uint8_t cursor_phase, uint8_t fade_alpha) {
+    static const char *k_rows[6] = {
+        "A B C D E F G H I J",
+        "K L M N O P Q R S T",
+        "U V W X Y Z a b c d",
+        "e f g h i j k l m n",
+        "o p q r s t u v w x",
+        "y z 0 1 2 3 4 5 6 7"
+    };
     display_context_t disp = display_get();
     if (!disp) return;
 
@@ -385,12 +451,55 @@ void render2d_draw_title(int sel, bool has_save, uint8_t cursor_phase, uint8_t f
 
     if (g_ui && g_ui->win_atlas && g_ui->font_atlas) {
         render2d_stats_t dummy = {0};
-        /* Draw title header & menu window using original 0x3F9E10 + FONT8.TIM + 0x3F9CF0 */
-        draw_ui_window_rdp(g_ui, 32, 132, 80, &dummy);
-        draw_ui_text_rdp(g_ui, "CHRONO TRIGGER", 96, 68, 16, &dummy);
-        draw_ui_text_rdp(g_ui, has_save ? "NEW GAME\nCONTINUE" : "NEW GAME\nCONTINUE (NO SAVE)", 92, 138, 64, &dummy);
-        int cy = 148 + (sel ? 16 : 0) + ((cursor_phase & 1U) ? 1 : 0);
-        draw_ui_cursor_rdp(g_ui, 84, cy, &dummy);
+        draw_ui_window_box_rdp(g_ui, 32, 16, 32, 7, 56, &dummy);
+        if (g_ports) {
+            draw_portrait_rdp(g_ports, 0, 48, 30, &dummy);
+        }
+        draw_ui_text_rdp(g_ui, "NAME:", 80, 24, 16, &dummy);
+        draw_ui_text_rdp(g_ui, name ? name : "Crono", 128, 24, 16, &dummy);
+        draw_ui_text_rdp(g_ui, "A:Add  B:Del  Start:OK", 80, 42, 32, &dummy);
+
+        draw_ui_window_box_rdp(g_ui, 32, 76, 32, 18, 144, &dummy);
+        for (int r = 0; r < 6; r++) {
+            draw_ui_text_rdp(g_ui, k_rows[r], 48, 82 + r * 18, 32, &dummy);
+        }
+        draw_ui_text_rdp(g_ui, "OK        DEFAULT", 48, 192, 32, &dummy);
+
+        int cx = (grid_y < 6) ? (44 + grid_x * 18) : (grid_x < 5 ? 44 : 116);
+        int cy = (grid_y < 6) ? (88 + grid_y * 18) : 198;
+        draw_ui_cursor_rdp(g_ui, cx, cy + ((cursor_phase & 1U) ? 1 : 0), &dummy);
+        draw_fade_overlay_rdp(fade_alpha, &dummy);
+    }
+
+    rdpq_sync_pipe();
+    rdpq_detach_show();
+}
+
+void render2d_draw_save_slots(int sel, const bool *slot_valid, const char (*slot_names)[8],
+                              const uint16_t *slot_maps, const uint8_t *slot_lvs,
+                              uint8_t cursor_phase, uint8_t fade_alpha) {
+    display_context_t disp = display_get();
+    if (!disp) return;
+
+    rdpq_attach(disp, NULL);
+    rdpq_clear(RGBA32(0, 0, 0, 255));
+
+    if (g_ui && g_ui->win_atlas && g_ui->font_atlas) {
+        render2d_stats_t dummy = {0};
+        draw_ui_window_box_rdp(g_ui, 32, 24, 32, 22, 176, &dummy);
+        draw_ui_text_rdp(g_ui, "SELECT FILE", 48, 28, 32, &dummy);
+        for (int i = 0; i < 3; i++) {
+            char line[48];
+            if (slot_valid && slot_valid[i]) {
+                snprintf(line, sizeof(line), "%d. %s  LV %u  MAP %u",
+                         i + 1, slot_names[i], (unsigned)slot_lvs[i], (unsigned)slot_maps[i]);
+            } else {
+                snprintf(line, sizeof(line), "%d. --- EMPTY ---", i + 1);
+            }
+            draw_ui_text_rdp(g_ui, line, 60, 56 + i * 36, 48, &dummy);
+        }
+        draw_ui_text_rdp(g_ui, "B: Back", 48, 172, 16, &dummy);
+        draw_ui_cursor_rdp(g_ui, 44, 62 + sel * 36 + ((cursor_phase & 1U) ? 1 : 0), &dummy);
         draw_fade_overlay_rdp(fade_alpha, &dummy);
     }
 

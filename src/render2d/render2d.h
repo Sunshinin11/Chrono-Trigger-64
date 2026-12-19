@@ -29,8 +29,13 @@ typedef struct {
 } render2d_dialog_t;
 
 void render2d_set_ui_theme(const ctn_loaded_ui_t *ui);
+void render2d_set_portraits(const ctn_loaded_portraits_t *ports);
 void render2d_draw_rogo(const ctn_loaded_rogo_t *rogo, uint8_t fade_alpha);
-void render2d_draw_title(int sel, bool has_save, uint8_t cursor_phase, uint8_t fade_alpha);
+void render2d_draw_title(int sel, bool has_save, uint32_t frame, uint8_t fade_alpha);
+void render2d_draw_naming(const char *name, int grid_x, int grid_y, uint8_t cursor_phase, uint8_t fade_alpha);
+void render2d_draw_save_slots(int sel, const bool *slot_valid, const char (*slot_names)[8],
+                              const uint16_t *slot_maps, const uint8_t *slot_lvs,
+                              uint8_t cursor_phase, uint8_t fade_alpha);
 void render2d_draw_map_static(const ctn_loaded_map_t *map, int off_x, int off_y, render2d_stats_t *stats);
 void render2d_draw_scene(const ctn_loaded_map_t *map,
                          int off_x,

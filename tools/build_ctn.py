@@ -1222,6 +1222,37 @@ def pack_rogo(rogo_path):
     return hdr + pal_buf + pix
 
 
+def pack_portraits(f8win_path):
+    """Pack 7 party portraits (24x24 CI4 + 16-color RGBA5551 pal each) from IMAI/F8_WIN.TIM into CTP0 v1."""
+    with open(f8win_path, "rb") as f:
+        d = f.read()
+    off = 8
+    cs = struct.unpack_from("<I", d, off)[0]
+    pal_buf = bytearray()
+    for p_idx in range(7):
+        clut_idx = 18 + p_idx
+        for c in range(16):
+            w = struct.unpack_from("<H", d, off + 12 + clut_idx * 32 + c * 2)[0]
+            pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, c != 0)))
+    img_off = off + cs + 12
+    pix_buf = bytearray()
+    for p_idx in range(7):
+        px0 = p_idx * 24
+        py0 = 136
+        for y in range(24):
+            row_off = img_off + (py0 + y) * 128 + (px0 >> 1)
+            for x in range(0, 24, 2):
+                b = d[row_off + (x >> 1)]
+                c0 = b & 0x0F
+                c1 = (b >> 4) & 0x0F
+                pix_buf.append((c0 << 4) | c1)
+    hdr_size = 16
+    off_pal = hdr_size
+    off_pix = hdr_size + len(pal_buf)
+    hdr = struct.pack(">4sHHII", b"CTP0", 1, 7, off_pal, off_pix)
+    return hdr + pal_buf + pix_buf
+
+
 def pack_world_map(world_idx, rom):
     """Pack World Map (world 0..7) into standard CTM0 v3 (map_id=496+world_idx, 96x64 metatiles)."""
     def e3(tbl, idx):
@@ -1428,6 +1459,11 @@ def main():
     ui_pkg = pack_ui_theme(rom, FONT8_PATH)
     with open(os.path.join(OUT_NATIVE_DIR, "ui_theme.ctn"), "wb") as f:
         f.write(ui_pkg)
+
+    f8win_path = os.path.join(ROOT_DIR, "build", "extracted", "IMAI", "F8_WIN.TIM")
+    port_pkg = pack_portraits(f8win_path)
+    with open(os.path.join(OUT_NATIVE_DIR, "portraits.ctn"), "wb") as f:
+        f.write(port_pkg)
 
     print(
         f"[CTN0] manifest={len(manifest):,d} B | ui={len(ui_pkg):,d} B | "

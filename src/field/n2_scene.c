@@ -154,7 +154,7 @@ static uint32_t fnv1a_u32(uint32_t h, uint32_t v) {
     return h;
 }
 
-void n2_run_field(n2_stats_t *out) {
+void n2_run_field_from_save(const ct_save_slot_t *save_slot, n2_stats_t *out) {
     memset(out, 0, sizeof(*out));
     plat_arenas_init();
 
@@ -164,31 +164,39 @@ void n2_run_field(n2_stats_t *out) {
     ctn_loaded_event_t evt;
     ctn_loaded_ui_t ui;
     static evt_vm_t vm;
-    uint16_t map_id = 0x0002;
+    uint16_t map_id = (save_slot && save_slot->magic == CT_SAVE_MAGIC) ? save_slot->map_id : 0x0002;
+    uint8_t init_storyline = (save_slot && save_slot->magic == CT_SAVE_MAGIC) ? save_slot->storyline : 0;
 
     ctn_reset_actors();
     if (!ctn_load_ui_theme(&ui) ||
         !ctn_load_manifest(&man) ||
         !ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
         !ctn_load_map(map_id, &map)) {
-        debugf("[N2] ERROR: failed to load ui/manifest/plyrchr/map_002\n");
-#ifdef N2_AUTO_TEST
-        for (int i = 0; i < 70; i++) debugf("[FLUSH] n2_err_%d\n", i);
-#endif
+        debugf("[N2] ERROR: failed to load ui/manifest/plyrchr/map\n");
         return;
     }
     render2d_set_ui_theme(&ui);
 
     uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
-    if (ctn_load_event(evt_id, &evt)) {
-        evt_vm_init(&vm, &evt, 0); /* New Game starts at storyline 0 */
+    if (map_id < 496U && ctn_load_event(evt_id, &evt)) {
+        evt_vm_init(&vm, &evt, init_storyline);
     } else {
-        evt_vm_init(&vm, NULL, 0);
+        evt_vm_init(&vm, NULL, init_storyline);
+    }
+    if (save_slot && save_slot->magic == CT_SAVE_MAGIC) {
+        memcpy(vm.global_mem, save_slot->global_mem, sizeof(vm.global_mem));
+        vm.global_mem[0] = save_slot->storyline;
     }
     vm.fade_target = 15U; /* default full brightness unless 0xF0 sets otherwise */
 
     int px = 0, py = 0, dir = DIR_S;
-    find_spawn(&map, &vm, &px, &py, &dir);
+    if (save_slot && save_slot->magic == CT_SAVE_MAGIC && (save_slot->px != 0 || save_slot->py != 0)) {
+        px = save_slot->px;
+        py = save_slot->py;
+        dir = save_slot->dir;
+    } else {
+        find_spawn(&map, &vm, &px, &py, &dir);
+    }
     int32_t px_fp = (int32_t)px << 8;
     int32_t py_fp = (int32_t)py << 8;
     uint8_t anim_frame = 0;
@@ -488,4 +496,8 @@ void n2_run_field(n2_stats_t *out) {
         debugf("[FLUSH] 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef %02d\n", i);
     }
 #endif
+}
+
+void n2_run_field(n2_stats_t *out) {
+    n2_run_field_from_save(NULL, out);
 }

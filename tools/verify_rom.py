@@ -20,6 +20,7 @@ EXPECTED_ROMFS_FILES = [
     "native/manifest.ctn",
     "native/ui_theme.ctn",
     "native/rogo.ctn",
+    "native/portraits.ctn",
     "native/maps/map_001.ctn",
     "native/maps/map_002.ctn",
     "native/maps/map_003.ctn",
