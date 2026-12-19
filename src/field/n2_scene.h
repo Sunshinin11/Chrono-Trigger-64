@@ -25,6 +25,9 @@ typedef struct {
     uint16_t end_map_id;
     uint32_t arena_used[6];
     uint32_t arena_cap[6];
+    uint32_t evt_ops_executed;
+    uint32_t evt_ops_unhandled;
+    uint8_t  evt_last_unhandled;
 } n2_stats_t;
 
 void n2_run_field(n2_stats_t *out);

@@ -14,6 +14,7 @@ import struct
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUBMAP_PATH = os.path.join(ROOT_DIR, "build", "extracted", "DATA", "SUBMAP.DAT")
 PLYRCHR_PATH = os.path.join(ROOT_DIR, "build", "extracted", "GAME1", "PLYRCHR.BIN")
+KOKBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "kok.bin")
 ROMBIN_PATH = os.path.join(ROOT_DIR, "build", "romfs", "disc", "rom.bin")
 OUT_NATIVE_DIR = os.path.join(ROOT_DIR, "build", "romfs", "native")
 
@@ -41,6 +42,476 @@ def ct_lz_11_5(src, off):
                 out.append(src[p])
                 p += 1
     return bytes(out)
+
+
+def ct_lz_auto(src, off):
+    csz = struct.unpack_from("<H", src, off)[0]
+    after = off + 2 + csz
+    if after < len(src) and (src[after] & 0xC0):
+        return ct_lz_11_5(src, off)
+    return ct_lz_12_4(src, off)
+
+
+def psx_lz16_unpack(src):
+    out_sz = struct.unpack_from("<I", src, 0)[0]
+    dst = bytearray()
+    ip = 4
+    while len(dst) < out_sz and ip + 2 <= len(src):
+        ctrl = struct.unpack_from("<H", src, ip)[0]
+        ip += 2
+        for b in range(8):
+            if len(dst) >= out_sz or ip + 2 > len(src):
+                break
+            v = struct.unpack_from("<H", src, ip)[0]
+            ip += 2
+            if ctrl & (1 << b):
+                dst.append(v & 0xFF)
+                if len(dst) < out_sz:
+                    dst.append(v >> 8)
+            else:
+                dist = (v >> 5) * 2
+                ln = ((v & 31) + 2) * 2
+                for _ in range(ln):
+                    if len(dst) >= out_sz:
+                        break
+                    dst.append(dst[-dist] if 0 < dist <= len(dst) else 0)
+    return bytes(dst)
+
+
+def load_kok_text_tables(kok_path):
+    with open(kok_path, "rb") as f:
+        kok = psx_lz16_unpack(f.read())
+
+    def load_tab(off, n):
+        res = []
+        for k in range(n):
+            p = struct.unpack_from("<I", kok, off + k * 4)[0] - 0x8009FC00
+            if 0 <= p < len(kok):
+                end = kok.find(0, p)
+                res.append(kok[p:end])
+            else:
+                res.append(b"")
+        return res
+
+    subs_1b = load_tab(0x072760, 82)
+    tab_offs = [0x0730FC, 0x073D58, 0x074A24, 0x075708, 0x076404, 0x0771B4, 0x077EC0, 0x078B8C]
+    tabs_2b = {0xE0 + i: load_tab(off, 255) for i, off in enumerate(tab_offs)}
+    return subs_1b, tabs_2b
+
+
+_PSX_CMAP = {
+    0xBE: "!", 0xBF: "?", 0xC0: "/", 0xC1: ":", 0xC2: '"', 0xC3: "'",
+    0xC4: "-", 0xC5: ".", 0xC6: ",", 0xC7: "...", 0xC8: "(", 0xC9: ")",
+    0xD2: "-", 0xD8: " ",
+}
+
+
+def decode_psx_string(rom, off, subs_1b, tabs_2b):
+    def dec_raw(bs, is_sub=False):
+        out = []
+        i = 0
+        while i < len(bs):
+            v = bs[i]
+            i += 1
+            if v == 0:
+                break
+            elif v in (1, 2):
+                i += 1
+            elif v == 3:
+                if i >= len(bs):
+                    break
+                d = bs[i]
+                i += 1
+                if d == 0:
+                    break
+                if i < len(bs):
+                    i += 1
+            elif 0x21 <= v <= 0x72:
+                tok = dec_raw(subs_1b[v - 0x21], True)
+                if out and out[-1] not in (" ", "\n", "\f", '"', "'", "(", "-"):
+                    out.append(" ")
+                out.append(tok)
+            elif 0xE0 <= v <= 0xE7:
+                if i >= len(bs):
+                    break
+                k = bs[i]
+                i += 1
+                tok = dec_raw(tabs_2b[v][k], True)
+                if out and out[-1] not in (" ", "\n", "\f", '"', "'", "(", "-"):
+                    out.append(" ")
+                out.append(tok)
+            elif 0x80 <= v <= 0x99:
+                if out and out[-1] not in (" ", "\n", "\f", '"', "'", "(", "-") and not is_sub:
+                    # keep words joined inside normal text; space only if previous was dict token
+                    pass
+                out.append(chr(0x41 + v - 0x80))
+            elif 0x9A <= v <= 0xB3:
+                out.append(chr(0x61 + v - 0x9A))
+            elif 0xB4 <= v <= 0xBD:
+                out.append(chr(0x30 + v - 0xB4))
+            elif v in _PSX_CMAP:
+                out.append(_PSX_CMAP[v])
+            elif v == 0x12:
+                i += 1
+            elif v == 0x13:
+                out.append("Crono")
+            elif v == 0x14:
+                out.append("Marle")
+            elif v == 0x15:
+                out.append("Lucca")
+            elif v == 0x16:
+                out.append("Robo")
+            elif v == 0x17:
+                out.append("Frog")
+            elif v == 0x18:
+                out.append("Ayla")
+            elif v == 0x19:
+                out.append("Magus")
+            elif v in (5, 6, 7, 8, 0xF1):
+                out.append("\n")
+            elif v in (9, 10, 11, 12):
+                out.append("\f")
+        return "".join(out)
+
+    # Better spacing: insert space after dict token if next char is alnum
+    def dec_clean(bs):
+        parts = []
+        i = 0
+        prev_was_dict = False
+        while i < len(bs):
+            v = bs[i]
+            i += 1
+            if v == 0:
+                break
+            elif v in (1, 2):
+                i += 1
+            elif v == 3:
+                if i >= len(bs):
+                    break
+                d = bs[i]
+                i += 1
+                if d == 0:
+                    break
+                if i < len(bs):
+                    i += 1
+            elif 0x21 <= v <= 0x72:
+                w = dec_raw(subs_1b[v - 0x21], True)
+                if prev_was_dict and w and w[0] not in ",.!?:;'\"-\n\f)":
+                    parts.append(" ")
+                parts.append(w)
+                prev_was_dict = True
+            elif 0xE0 <= v <= 0xE7:
+                if i >= len(bs):
+                    break
+                k = bs[i]
+                i += 1
+                w = dec_raw(tabs_2b[v][k], True)
+                if prev_was_dict and w and w[0] not in ",.!?:;'\"-\n\f)":
+                    parts.append(" ")
+                parts.append(w)
+                prev_was_dict = True
+            else:
+                if v in (5, 6, 7, 8, 0xF1):
+                    parts.append("\n")
+                    prev_was_dict = False
+                elif v in (9, 10, 11, 12):
+                    parts.append("\f")
+                    prev_was_dict = False
+                elif v == 0x12:
+                    i += 1
+                    prev_was_dict = False
+                elif v in (0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19):
+                    names = {0x13: "Crono", 0x14: "Marle", 0x15: "Lucca", 0x16: "Robo", 0x17: "Frog", 0x18: "Ayla", 0x19: "Magus"}
+                    if prev_was_dict:
+                        parts.append(" ")
+                    parts.append(names[v])
+                    prev_was_dict = True
+                else:
+                    ch = ""
+                    if 0x80 <= v <= 0x99:
+                        ch = chr(0x41 + v - 0x80)
+                    elif 0x9A <= v <= 0xB3:
+                        ch = chr(0x61 + v - 0x9A)
+                    elif 0xB4 <= v <= 0xBD:
+                        ch = chr(0x30 + v - 0xB4)
+                    elif v in _PSX_CMAP:
+                        ch = _PSX_CMAP[v]
+                    if prev_was_dict and ch and ch not in " ,.!?:;'\"-)":
+                        parts.append(" ")
+                    parts.append(ch)
+                    prev_was_dict = False
+        return "".join(parts)
+
+    return dec_clean(rom[off : off + 512])
+
+
+def pack_npc_actor(npc_id, rom):
+    """Build CTA0 actor package for an NPC/PC sprite from ROM.BIN."""
+    ptrs = struct.unpack_from("<7H", rom, 0x24FFE0)
+
+    def get_3b(tab_off, idx):
+        o = 0x240000 + tab_off + idx * 3
+        lo, hi, bank = rom[o], rom[o + 1], rom[o + 2]
+        return ((bank - 0xC0) << 16) | (hi << 8) | lo if bank >= 0xC0 else 0
+
+    bmp_i, asm_i, pal_i, anim_i, sz_fl = rom[0x24F000 + npc_id * 5 : 0x24F000 + npc_id * 5 + 5]
+    bmp_addr = get_3b(ptrs[0], bmp_i)
+    asm_addr = get_3b(ptrs[1], asm_i)
+    pal_addr = 0x240000 + struct.unpack_from("<H", rom, 0x240000 + ptrs[4] + pal_i * 2)[0]
+
+    ts = ct_lz_auto(rom, bmp_addr) if bmp_addr else b""
+    # Assembly frame size depends on size_flags & 3 (tiles_per_frame * 10 bytes)
+    groups_per_frame, tiles_per_group = [(1, 4), (1, 8), (3, 4), (3, 8)][sz_fl & 3]
+    frame_bytes = groups_per_frame * tiles_per_group * 10
+    # Estimate assembly span up to next entry or max 128 frames
+    max_asm_frames = min(128, (len(rom) - asm_addr) // max(1, frame_bytes))
+
+    # Palette (12 colors -> 16-entry RGBA5551)
+    ws = struct.unpack_from("<12H", rom, pal_addr)
+    pal_buf = bytearray(struct.pack(">H", 0))
+    for w in ws:
+        pal_buf.extend(struct.pack(">H", bgr555_to_rgba5551(w, False)))
+    for c16 in (0xCE7F, 0x8C63, 0xFFE9):
+        pal_buf.extend(struct.pack(">H", c16))
+
+    # Try to read S0, S1, N0, N1, W0, W1, E0, E1 from sprite_anim_frame_entries
+    # Facing order in CT: 0=Up(N), 1=Down(S), 2=Left(W), 3=Right(E)
+    anim_ptr0 = 0x240000 + struct.unpack_from("<H", rom, 0x240000 + ptrs[2] + anim_i * 2)[0]
+    anim_ptr1 = 0x240000 + struct.unpack_from("<H", rom, 0x240000 + ptrs[2] + (anim_i + 1) * 2)[0]
+    data_per_facing = max(4, (anim_ptr1 - anim_ptr0) // 4) if anim_ptr1 > anim_ptr0 else 4
+    s0 = rom[anim_ptr0 + data_per_facing * 1] if anim_ptr0 + data_per_facing * 1 < len(rom) else 0
+    s1 = rom[anim_ptr0 + data_per_facing * 1 + 1] if s0 + 1 < max_asm_frames else s0
+    n0 = rom[anim_ptr0 + data_per_facing * 0] if anim_ptr0 < len(rom) else 0
+    n1 = rom[anim_ptr0 + data_per_facing * 0 + 1] if n0 + 1 < max_asm_frames else n0
+    w0 = rom[anim_ptr0 + data_per_facing * 2] if anim_ptr0 + data_per_facing * 2 < len(rom) else 0
+    w1 = rom[anim_ptr0 + data_per_facing * 2 + 1] if w0 + 1 < max_asm_frames else w0
+    e0 = rom[anim_ptr0 + data_per_facing * 3] if anim_ptr0 + data_per_facing * 3 < len(rom) else w0
+    e1 = rom[anim_ptr0 + data_per_facing * 3 + 1] if anim_ptr0 + data_per_facing * 3 + 1 < len(rom) else w1
+
+    def clamp_f(fi):
+        return fi if fi < max_asm_frames else 0
+
+    frame_specs = [
+        (clamp_f(s0), 0), (clamp_f(s1), 0),
+        (clamp_f(n0), 0), (clamp_f(n1), 0),
+        (clamp_f(w0), 0), (clamp_f(w1), 0),
+        (clamp_f(e0), 0), (clamp_f(e1), 0),
+    ]
+
+    unique_tiles = {}
+    tile_list = []
+
+    def get_slot(t_idx, hf, vf):
+        key = (t_idx, hf, vf)
+        if key not in unique_tiles:
+            unique_tiles[key] = len(tile_list)
+            tile_list.append(key)
+        return unique_tiles[key]
+
+    frames_buf = bytearray()
+    for f_idx, flip_x in frame_specs:
+        f = rom[asm_addr + f_idx * frame_bytes : asm_addr + f_idx * frame_bytes + frame_bytes]
+        quads = []
+        # Parse first group (16-bit tiles + 8-bit offsets)
+        n_t = tiles_per_group
+        words = struct.unpack_from(f"<{n_t * 4}H", f, 0)
+        offs = struct.unpack_from(f"<{n_t * 2}b", f, n_t * 8)
+        for col in range(n_t - 1, -1, -1):
+            dx, dy = offs[col * 2], offs[col * 2 + 1]
+            t_words = [words[col * 2], words[col * 2 + 1], words[col * 2 + n_t * 2], words[col * 2 + n_t * 2 + 1]]
+            for qi in range(3, -1, -1):
+                w = t_words[qi]
+                t_idx = w & 0x3FF
+                if t_idx == 0 or t_idx * 32 + 32 > len(ts):
+                    continue
+                hf = ((w >> 14) & 1) ^ flip_x
+                vf = (w >> 15) & 1
+                a_idx = get_slot(t_idx, hf, vf)
+                qx = (1 - (qi & 1)) if flip_x else (qi & 1)
+                qy = qi >> 1
+                ox = ((-dx - 16) if flip_x else dx) + qx * 8
+                oy = dy + qy * 8
+                is_top = 0x80 if dy < -24 else 0
+                if len(quads) < 16:
+                    quads.append((ox, oy, a_idx & 63, (a_idx >> 6) | is_top))
+        frames_buf.extend(struct.pack(">B3s", len(quads), b"\x00\x00\x00"))
+        for ox, oy, slot, pg in quads:
+            frames_buf.extend(struct.pack(">bbBB", ox, oy, slot, pg))
+        for _ in range(16 - len(quads)):
+            frames_buf.extend(b"\x00\x00\x00\x00")
+
+    n_pages = max(1, (len(tile_list) + 63) // 64)
+    pages_buf = bytearray(n_pages * 2048)
+    for a_idx, (t_idx, hf, vf) in enumerate(tile_list):
+        page_id = a_idx >> 6
+        slot = a_idx & 63
+        gx, gy = slot & 7, slot >> 3
+        px = snes_4bpp_tile_to_pixels(ts, t_idx, hf, vf)
+        page_off = page_id * 2048
+        for y in range(8):
+            row_off = page_off + (gy * 8 + y) * 32 + gx * 4
+            for x in range(0, 8, 2):
+                pages_buf[row_off + (x >> 1)] = ((px[y * 8 + x] & 0xF) << 4) | (px[y * 8 + x + 1] & 0xF)
+
+    hdr_size = 32
+    body = bytearray()
+    off_pal = hdr_size + len(body)
+    body.extend(pal_buf)
+    align16(body)
+    off_atlas = hdr_size + len(body)
+    body.extend(pages_buf)
+    align16(body)
+    off_frames = hdr_size + len(body)
+    body.extend(frames_buf)
+    align16(body)
+    hdr = struct.pack(">4sHBBIII12s", b"CTA0", 1, len(frame_specs), n_pages, off_pal, off_atlas, off_frames, b"\x00" * 12)
+    return hdr + body
+
+
+_FIXED_OP_LEN = {
+    0x00: 0, 0x01: 0, 0x02: 2, 0x03: 2, 0x04: 2, 0x05: 2, 0x06: 2, 0x07: 2,
+    0x08: 1, 0x09: 1, 0x0A: 1, 0x0B: 1, 0x0C: 1, 0x0D: 1, 0x0E: 1, 0x0F: 0,
+    0x10: 1, 0x11: 1, 0x12: 4, 0x13: 5, 0x14: 4, 0x15: 4, 0x16: 4, 0x17: 0,
+    0x18: 2, 0x19: 1, 0x1A: 2, 0x1B: 0, 0x1C: 1, 0x1D: 0, 0x1E: 1, 0x1F: 1,
+    0x20: 2, 0x21: 2, 0x22: 2, 0x23: 2, 0x24: 1, 0x25: 1, 0x26: 1, 0x27: 2,
+    0x28: 2, 0x29: 1, 0x2A: 0, 0x2B: 0, 0x2C: 2, 0x2D: 2, 0x2F: 2,
+    0x30: 2, 0x31: 2, 0x32: 0, 0x33: 1, 0x34: 2, 0x35: 2, 0x36: 2, 0x37: 2,
+    0x38: 2, 0x39: 2, 0x3A: 2, 0x3B: 2, 0x3C: 2, 0x3D: 2, 0x3E: 2, 0x3F: 2,
+    0x40: 2, 0x41: 2, 0x42: 2, 0x43: 2, 0x44: 2, 0x45: 2, 0x46: 2, 0x47: 0,
+    0x48: 2, 0x49: 2, 0x4A: 2, 0x4B: 2, 0x4C: 3, 0x4D: 3, 0x4E: 3, 0x4F: 2,
+    0x50: 2, 0x51: 2, 0x52: 2, 0x53: 3, 0x54: 3, 0x55: 3, 0x56: 2, 0x57: 1,
+    0x58: 2, 0x59: 2, 0x5A: 2, 0x5B: 2, 0x5C: 1, 0x5D: 2, 0x5E: 2, 0x5F: 2,
+    0x60: 2, 0x61: 2, 0x62: 1, 0x63: 2, 0x64: 2, 0x65: 2, 0x66: 2, 0x67: 2,
+    0x68: 1, 0x69: 2, 0x6A: 1, 0x6B: 2, 0x6C: 1, 0x6D: 1, 0x6E: 2, 0x6F: 2,
+    0x70: 2, 0x71: 2, 0x72: 2, 0x73: 2, 0x74: 2, 0x75: 2, 0x76: 2, 0x77: 2,
+    0x78: 2, 0x7A: 2, 0x7B: 2, 0x7C: 1, 0x7D: 1, 0x7E: 1, 0x7F: 1,
+    0x80: 1, 0x81: 1, 0x82: 1, 0x83: 1, 0x84: 1, 0x87: 1,
+    0x89: 1, 0x8A: 1, 0x8B: 2, 0x8C: 2, 0x8D: 2, 0x8E: 1, 0x8F: 1,
+    0x90: 1, 0x91: 1, 0x92: 2, 0x94: 2, 0x95: 2, 0x96: 2, 0x97: 2,
+    0x98: 2, 0x99: 2, 0x9A: 2, 0x9C: 2, 0x9D: 2, 0x9E: 2, 0x9F: 2,
+    0xA0: 2, 0xA1: 2, 0xA6: 1, 0xA7: 1, 0xA8: 1, 0xA9: 1,
+    0xAA: 1, 0xAB: 1, 0xAC: 1, 0xAD: 1, 0xAE: 0, 0xAF: 0,
+    0xB0: 0, 0xB1: 0, 0xB2: 0, 0xB3: 1, 0xB4: 1, 0xB5: 1, 0xB6: 1, 0xB7: 1,
+    0xB8: 3, 0xB9: 0, 0xBA: 0, 0xBB: 1, 0xBC: 0, 0xBD: 0,
+    0xC0: 2, 0xC1: 1, 0xC2: 1, 0xC3: 2, 0xC4: 2, 0xC7: 1, 0xC8: 2, 0xC9: 2,
+    0xCA: 1, 0xCB: 1, 0xCC: 2, 0xCD: 1, 0xCE: 1, 0xCF: 2,
+    0xD0: 1, 0xD1: 1, 0xD2: 2, 0xD3: 1, 0xD4: 1, 0xD5: 1, 0xD6: 1, 0xD7: 1,
+    0xD8: 2, 0xD9: 2, 0xDA: 2,
+    0xDC: 5, 0xDD: 4, 0xDE: 4, 0xDF: 4, 0xE0: 4, 0xE1: 4, 0xE2: 0, 0xE3: 1,
+    0xE4: 7, 0xE5: 7, 0xE6: 4, 0xE7: 2, 0xE8: 1, 0xEA: 1, 0xEB: 2, 0xEC: 2,
+    0xED: 0, 0xEE: 0, 0xF0: 1, 0xF2: 0, 0xF3: 0, 0xF4: 1,
+    0xF8: 2, 0xF9: 2, 0xFA: 2, 0xFE: 17,
+}
+
+
+def scene_op_len(sdata, p):
+    op = sdata[p]
+    if op in _FIXED_OP_LEN:
+        return 1 + _FIXED_OP_LEN[op]
+    if p + 1 >= len(sdata):
+        return None
+    if op == 0x2E:
+        m = sdata[p + 1]
+        if m & 0x40:
+            return 6
+        if m & 0x80:
+            return 4 + sdata[p + 3]
+        return 2
+    if op == 0x88:
+        c = sdata[p + 1]
+        if c == 0:
+            return 2
+        if c in (0x20, 0x30):
+            return 4
+        if 0x40 <= c < 0x60:
+            return 5
+        if 0x80 <= c < 0x90:
+            return 3 + sdata[p + 2]
+        return 2
+    if op == 0xF1:
+        return 2 if sdata[p + 1] == 0 else 3
+    if op == 0xFF:
+        m = sdata[p + 1]
+        return 5 if m in (0x90, 0x97) else 2
+    return None
+
+
+def pack_scene_events(scr_id, rom, kok_tables):
+    """Pack CTE0 event package for scene script scr_id. Returns (pkg_bytes, npc_ids_set)."""
+    subs_1b, tabs_2b = kok_tables
+    lo, hi, bank = rom[0x36A000 + scr_id * 3], rom[0x36A000 + scr_id * 3 + 1], rom[0x36A000 + scr_id * 3 + 2]
+    addr = ((bank - 0xC0) << 16) | (hi << 8) | lo
+    raw = ct_lz_auto(rom, addr)
+    n_act = raw[0]
+    hdr_sz = n_act * 32
+    sdata = raw[1 + hdr_sz:]
+
+    actors_be = bytearray()
+    for a in range(n_act):
+        for k in range(16):
+            val = struct.unpack_from("<H", raw, 1 + a * 32 + k * 2)[0]
+            rel = (val - hdr_sz) if val >= hdr_sz else 0xFFFF
+            actors_be.extend(struct.pack(">H", rel & 0xFFFF))
+
+    # Scan script for 0xB8 TextSetTable, 0xBB/0xC0..0xC4/0xC8 max string index, and 0x82 NPC IDs
+    text_table_addr = None
+    max_str_idx = -1
+    npc_ids = set()
+    p = 0
+    while p < len(sdata):
+        op = sdata[p]
+        ln = scene_op_len(sdata, p)
+        if ln is None or p + ln > len(sdata):
+            break
+        if op == 0xB8:
+            t_lo, t_hi, t_bk = sdata[p + 1], sdata[p + 2], sdata[p + 3]
+            if t_bk >= 0xC0:
+                text_table_addr = ((t_bk - 0xC0) << 16) | (t_hi << 8) | t_lo
+        elif op in (0xBB, 0xC0, 0xC1, 0xC2, 0xC3, 0xC4):
+            max_str_idx = max(max_str_idx, sdata[p + 1])
+        elif op == 0x82:
+            npc_ids.add(sdata[p + 1])
+        p += ln
+
+    strings_buf = bytearray()
+    str_offs_be = bytearray()
+    n_strings = (max_str_idx + 1) if (text_table_addr is not None and max_str_idx >= 0) else 0
+    for idx in range(n_strings):
+        ptr = struct.unpack_from("<H", rom, text_table_addr + idx * 2)[0]
+        txt = decode_psx_string(rom, text_table_addr + ptr, subs_1b, tabs_2b)
+        str_offs_be.extend(struct.pack(">I", len(strings_buf)))
+        strings_buf.extend(txt.encode("ascii", errors="replace") + b"\x00")
+
+    hdr_size = 32
+    body = bytearray()
+    off_actors = hdr_size + len(body)
+    body.extend(actors_be)
+    align16(body)
+    off_script = hdr_size + len(body)
+    body.extend(sdata)
+    align16(body)
+    off_str_offs = hdr_size + len(body)
+    body.extend(str_offs_be)
+    align16(body)
+    off_strings = hdr_size + len(body)
+    body.extend(strings_buf)
+    align16(body)
+
+    hdr = struct.pack(
+        ">4sHHHHIIIII",
+        b"CTE0",
+        1,
+        n_act,
+        n_strings,
+        0,
+        len(sdata),
+        off_actors,
+        off_script,
+        off_str_offs,
+        off_strings,
+    )
+    assert len(hdr) == hdr_size
+    return hdr + body, npc_ids
 
 
 def ct_lz_12_4(src, off):
@@ -577,8 +1048,10 @@ def main():
 
     maps_dir = os.path.join(OUT_NATIVE_DIR, "maps")
     actors_dir = os.path.join(OUT_NATIVE_DIR, "actors")
+    events_dir = os.path.join(OUT_NATIVE_DIR, "events")
     os.makedirs(maps_dir, exist_ok=True)
     os.makedirs(actors_dir, exist_ok=True)
+    os.makedirs(events_dir, exist_ok=True)
 
     manifest = build_manifest(rom)
     manifest_path = os.path.join(OUT_NATIVE_DIR, "manifest.ctn")
@@ -599,9 +1072,30 @@ def main():
     with open(os.path.join(actors_dir, "plyrchr.ctn"), "wb") as f:
         f.write(plyrchr)
 
+    kok_tables = load_kok_text_tables(KOKBIN_PATH)
+    all_npcs = set()
+    evt_sizes = {}
+    for scr_id in (323, 324, 27):
+        evt_pkg, npcs = pack_scene_events(scr_id, rom, kok_tables)
+        all_npcs.update(npcs)
+        evt_sizes[scr_id] = len(evt_pkg)
+        with open(os.path.join(events_dir, f"evt_{scr_id:03d}.ctn"), "wb") as f:
+            f.write(evt_pkg)
+
+    for npc_id in sorted(all_npcs):
+        if npc_id < 7:
+            continue
+        try:
+            npc_pkg = pack_npc_actor(npc_id, rom)
+            with open(os.path.join(actors_dir, f"npc_{npc_id:03d}.ctn"), "wb") as f:
+                f.write(npc_pkg)
+        except Exception as e:
+            print(f"[CTN0 WARN] npc_{npc_id:03d} failed: {e}")
+
     print(
         f"[CTN0] manifest={len(manifest):,d} B | map_002={len(map_002):,d} B | "
-        f"map_005={len(map_005):,d} B | plyrchr={len(plyrchr):,d} B"
+        f"map_005={len(map_005):,d} B | plyrchr={len(plyrchr):,d} B | "
+        f"events={evt_sizes} | npcs={len(all_npcs)}"
     )
 
 

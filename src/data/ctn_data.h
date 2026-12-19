@@ -41,8 +41,20 @@ typedef struct {
     const ctn_actor_frame_t *frames;       /* n_frames entries */
 } ctn_loaded_actor_t;
 
+typedef struct {
+    uint16_t        n_actors;
+    uint16_t        n_strings;
+    uint32_t        script_len;
+    const uint16_t *actor_handlers; /* n_actors * 16 u16s */
+    const uint8_t  *script;         /* script_len bytes */
+    const uint32_t *str_offs;       /* n_strings u32s */
+    const char     *strings;        /* null-terminated decoded strings */
+} ctn_loaded_event_t;
+
 bool ctn_load_manifest(ctn_manifest_t *out);
 bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out);
+void ctn_reset_actors(void);
 bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out);
+bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out);
 
 #endif

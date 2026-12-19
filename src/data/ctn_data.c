@@ -86,15 +86,16 @@ bool ctn_load_map(uint16_t map_id, ctn_loaded_map_t *out) {
     return true;
 }
 
+void ctn_reset_actors(void) {
+    plat_arena_reset(ARENA_ACTORS);
+}
+
 bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out) {
     if (!rom_path || !out) return false;
-    plat_arena_reset(ARENA_ACTORS);
 
-    size_t cap = plat_arena_cap(ARENA_ACTORS);
-    /* Reserve up to 32 KiB for raw actor package; rest of ARENA_ACTORS holds aligned pal + atlas */
+    plat_arena_reset(ARENA_CACHE);
     size_t raw_max = 32U * 1024U;
-    if (raw_max > cap) return false;
-    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_ACTORS, raw_max, 16U);
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_CACHE, raw_max, 16U);
     if (!raw) return false;
 
     size_t rd = 0;
@@ -106,9 +107,11 @@ bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out) {
 
     size_t pal_bytes = 16U * sizeof(uint16_t);
     size_t atl_bytes = (size_t)hdr->n_pages * 2048U;
+    size_t frm_bytes = (size_t)hdr->n_frames * sizeof(ctn_actor_frame_t);
     uint16_t *pal = (uint16_t *)plat_arena_alloc(ARENA_ACTORS, pal_bytes, 16U);
     uint8_t  *atl = atl_bytes ? (uint8_t *)plat_arena_alloc(ARENA_ACTORS, atl_bytes, 16U) : NULL;
-    if (!pal || (atl_bytes && !atl)) return false;
+    ctn_actor_frame_t *frm = frm_bytes ? (ctn_actor_frame_t *)plat_arena_alloc(ARENA_ACTORS, frm_bytes, 16U) : NULL;
+    if (!pal || (atl_bytes && !atl) || (frm_bytes && !frm)) return false;
 
     memcpy(pal, raw + hdr->off_pal, pal_bytes);
     data_cache_hit_writeback(pal, pal_bytes);
@@ -116,12 +119,42 @@ bool ctn_load_actor(const char *rom_path, ctn_loaded_actor_t *out) {
         memcpy(atl, raw + hdr->off_atlas, atl_bytes);
         data_cache_hit_writeback(atl, atl_bytes);
     }
+    if (frm_bytes) {
+        memcpy(frm, raw + hdr->off_frames, frm_bytes);
+    }
 
     memset(out, 0, sizeof(*out));
     out->n_frames = hdr->n_frames;
     out->n_pages = hdr->n_pages;
     out->pal_rgba5551 = pal;
     out->atlas = atl;
-    out->frames = (const ctn_actor_frame_t *)(raw + hdr->off_frames);
+    out->frames = frm;
+    return true;
+}
+
+bool ctn_load_event(uint16_t evt_id, ctn_loaded_event_t *out) {
+    if (!out) return false;
+    char path[64];
+    snprintf(path, sizeof(path), "rom:/native/events/evt_%03u.ctn", (unsigned)evt_id);
+
+    size_t raw_max = 64U * 1024U;
+    uint8_t *raw = (uint8_t *)plat_arena_alloc(ARENA_MAP, raw_max, 16U);
+    if (!raw) return false;
+
+    size_t rd = 0;
+    if (!plat_read_file(path, raw, raw_max, &rd)) return false;
+    if (rd < sizeof(ctn_event_hdr_t)) return false;
+
+    const ctn_event_hdr_t *hdr = (const ctn_event_hdr_t *)raw;
+    if (hdr->magic != CTN_EVENT_MAGIC || hdr->version != 1) return false;
+
+    memset(out, 0, sizeof(*out));
+    out->n_actors       = hdr->n_actors;
+    out->n_strings      = hdr->n_strings;
+    out->script_len     = hdr->script_len;
+    out->actor_handlers = (const uint16_t *)(raw + hdr->off_actors);
+    out->script         = (const uint8_t *)(raw + hdr->off_script);
+    out->str_offs       = (const uint32_t *)(raw + hdr->off_str_offs);
+    out->strings        = (const char *)(raw + hdr->off_strings);
     return true;
 }

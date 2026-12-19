@@ -1,0 +1,447 @@
+#include "event_vm.h"
+#include <libdragon.h>
+#include <stdio.h>
+#include <string.h>
+
+static const ctn_loaded_actor_t *load_cached_npc(evt_vm_t *vm, uint8_t npc_id) {
+    if (npc_id < 7) return NULL;
+    for (uint8_t i = 0; i < vm->npc_cache_count; i++) {
+        if (vm->npc_cache_ids[i] == npc_id) {
+            return &vm->npc_cache_data[i];
+        }
+    }
+    if (vm->npc_cache_count >= EVT_MAX_NPC_CACHE) return NULL;
+
+    char path[64];
+    snprintf(path, sizeof(path), "rom:/native/actors/npc_%03u.ctn", (unsigned)npc_id);
+    uint8_t idx = vm->npc_cache_count;
+    if (!ctn_load_actor(path, &vm->npc_cache_data[idx])) {
+        return NULL;
+    }
+    vm->npc_cache_ids[idx] = npc_id;
+    vm->npc_cache_count++;
+    return &vm->npc_cache_data[idx];
+}
+
+static uint16_t get_handler(const evt_vm_t *vm, uint8_t actor_idx, uint8_t h_idx) {
+    if (!vm->evt || actor_idx >= vm->evt->n_actors || h_idx >= 16) return 0xFFFFU;
+    return vm->evt->actor_handlers[(size_t)actor_idx * 16U + h_idx];
+}
+
+static bool eval_cmp(int32_t lhs, int32_t rhs, uint8_t cmp) {
+    switch (cmp) {
+        case 0: return lhs == rhs;
+        case 1: return lhs != rhs;
+        case 2: return lhs > rhs;
+        case 3: return lhs < rhs;
+        case 4: return lhs >= rhs;
+        case 5: return lhs <= rhs;
+        case 6: return (lhs & rhs) != 0;
+        case 7: return (lhs & rhs) == 0;
+        default: return false;
+    }
+}
+
+static int op_operand_len(const uint8_t *s, uint32_t p, uint32_t len) {
+    static const int8_t fixed[256] = {
+        /* 00 */ 0, 0, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 0,
+        /* 10 */ 1, 1, 4, 5, 4, 4, 4, 0, 2, 1, 2, 0, 1, 0, 1, 1,
+        /* 20 */ 2, 2, 2, 2, 1, 1, 1, 2, 2, 1, 0, 0, 2, 2,-1, 2,
+        /* 30 */ 2, 2, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+        /* 40 */ 2, 2, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 3, 3, 3, 2,
+        /* 50 */ 2, 2, 2, 3, 3, 3, 2, 1, 2, 2, 2, 2, 1, 2, 2, 2,
+        /* 60 */ 2, 2, 1, 2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 1, 2, 2,
+        /* 70 */ 2, 2, 2, 2, 2, 2, 2, 2, 2,-1, 2, 2, 1, 1, 1, 1,
+        /* 80 */ 1, 1, 1, 1, 1,-1,-1, 1,-1, 1, 1, 2, 2, 2, 1, 1,
+        /* 90 */ 1, 1, 2,-1, 2, 2, 2, 2, 2, 2, 2,-1, 2, 2, 2, 2,
+        /* A0 */ 2, 2,-1,-1,-1,-1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
+        /* B0 */ 0, 0, 0, 1, 1, 1, 1, 1, 3, 0, 0, 1, 0, 0,-1,-1,
+        /* C0 */ 2, 1, 1, 2, 2,-1,-1, 1, 2, 2, 1, 1, 2, 1, 1, 2,
+        /* D0 */ 1, 1, 2, 1, 1, 1, 1, 1, 2, 2, 2,-1, 5, 4, 4, 4,
+        /* E0 */ 4, 4, 0, 1, 7, 7, 4, 2, 1,-1, 1, 2, 2, 0, 0,-1,
+        /* F0 */ 1,-1, 0, 0, 1,-1,-1,-1, 2, 2, 2,-1,-1,-1,17,-1
+    };
+    uint8_t op = s[p];
+    if (fixed[op] >= 0) return fixed[op];
+    if (op == 0x2E && p + 2 < len) {
+        uint8_t m = s[p + 1];
+        if (m & 0x40) return 5;
+        if (m & 0x80) return (p + 3 < len) ? (3 + s[p + 3]) : 3;
+        return 1;
+    }
+    if (op == 0x88 && p + 2 < len) {
+        uint8_t c = s[p + 1];
+        if (c == 0) return 1;
+        if (c == 0x20 || c == 0x30) return 3;
+        if (c >= 0x40 && c < 0x60) return 4;
+        if (c >= 0x80 && c < 0x90) return (p + 2 < len) ? (2 + s[p + 2]) : 2;
+        return 1;
+    }
+    if (op == 0xF1 && p + 1 < len) {
+        return (s[p + 1] == 0) ? 1 : 2;
+    }
+    if (op == 0xFF && p + 1 < len) {
+        uint8_t m = s[p + 1];
+        return (m == 0x90 || m == 0x97) ? 4 : 1;
+    }
+    return 0;
+}
+
+static void step_actor(evt_vm_t *vm, uint8_t ai, int player_x, int player_y, uint8_t player_facing) {
+    evt_actor_t *a = &vm->actors[ai];
+    const uint8_t *s = vm->evt->script;
+    uint32_t slen = vm->evt->script_len;
+
+    /* Advance active movement */
+    if (a->move_steps > 0) {
+        a->x += a->move_dx;
+        a->y += a->move_dy;
+        a->move_steps--;
+        a->anim_frame = (uint8_t)(((a->move_steps >> 3) & 1U));
+        return;
+    }
+
+    if (!a->script_enabled || a->pc >= slen) return;
+    if (a->wait_ticks > 0) {
+        a->wait_ticks--;
+        return;
+    }
+    if (a->yielding) {
+        a->yielding = false;
+        return;
+    }
+
+    for (int budget = 0; budget < 64 && a->pc < slen; budget++) {
+        uint32_t p = a->pc;
+        uint8_t op = s[p];
+        int oplen = op_operand_len(s, p, slen);
+        if (p + 1U + (uint32_t)oplen > slen) {
+            a->script_enabled = false;
+            return;
+        }
+        vm->ops_executed++;
+        const uint8_t *arg = &s[p + 1];
+        uint32_t next_pc = p + 1U + (uint32_t)oplen;
+
+        switch (op) {
+            case 0x00:
+            case 0x01:
+                a->script_enabled = false;
+                return;
+
+            case 0xB0:
+            case 0xB1:
+            case 0xB2:
+                a->pc = (uint16_t)next_pc;
+                a->yielding = true;
+                return;
+
+            case 0xAD:
+                a->wait_ticks = arg[0];
+                a->pc = (uint16_t)next_pc;
+                return;
+            case 0xB9: a->wait_ticks = 4;  a->pc = (uint16_t)next_pc; return;
+            case 0xBA: a->wait_ticks = 8;  a->pc = (uint16_t)next_pc; return;
+            case 0xBC: a->wait_ticks = 16; a->pc = (uint16_t)next_pc; return;
+            case 0xBD: a->wait_ticks = 32; a->pc = (uint16_t)next_pc; return;
+
+            case 0x02: case 0x03: case 0x04:
+            case 0x05: case 0x06: case 0x07: {
+                uint8_t tgt = arg[0] >> 1;
+                uint8_t fn  = arg[1] & 0x0FU;
+                if (tgt < EVT_MAX_ACTORS) {
+                    uint16_t hp = get_handler(vm, tgt, fn);
+                    if (hp < slen) {
+                        vm->actors[tgt].pc = hp;
+                        vm->actors[tgt].script_enabled = true;
+                        vm->actors[tgt].wait_ticks = 0;
+                        vm->actors[tgt].yielding = false;
+                    }
+                }
+                break;
+            }
+
+            case 0x0B: {
+                uint8_t tgt = arg[0] >> 1;
+                if (tgt < EVT_MAX_ACTORS) vm->actors[tgt].script_enabled = false;
+                break;
+            }
+            case 0x0C: {
+                uint8_t tgt = arg[0] >> 1;
+                if (tgt < EVT_MAX_ACTORS) vm->actors[tgt].script_enabled = true;
+                break;
+            }
+
+            case 0x82: /* Load NPC */
+                a->npc_id = arg[0];
+                a->is_pc = false;
+                a->sprite = load_cached_npc(vm, a->npc_id);
+                a->visible = (a->sprite != NULL);
+                a->solid = true;
+                break;
+
+            case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D:
+            case 0x80: case 0x81: case 0x83:
+                /* Party PCs handled natively by player controller in N3 */
+                a->is_pc = true;
+                a->visible = false;
+                a->solid = false;
+                break;
+
+            case 0x8B: /* Set tile coords */
+                a->x = (int16_t)(arg[0] * 16 + 8);
+                a->y = (int16_t)(arg[1] * 16 + 15);
+                break;
+            case 0x8C:
+            case 0x8D: /* Set pixel coords */
+                a->x = (int16_t)(arg[0] * 8);
+                a->y = (int16_t)(arg[1] * 8);
+                break;
+
+            case 0x0F: a->facing = 1; break; /* N */
+            case 0x17: a->facing = 0; break; /* S */
+            case 0x1B: a->facing = 2; break; /* W */
+            case 0x1D: a->facing = 3; break; /* E */
+            case 0x1E: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 1; break;
+            case 0x1F: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 0; break;
+            case 0x25: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 2; break;
+            case 0x26: if ((arg[0] >> 1) < EVT_MAX_ACTORS) vm->actors[arg[0] >> 1].facing = 3; break;
+            case 0x24: { /* Face player */
+                int dx = player_x - a->x;
+                int dy = player_y - a->y;
+                if (dx * dx > dy * dy) a->facing = (dx < 0) ? 2 : 3;
+                else a->facing = (dy < 0) ? 1 : 0;
+                (void)player_facing;
+                break;
+            }
+
+            case 0x89: a->speed = arg[0]; break;
+            case 0x84: a->solid = (arg[0] != 0); break;
+            case 0x90: a->visible = true; break;
+            case 0x91: a->visible = false; break;
+
+            case 0x96: { /* Move dir (arg[0] = dir? or steps) */
+                static const int8_t ddx[4] = {0, 0, -1, 1};
+                static const int8_t ddy[4] = {1, -1, 0, 0};
+                uint8_t dir = arg[0] & 3U;
+                /* SNES facing: 0=N, 1=S, 2=W, 3=E -> map to 0=S,1=N,2=W,3=E */
+                uint8_t f = (dir == 0) ? 1 : (dir == 1) ? 0 : dir;
+                a->facing = f;
+                a->move_dx = ddx[f];
+                a->move_dy = ddy[f];
+                a->move_steps = (uint16_t)arg[1] * 4U;
+                a->pc = (uint16_t)next_pc;
+                return;
+            }
+
+            case 0x10: /* skip forward */
+                next_pc = p + 1U + (uint32_t)arg[0];
+                break;
+            case 0x11: /* back */
+                next_pc = (p + 1U >= (uint32_t)arg[0]) ? (p + 1U - (uint32_t)arg[0]) : 0;
+                break;
+            case 0x12: {
+                int32_t lhs = (int32_t)vm->local_vars[arg[0] & 63U];
+                if (eval_cmp(lhs, (int32_t)arg[1], arg[2] & 7U)) {
+                    next_pc = p + 4U + (uint32_t)arg[3];
+                }
+                break;
+            }
+            case 0x16: {
+                uint16_t idx = (uint16_t)arg[0] + ((arg[2] & 0x80U) ? 0x100U : 0U);
+                int32_t lhs = (int32_t)vm->global_mem[idx & (EVT_GLOBAL_MEM_SZ - 1U)];
+                if (eval_cmp(lhs, (int32_t)arg[1], arg[2] & 0x7FU)) {
+                    next_pc = p + 4U + (uint32_t)arg[3];
+                }
+                break;
+            }
+            case 0x18: { /* sif storyline < arg[0] */
+                if (vm->global_mem[0] < arg[0]) {
+                    next_pc = p + 2U + (uint32_t)arg[1];
+                }
+                break;
+            }
+            case 0x1A: {
+                if (a->result == arg[0]) {
+                    next_pc = p + 2U + (uint32_t)arg[1];
+                }
+                break;
+            }
+
+            case 0x48: /* Set local var */
+                vm->local_vars[arg[1] & 63U] = arg[0];
+                break;
+            case 0x4A: /* Set global 16-bit */
+            case 0x4F: /* Set local/global 8-bit */
+                vm->global_mem[arg[1] & (EVT_GLOBAL_MEM_SZ - 1U)] = arg[0];
+                break;
+            case 0xA6: case 0xAE:
+                break;
+            case 0x4E: { /* Set global byte */
+                uint16_t addr = (uint16_t)arg[0] | ((uint16_t)arg[1] << 8);
+                vm->global_mem[addr & (EVT_GLOBAL_MEM_SZ - 1U)] = arg[2];
+                break;
+            }
+            case 0x75: /* Increment global byte or set flag */
+            case 0x76:
+            case 0x77:
+                vm->global_mem[arg[0] & (EVT_GLOBAL_MEM_SZ - 1U)] = arg[1];
+                break;
+
+            case 0xB8: /* TextSetTable (already pre-decoded in CTE0) */
+                break;
+
+            case 0xBB:
+            case 0xC1:
+            case 0xC2: {
+                uint8_t sidx = arg[0];
+                if (sidx < vm->evt->n_strings) {
+                    uint32_t soff = vm->evt->str_offs[sidx];
+                    vm->dialog_active   = true;
+                    vm->dialog_pos      = (op == 0xC1) ? 1 : (op == 0xC2) ? 2 : 0;
+                    vm->dialog_actor    = (int16_t)ai;
+                    vm->dialog_text     = vm->evt->strings + soff;
+                    vm->dialog_page_off = 0;
+                    a->pc = (uint16_t)next_pc;
+                    return;
+                }
+                break;
+            }
+
+            case 0xC0:
+            case 0xC3:
+            case 0xC4: {
+                uint8_t sidx = arg[0];
+                if (sidx < vm->evt->n_strings) {
+                    uint32_t soff = vm->evt->str_offs[sidx];
+                    vm->dialog_active   = true;
+                    vm->dialog_pos      = (op == 0xC3) ? 1 : (op == 0xC4) ? 2 : 0;
+                    vm->dialog_actor    = (int16_t)ai;
+                    vm->dialog_text     = vm->evt->strings + soff;
+                    vm->dialog_page_off = 0;
+                    a->result = 0;
+                    a->pc = (uint16_t)next_pc;
+                    return;
+                }
+                break;
+            }
+
+            case 0x08: case 0x09: case 0x0A: case 0x0D: case 0x0E:
+            case 0x7E: case 0x87: case 0x8A: case 0x8E:
+            case 0xAA: case 0xAB: case 0xAC: case 0xB3: case 0xB4: case 0xB5: case 0xB6: case 0xB7:
+            case 0xE3: case 0xE8: case 0xEA: case 0xEB: case 0xEC: case 0xED: case 0xEE:
+            case 0xF0: case 0xF1: case 0xF2: case 0xF3: case 0x33:
+                /* Valid non-blocking visual/audio/anim ops in N3 */
+                break;
+
+            default:
+                vm->ops_unhandled++;
+                vm->last_unhandled_op = op;
+                break;
+        }
+        a->pc = (uint16_t)next_pc;
+    }
+}
+
+void evt_vm_init(evt_vm_t *vm, const ctn_loaded_event_t *evt, uint8_t storyline) {
+    memset(vm, 0, sizeof(*vm));
+    vm->evt = evt;
+    vm->global_mem[0] = storyline;
+    if (!evt) return;
+
+    uint16_t n = evt->n_actors < EVT_MAX_ACTORS ? evt->n_actors : EVT_MAX_ACTORS;
+    for (uint16_t i = 0; i < n; i++) {
+        evt_actor_t *a = &vm->actors[i];
+        a->used = true;
+        a->speed = 1;
+        uint16_t init_pc = get_handler(vm, (uint8_t)i, 0);
+        if (init_pc < evt->script_len) {
+            a->pc = init_pc;
+            a->script_enabled = true;
+        }
+    }
+
+    /* Run initial actor setup ticks so NPCs spawn immediately on frame 0 */
+    for (int pass = 0; pass < 4; pass++) {
+        for (uint16_t i = 0; i < n; i++) {
+            step_actor(vm, (uint8_t)i, 0, 0, 0);
+        }
+    }
+}
+
+void evt_vm_tick(evt_vm_t *vm, int player_x, int player_y, uint8_t player_facing, bool btn_a_pressed) {
+    if (!vm || !vm->evt) return;
+
+    if (vm->dialog_active) {
+        if (btn_a_pressed) {
+            /* Advance to next '\f' page or close dialogue */
+            const char *cur = vm->dialog_text + vm->dialog_page_off;
+            const char *ff = strchr(cur, '\f');
+            if (ff) {
+                vm->dialog_page_off = (uint16_t)((ff - vm->dialog_text) + 1);
+            } else {
+                vm->dialog_active = false;
+                vm->dialog_text = NULL;
+                vm->dialog_page_off = 0;
+            }
+        }
+        return;
+    }
+
+    uint16_t n = vm->evt->n_actors < EVT_MAX_ACTORS ? vm->evt->n_actors : EVT_MAX_ACTORS;
+    for (uint16_t i = 0; i < n; i++) {
+        if (vm->actors[i].used) {
+            step_actor(vm, (uint8_t)i, player_x, player_y, player_facing);
+        }
+    }
+}
+
+bool evt_vm_interact(evt_vm_t *vm, int player_x, int player_y, uint8_t player_facing) {
+    if (!vm || !vm->evt || vm->dialog_active) return false;
+
+    static const int8_t fdx[4] = {0, 0, -16, 16};
+    static const int8_t fdy[4] = {16, -16, 0, 0};
+    int tx = player_x + fdx[player_facing & 3U];
+    int ty = player_y + fdy[player_facing & 3U];
+
+    int best_i = -1;
+    int best_d2 = 26 * 26;
+    uint16_t n = vm->evt->n_actors < EVT_MAX_ACTORS ? vm->evt->n_actors : EVT_MAX_ACTORS;
+    for (uint16_t i = 0; i < n; i++) {
+        const evt_actor_t *a = &vm->actors[i];
+        if (!a->used || !a->visible) continue;
+        uint16_t talk_pc = get_handler(vm, (uint8_t)i, 1);
+        if (talk_pc >= vm->evt->script_len) continue;
+        int dx = a->x - tx;
+        int dy = a->y - ty;
+        int d2 = dx * dx + dy * dy;
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best_i = (int)i;
+        }
+    }
+
+    if (best_i < 0) return false;
+    evt_actor_t *a = &vm->actors[best_i];
+    uint16_t talk_pc = get_handler(vm, (uint8_t)best_i, 1);
+    a->pc = talk_pc;
+    a->script_enabled = true;
+    a->wait_ticks = 0;
+    a->yielding = false;
+    step_actor(vm, (uint8_t)best_i, player_x, player_y, player_facing);
+    return true;
+}
+
+bool evt_vm_is_blocked(const evt_vm_t *vm, int px, int py) {
+    if (!vm) return false;
+    for (int i = 0; i < EVT_MAX_ACTORS; i++) {
+        const evt_actor_t *a = &vm->actors[i];
+        if (!a->used || !a->visible || !a->solid) continue;
+        int dx = px - a->x;
+        int dy = py - a->y;
+        if (dx > -12 && dx < 12 && dy > -10 && dy < 10) {
+            return true;
+        }
+    }
+    return false;
+}

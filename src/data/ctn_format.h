@@ -104,4 +104,20 @@ typedef struct __attribute__((packed)) {
 #define CTN_QUAD_PAL(q)     (((q) >> 8) & 0x07U)
 #define CTN_QUAD_PAGE(q)    (((q) >> 11) & 0x1FU)
 
+#define CTN_EVENT_MAGIC 0x43544530U /* "CTE0" */
+
+/* Big-endian event package header (32 bytes) */
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t n_actors;
+    uint16_t n_strings;
+    uint16_t reserved;
+    uint32_t script_len;
+    uint32_t off_actors;
+    uint32_t off_script;
+    uint32_t off_str_offs;
+    uint32_t off_strings;
+} ctn_event_hdr_t;
+
 #endif

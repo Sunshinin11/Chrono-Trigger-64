@@ -1,6 +1,7 @@
 #include "n2_scene.h"
 #include "../platform/platform.h"
 #include "../data/ctn_data.h"
+#include "../event/event_vm.h"
 #include "../render2d/render2d.h"
 
 #include <libdragon.h>
@@ -98,8 +99,11 @@ void n2_run_field(n2_stats_t *out) {
     ctn_manifest_t man;
     ctn_loaded_actor_t crono;
     ctn_loaded_map_t map;
+    ctn_loaded_event_t evt;
+    static evt_vm_t vm;
     uint16_t map_id = 0x0002;
 
+    ctn_reset_actors();
     if (!ctn_load_manifest(&man) ||
         !ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
         !ctn_load_map(map_id, &map)) {
@@ -108,6 +112,13 @@ void n2_run_field(n2_stats_t *out) {
         for (int i = 0; i < 70; i++) debugf("[FLUSH] n2_err_%d\n", i);
 #endif
         return;
+    }
+
+    uint16_t evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
+    if (ctn_load_event(evt_id, &evt)) {
+        evt_vm_init(&vm, &evt, 6);
+    } else {
+        evt_vm_init(&vm, NULL, 6);
     }
 
     int px = 0, py = 0;
@@ -165,35 +176,73 @@ void n2_run_field(n2_stats_t *out) {
 
         if (switch_map) {
             map_id = (map_id == 0x0002) ? 0x0005 : 0x0002;
-            if (!ctn_load_map(map_id, &map)) break;
+            ctn_reset_actors();
+            if (!ctn_load_actor("rom:/native/actors/plyrchr.ctn", &crono) ||
+                !ctn_load_map(map_id, &map)) break;
+            evt_id = (map_id < man.hdr->num_maps) ? man.maps[map_id].evt_id : 0;
+            if (ctn_load_event(evt_id, &evt)) {
+                evt_vm_init(&vm, &evt, 6);
+            } else {
+                evt_vm_init(&vm, NULL, 6);
+            }
             find_spawn(&map, map_id, &px, &py);
             dir = DIR_S;
             walk_ticks = 0;
         }
 
-        if (dx != 0 || dy != 0) {
-            if (dy > 0) dir = DIR_S;
-            else if (dy < 0) dir = DIR_N;
-            else if (dx < 0) dir = DIR_W;
-            else if (dx > 0) dir = DIR_E;
+        (void)held;
+        (void)inp;
+        bool press_a = btn.a != 0;
+#ifdef N2_AUTO_TEST
+        press_a = false;
+#endif
+        evt_vm_tick(&vm, px, py, (uint8_t)dir, press_a);
 
-            if (dx != 0 && !is_foot_blocked(&map, px + dx, py)) px += dx;
-            if (dy != 0 && !is_foot_blocked(&map, px, py + dy)) py += dy;
-            walk_ticks++;
+        if (!vm.dialog_active) {
+            if (press_a) {
+                evt_vm_interact(&vm, px, py, (uint8_t)dir);
+            }
+            if (dx != 0 || dy != 0) {
+                if (dy > 0) dir = DIR_S;
+                else if (dy < 0) dir = DIR_N;
+                else if (dx < 0) dir = DIR_W;
+                else if (dx > 0) dir = DIR_E;
+
+                if (dx != 0 && !is_foot_blocked(&map, px + dx, py) &&
+                    (!evt_vm_is_blocked(&vm, px + dx, py) || evt_vm_is_blocked(&vm, px, py))) px += dx;
+                if (dy != 0 && !is_foot_blocked(&map, px, py + dy) &&
+                    (!evt_vm_is_blocked(&vm, px, py + dy) || evt_vm_is_blocked(&vm, px, py))) py += dy;
+                walk_ticks++;
+            } else {
+                walk_ticks = 0;
+            }
         } else {
             walk_ticks = 0;
         }
 
         compute_camera(&map, px, py, &cam_x, &cam_y, &off_x, &off_y);
 
-        render2d_sprite_t sp = {
+        render2d_sprite_t sprites[32];
+        uint16_t n_sprites = 0;
+        sprites[n_sprites++] = (render2d_sprite_t){
             .actor = &crono,
             .x = (int16_t)px,
             .y = (int16_t)py,
             .frame = (uint8_t)(dir * 2 + ((walk_ticks >> 3) & 1U)),
         };
+        for (int ai = 0; ai < EVT_MAX_ACTORS && n_sprites < 32; ai++) {
+            const evt_actor_t *ea = &vm.actors[ai];
+            if (!ea->used || !ea->visible || !ea->sprite) continue;
+            sprites[n_sprites++] = (render2d_sprite_t){
+                .actor = ea->sprite,
+                .x = ea->x,
+                .y = ea->y,
+                .frame = (uint8_t)(ea->facing * 2U + (ea->anim_frame & 1U)),
+            };
+        }
 
-        render2d_draw_scene(&map, off_x, off_y, &sp, &last_stats);
+        const char *dlg = vm.dialog_active && vm.dialog_text ? (vm.dialog_text + vm.dialog_page_off) : NULL;
+        render2d_draw_scene_ex(&map, off_x, off_y, sprites, n_sprites, dlg, vm.dialog_pos, &last_stats);
         frames++;
 
         state_hash = fnv1a_u32(state_hash, (uint32_t)map_id);
@@ -248,13 +297,16 @@ void n2_run_field(n2_stats_t *out) {
     out->end_cam_x = (int16_t)cam_x;
     out->end_cam_y = (int16_t)cam_y;
     out->end_map_id = map_id;
+    out->evt_ops_executed = vm.ops_executed;
+    out->evt_ops_unhandled = vm.ops_unhandled;
+    out->evt_last_unhandled = vm.last_unhandled_op;
     for (int i = 0; i < ARENA_COUNT; i++) {
         out->arena_used[i] = (uint32_t)plat_arena_used((plat_arena_id_t)i);
         out->arena_cap[i]  = (uint32_t)plat_arena_cap((plat_arena_id_t)i);
     }
 
 #ifdef N2_AUTO_TEST
-    debugf("[N2] frames=%lu logic_fps=%.2f draw_fps=%.2f work_avg_ms=%.3f work_worst_ms=%.3f wall_avg_ms=%.3f over16=%lu uploads=%lu cmds=%lu tiles=%lu fb_hash=0x%08lX state_hash=0x%08lX end=(map=%u,px=%d,py=%d,cam=%d,%d)\n",
+    debugf("[N2] frames=%lu logic_fps=%.2f draw_fps=%.2f work_avg_ms=%.3f work_worst_ms=%.3f wall_avg_ms=%.3f over16=%lu uploads=%lu cmds=%lu tiles=%lu fb_hash=0x%08lX state_hash=0x%08lX end=(map=%u,px=%d,py=%d,cam=%d,%d) evt_ops=%lu unimpl=%lu last_unimpl=0x%02X\n",
            (unsigned long)out->frames,
            out->logic_fps, out->draw_fps,
            out->avg_ms, out->worst_ms, out->wall_avg_ms,
@@ -266,7 +318,10 @@ void n2_run_field(n2_stats_t *out) {
            (unsigned long)out->state_hash,
            (unsigned)out->end_map_id,
            (int)out->end_px, (int)out->end_py,
-           (int)out->end_cam_x, (int)out->end_cam_y);
+           (int)out->end_cam_x, (int)out->end_cam_y,
+           (unsigned long)out->evt_ops_executed,
+           (unsigned long)out->evt_ops_unhandled,
+           (unsigned)out->evt_last_unhandled);
     debugf("[N2_ARENAS] state=%lu/%lu map=%lu/%lu atlas=%lu/%lu actors=%lu/%lu cache=%lu/%lu diag=%lu/%lu\n",
            (unsigned long)out->arena_used[0], (unsigned long)out->arena_cap[0],
            (unsigned long)out->arena_used[1], (unsigned long)out->arena_cap[1],

@@ -25,5 +25,13 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
                          int off_y,
                          const render2d_sprite_t *sprite,
                          render2d_stats_t *stats);
+void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
+                            int off_x,
+                            int off_y,
+                            const render2d_sprite_t *sprites,
+                            uint16_t n_sprites,
+                            const char *dialog_text,
+                            uint8_t dialog_pos,
+                            render2d_stats_t *stats);
 
 #endif

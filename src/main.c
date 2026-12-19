@@ -11,6 +11,8 @@
 #include "field/n1_scene.h"
 #include "field/n2_scene.h"
 
+void ct64_play_intro_logo(void);
+
 typedef enum {
     SCR_TITLE = 0,
     SCR_N2_DIAG,
@@ -29,7 +31,7 @@ static n1_stats_t         g_n1;
 static n2_stats_t         g_n2;
 
 static const char *k_title_items[] = {
-    "N2: Native Field + Crono (60fps)",
+    "N3: Native Field + NPCs + Events (60fps)",
     "N1: Native Crono's Room (60fps)",
     "Marco 2.4: Playable Field (KOK)",
     "Marco 2.3: KOK AOT First Frame",
@@ -180,6 +182,9 @@ int main(void) {
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
     joypad_init();
+#if !defined(N2_AUTO_TEST) && !defined(N1_AUTO_TEST) && !defined(N3_AUTO_TEST)
+    ct64_play_intro_logo();
+#endif
     audio_init(22050, 4);
     mixer_init(16);
     video_register_codec(&mpeg1_codec);
@@ -335,7 +340,12 @@ int main(void) {
                          (unsigned long)(g_n2.arena_used[2] / 1024),
                          (unsigned long)(g_n2.arena_used[3] / 1024));
                 graphics_draw_text(disp, 16, 136, line);
-                graphics_draw_text(disp, 16, 156, "Controls: D-Pad/Stick Move  L/R: Map");
+                snprintf(line, sizeof(line), "EvtOps: %lu  Unimpl: %lu (0x%02X)",
+                         (unsigned long)g_n2.evt_ops_executed,
+                         (unsigned long)g_n2.evt_ops_unhandled,
+                         (unsigned)g_n2.evt_last_unhandled);
+                graphics_draw_text(disp, 16, 152, line);
+                graphics_draw_text(disp, 16, 170, "D-Pad/Stick: Move  A: Talk  L/R: Map");
             }
             graphics_draw_text(disp, 16, 212, "A: Re-run   B/Start: Title");
         } else if (screen == SCR_N1_DIAG) {

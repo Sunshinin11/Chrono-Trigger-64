@@ -119,6 +119,12 @@ static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y,
     const ctn_loaded_actor_t *act = sp->actor;
     const ctn_actor_frame_t *fr = &act->frames[sp->frame];
 
+    if (act->pal_rgba5551) {
+        rdpq_tex_upload_tlut(act->pal_rgba5551, 128, 16);
+        stats->uploads++;
+        stats->rdp_cmds++;
+    }
+
     rdpq_set_mode_copy(true);
     rdpq_mode_tlut(TLUT_RGBA16);
     rdpq_mode_filter(FILTER_POINT);
@@ -149,11 +155,110 @@ static void draw_actor_sprite(const render2d_sprite_t *sp, int off_x, int off_y,
     }
 }
 
-void render2d_draw_scene(const ctn_loaded_map_t *map,
-                         int off_x,
-                         int off_y,
-                         const render2d_sprite_t *sprite,
-                         render2d_stats_t *stats) {
+static void draw_sprites_pass(const ctn_loaded_map_t *map,
+                              const render2d_sprite_t *sprites,
+                              uint16_t n_sprites,
+                              int off_x, int off_y,
+                              uint8_t target_prio,
+                              render2d_stats_t *stats) {
+    if (!sprites || n_sprites == 0) return;
+    uint8_t order[32];
+    uint16_t cnt = n_sprites < 32U ? n_sprites : 32U;
+    for (uint16_t i = 0; i < cnt; i++) order[i] = (uint8_t)i;
+    for (uint16_t i = 1; i < cnt; i++) {
+        uint8_t k = order[i];
+        int16_t ky = sprites[k].y;
+        int j = (int)i - 1;
+        while (j >= 0 && sprites[order[j]].y > ky) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = k;
+    }
+
+    for (uint16_t i = 0; i < cnt; i++) {
+        const render2d_sprite_t *sp = &sprites[order[i]];
+        if (!sp->actor || !sp->actor->atlas) continue;
+        int sx = off_x + (int)sp->x;
+        int sy = off_y + (int)sp->y;
+        if (sx < -32 || sx >= 352 || sy < -32 || sy >= 272) continue;
+
+        uint8_t p_top = 2U;
+        uint8_t p_bot = 2U;
+        if (map->collision) {
+            int tx = (int)sp->x >> 4;
+            int ty = (int)sp->y >> 4;
+            if (tx >= 0 && tx < (int)map->vw && ty >= 0 && ty < (int)map->vh) {
+                uint8_t cb = map->collision[ty * (int)map->vw + tx];
+                if (cb & 0x20U) p_top = 3U;
+                if (cb & 0x40U) p_bot = 3U;
+            }
+        }
+        draw_actor_sprite(sp, off_x, off_y, p_top == target_prio, p_bot == target_prio, stats);
+    }
+}
+
+static void draw_dialog_window_rdp(int box_y) {
+    rdpq_set_mode_fill(RGBA32(215, 222, 235, 255));
+    rdpq_fill_rectangle(16, box_y, 304, box_y + 68);
+    rdpq_set_fill_color(RGBA32(24, 38, 96, 255));
+    rdpq_fill_rectangle(18, box_y + 2, 302, box_y + 66);
+    rdpq_set_fill_color(RGBA32(12, 20, 56, 255));
+    rdpq_fill_rectangle(20, box_y + 4, 300, box_y + 64);
+}
+
+static void draw_dialog_text_cpu(surface_t *disp, const char *text, int box_y) {
+    if (!text) return;
+    graphics_set_color(graphics_make_color(245, 248, 255, 255), 0);
+    int line = 0;
+    int col = 0;
+    char buf[40];
+    const char *p = text;
+    while (*p && *p != '\f' && line < 4) {
+        if (*p == '\n') {
+            buf[col] = '\0';
+            graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
+            line++;
+            col = 0;
+            p++;
+            continue;
+        }
+        if (col >= 33) {
+            int split = col;
+            while (split > 0 && buf[split - 1] != ' ') split--;
+            if (split > 10) {
+                buf[split - 1] = '\0';
+                graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
+                line++;
+                int rem = col - split;
+                memmove(buf, buf + split, (size_t)rem);
+                col = rem;
+            } else {
+                buf[col] = '\0';
+                graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
+                line++;
+                col = 0;
+            }
+            if (line >= 4) break;
+        }
+        buf[col++] = *p++;
+    }
+    if (col > 0 && line < 4) {
+        buf[col] = '\0';
+        graphics_draw_text(disp, 26, box_y + 10 + line * 13, buf);
+    }
+    graphics_set_color(graphics_make_color(255, 225, 110, 255), 0);
+    graphics_draw_text(disp, 286, box_y + 52, "A");
+}
+
+void render2d_draw_scene_ex(const ctn_loaded_map_t *map,
+                            int off_x,
+                            int off_y,
+                            const render2d_sprite_t *sprites,
+                            uint16_t n_sprites,
+                            const char *dialog_text,
+                            uint8_t dialog_pos,
+                            render2d_stats_t *stats) {
     render2d_stats_t local;
     if (!stats) stats = &local;
     memset(stats, 0, sizeof(*stats));
@@ -170,27 +275,10 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
     rdpq_clear(RGBA32(0, 0, 0, 255));
     stats->rdp_cmds += 2U;
 
-    /* Upload all 8 map palettes (0..127) and optional actor palette (128..143) */
+    /* Upload all 8 map palettes (0..127) */
     rdpq_tex_upload_tlut(map->palettes_rgba5551, 0, 128);
     stats->uploads++;
     stats->rdp_cmds++;
-    if (sprite && sprite->actor && sprite->actor->pal_rgba5551) {
-        rdpq_tex_upload_tlut(sprite->actor->pal_rgba5551, 128, 16);
-        stats->uploads++;
-        stats->rdp_cmds++;
-    }
-
-    uint8_t spr_prio_top = 2U;
-    uint8_t spr_prio_bot = 2U;
-    if (sprite && map->collision) {
-        int tx = (int)sprite->x >> 4;
-        int ty = (int)sprite->y >> 4;
-        if (tx >= 0 && tx < (int)map->vw && ty >= 0 && ty < (int)map->vh) {
-            uint8_t cb = map->collision[ty * (int)map->vw + tx];
-            if (cb & 0x20U) spr_prio_top = 3U;
-            if (cb & 0x40U) spr_prio_bot = 3U;
-        }
-    }
 
     int cur_pass = -1;
     int cur_key  = -1;
@@ -203,21 +291,19 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         int y = off_y + (int)t->y0;
         if (x + 8 <= 0 || x >= 320 || y + 8 <= 0 || y >= 240) continue;
 
-        /* Draw BelowL2AboveL1 (2) sprite parts after L1(p0) and before L2(p1)/L1(p1) */
         uint32_t t_pass = R2D_PASS(t->meta);
-        if (!drew_p2 && t_pass >= 3U && sprite) {
-            draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+        if (!drew_p2 && t_pass >= 3U && n_sprites > 0) {
+            draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 2U, stats);
             drew_p2 = true;
             cur_pass = -1;
             cur_key  = -1;
         }
-        /* Draw AboveAll (3) sprite parts after L2(p1)/L1(p1) and before L3(p1) */
-        if (!drew_p3 && t_pass >= 5U && sprite) {
+        if (!drew_p3 && t_pass >= 5U && n_sprites > 0) {
             if (!drew_p2) {
-                draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+                draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 2U, stats);
                 drew_p2 = true;
             }
-            draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 3U, spr_prio_bot == 3U, stats);
+            draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 3U, stats);
             drew_p3 = true;
             cur_pass = -1;
             cur_key  = -1;
@@ -247,18 +333,38 @@ void render2d_draw_scene(const ctn_loaded_map_t *map,
         draw_clipped_8x8(x, y, (int)t->s0, (int)t->t0, stats);
     }
 
-    if (!drew_p2 && sprite) {
-        draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 2U, spr_prio_bot == 2U, stats);
+    if (!drew_p2 && n_sprites > 0) {
+        draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 2U, stats);
     }
-    if (!drew_p3 && sprite) {
-        draw_actor_sprite(sprite, off_x, off_y, spr_prio_top == 3U, spr_prio_bot == 3U, stats);
+    if (!drew_p3 && n_sprites > 0) {
+        draw_sprites_pass(map, sprites, n_sprites, off_x, off_y, 3U, stats);
+    }
+
+    int box_y = (dialog_pos == 1) ? 14 : 158;
+    if (dialog_text && dialog_text[0]) {
+        draw_dialog_window_rdp(box_y);
+        stats->rdp_cmds += 3U;
     }
 
     rdpq_sync_pipe();
-    rdpq_detach_show();
+    if (dialog_text && dialog_text[0]) {
+        rdpq_detach();
+        draw_dialog_text_cpu(disp, dialog_text, box_y);
+        display_show(disp);
+    } else {
+        rdpq_detach_show();
+    }
     stats->work_ticks = get_ticks() - t_work0;
     stats->rdp_cmds += 2U;
     stats->fb_addr = (uint32_t)(uintptr_t)disp->buffer;
+}
+
+void render2d_draw_scene(const ctn_loaded_map_t *map,
+                         int off_x,
+                         int off_y,
+                         const render2d_sprite_t *sprite,
+                         render2d_stats_t *stats) {
+    render2d_draw_scene_ex(map, off_x, off_y, sprite, sprite ? 1U : 0U, NULL, 0U, stats);
 }
 
 void render2d_draw_map_static(const ctn_loaded_map_t *map, int off_x, int off_y, render2d_stats_t *stats) {

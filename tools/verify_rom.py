@@ -50,6 +50,13 @@ EXPECTED_ROMFS_FILES = [
     "native/maps/map_002.ctn",
     "native/maps/map_005.ctn",
     "native/actors/plyrchr.ctn",
+    "native/events/evt_323.ctn",
+    "native/events/evt_324.ctn",
+    "native/events/evt_027.ctn",
+    "intro/dragon1.sprite",
+    "intro/dragon2.sprite",
+    "intro/dragon3.sprite",
+    "intro/dragon4.sprite",
 ]
 
 

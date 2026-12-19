@@ -15,8 +15,8 @@ N64_CFLAGS += -O2 -Wall -Wextra -MMD -MP -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
 
 OBJS = $(BUILD_DIR)/main.o $(BUILD_DIR)/psx_lz16.o $(BUILD_DIR)/psx_snes_bridge.o $(BUILD_DIR)/sntp_player.o \
        $(BUILD_DIR)/psx_aot_rt.o $(BUILD_DIR)/slus_aot.o \
-       $(BUILD_DIR)/platform/platform_n64.o $(BUILD_DIR)/data/ctn_data.o \
-       $(BUILD_DIR)/render2d/render2d.o $(BUILD_DIR)/field/n1_scene.o \
+       $(BUILD_DIR)/platform/platform_n64.o $(BUILD_DIR)/platform/logo_n64.o $(BUILD_DIR)/data/ctn_data.o \
+       $(BUILD_DIR)/event/event_vm.o $(BUILD_DIR)/render2d/render2d.o $(BUILD_DIR)/field/n1_scene.o \
        $(BUILD_DIR)/field/n2_scene.o
 
 -include $(OBJS:.o=.d)
@@ -37,8 +37,13 @@ build/generated/slus_aot.c:
 
 ct64.z64: $(BUILD_DIR)/ct64.elf $(BUILD_DIR)/ct64.dfs $(BUILD_DIR)/ct64.msym
 
+LOGO_SPRITES = $(patsubst assets/intro/%.png,$(N64_MKDFS_ROOT)/intro/%.sprite,$(wildcard assets/intro/*.png))
+$(N64_MKDFS_ROOT)/intro/%.sprite: assets/intro/%.png
+	@mkdir -p $(dir $@)
+	$(N64_MKSPRITE) -o $(dir $@) $<
+
 DFS_MEDIA := $(sort $(wildcard $(N64_MKDFS_ROOT)/* $(N64_MKDFS_ROOT)/*/* $(N64_MKDFS_ROOT)/*/*/*))
-$(BUILD_DIR)/ct64.dfs: $(DSOS) $(DFS_MEDIA)
+$(BUILD_DIR)/ct64.dfs: $(DSOS) $(LOGO_SPRITES) $(DFS_MEDIA)
 
 $(BUILD_DIR)/ct64.externs: $(DSOS)
 	@mkdir -p $(dir $@)
