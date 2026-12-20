@@ -129,6 +129,7 @@ static inline void ct_swr(uint32_t addr, uint32_t val) {
 void ct_native_call(uint32_t addr);
 void ct_unresolved_call(uint32_t addr);
 void ct_cmp_trace(uint32_t a0, uint32_t a1);
+void ct_endclamp(uint32_t a0, uint32_t a1);
 void ct_rom_trace(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t s4, uint32_t ra);   /* CT_DIAG_CMP */
 void ct_loop_tick(uint32_t pc);   /* CT_DIAG_LOOP: PC dos desvios para tras mais executados */
 void ct_native_init(void);

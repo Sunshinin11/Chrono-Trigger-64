@@ -245,14 +245,21 @@ void ct_unres_dump(void) {
                    (unsigned long)s_unres_tab[i].n, (unsigned long)s_unres_tab[i].ra);
 }
 #endif
+void ct_endclamp(uint32_t a0, uint32_t a1) {
+    if (a1 != 0x8002E309U) return;
+    uint16_t p = (uint16_t)ct_rd16(a0), e = (uint16_t)ct_rd16(a1), d = (uint16_t)(p - e);
+    if (d != 0 && d <= 16) { ct_wr16(a0, e);
+#ifdef CT_DIAG_CMP
+        debugf("[ENDCLAMP] ptr=%04X -> end=%04X\n", (unsigned)p, (unsigned)e);
+#endif
+    }
+}
+
 void ct_rom_trace(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t s4, uint32_t ra) {
     debugf("[ROMREQ] a0=%08lX a1=%08lX a2=%08lX a3=%08lX sp16=%08lX ra=%08lX F=%lu\n", (unsigned long)a0, (unsigned long)a1, (unsigned long)a2, (unsigned long)a3, (unsigned long)s4, (unsigned long)ra, (unsigned long)g_ct_dbg_frames);
 }
 
 void ct_cmp_trace(uint32_t a0, uint32_t a1) {
-#ifndef CT_NO_ENDCLAMP
-    if (a1 == 0x8002E309U) { uint16_t p = (uint16_t)ct_rd16(a0), e = (uint16_t)ct_rd16(a1); uint16_t d = (uint16_t)(p - e); if (d != 0 && d <= 16) { ct_wr16(a0, e); debugf("[ENDCLAMP] ptr=%04X -> end=%04X\n", (unsigned)p, (unsigned)e); } }
-#endif
     static int n;
     if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U && n < 400) { n++;
         debugf("[CMP] #%d ptr=%04X end=%04X F=%lu\n", n, (unsigned)ct_rd16(a0), (unsigned)ct_rd16(a1), (unsigned long)g_ct_dbg_frames); }
@@ -264,6 +271,7 @@ void ct_cmp_trace(uint32_t a0, uint32_t a1) {
 void ct_loop_tick(uint32_t pc) {
     static uint32_t n;
     if ((++n & 0x1FFFFFU) == 0) debugf("[LOOP] pc=0x%08lX n=%lu frames=%lu t=%lu ms\n", (unsigned long)pc, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)get_ticks_ms());
+    if ((n & 0x1FFFFFU) == 0) { debugf("[PPU]"); for (uint32_t i = 0; i < 0x40; i++) debugf("%s%02X", (i & 15) ? "" : " ", (unsigned)ct_rd8(0x80030100U + i)); debugf("\n"); }
     if ((n & 0x1FFFFFU) == 0)
         debugf("[LOOP2] s2=%08lX s3=%08lX s1=%08lX cnt=%02X f=%02X sp28=%04X end=%04X src0=%02X%02X%02X%02X%02X%02X%02X%02X d=%02X%02X%02X%02X\n", (unsigned long)g_ct_regs.r[18], (unsigned long)g_ct_regs.r[19], (unsigned long)g_ct_regs.r[17],
                (unsigned)ct_rd8(0x8002E30BU), (unsigned)ct_rd8(0x1F8003D3U | 0x80000000U), (unsigned)ct_rd16(g_ct_regs.r[29] + 28U), (unsigned)ct_rd16(0x8002E309U),
@@ -577,6 +585,24 @@ void ct_native_call(uint32_t addr) {
                 }
             }
             r[2] = ot;
+            break;
+        }
+        case 0x80055F8CU: /* setaddr(prim, addr): so o encadeamento (24 bits baixos) */
+            ct_wr32(r[4], (ct_rd32(r[4]) & 0xFF000000U) | (r[5] & 0x00FFFFFFU));
+            break;
+        case 0x80055FBCU: /* termPrim(prim): fim de lista da OT */
+            ct_wr32(r[4], ct_rd32(r[4]) | 0x00FFFFFFU);
+            break;
+        case 0x800532DCU: { /* ClearImage(rect, r, g, b): preenche o retangulo da VRAM */
+            int16_t vx = (int16_t)ct_rd16(r[4] + 0), vy = (int16_t)ct_rd16(r[4] + 2);
+            int16_t vw = (int16_t)ct_rd16(r[4] + 4), vh = (int16_t)ct_rd16(r[4] + 6);
+            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
+                static uint8_t row[2048];
+                uint16_t px = (uint16_t)(((r[5] & 0xFFU) >> 3) | (((r[6] & 0xFFU) >> 3) << 5) | (((r[7] & 0xFFU) >> 3) << 10));
+                for (int i = 0; i < vw; i++) { row[i * 2] = (uint8_t)(px & 0xFF); row[i * 2 + 1] = (uint8_t)(px >> 8); }
+                for (int y = 0; y < vh; y++) hal_gfx_load_vram(vx, vy + y, vw, 1, row);
+            }
+            r[2] = 0;
             break;
         }
         case 0x80055F0CU: { /* AddPrim(ot_entry, prim) */
