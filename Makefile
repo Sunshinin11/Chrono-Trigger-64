@@ -1,5 +1,5 @@
 BUILD_DIR = build/obj
-N64_INST ?= C:/msys64/pyrite64-sdk
+N64_INST ?= /opt/libdragon
 export N64_INST
 LIBDRAGON_PREVIEW = 2
 
@@ -104,13 +104,27 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/kok_native_7.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 
+NATIVE_OBJS += $(NATIVE_BUILD)/movie_native.o $(NATIVE_BUILD)/mc_read_native.o
+ifndef FIELD_ONLY
+NATIVE_OBJS += $(foreach o,minigame_native_0 minigame_native_1 minigame_native_2 minigame_native_3,$(NATIVE_BUILD)/$(o).o)
+else
+NATIVE_OBJS += $(NATIVE_BUILD)/field_stubs.o
+endif
+
+build/field_stubs.c: build/generated/ct_indirect_dispatch.c tools/gen_field_stubs.py
+	python3 -I tools/gen_field_stubs.py $< $@
+
+$(NATIVE_BUILD)/field_stubs.o: build/field_stubs.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(NATIVE_BUILD)/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DCT_NATIVE_FIELD -Isrc -c $< -o $@
 
 $(NATIVE_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DCT_NATIVE_FIELD -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+	$(CC) $(patsubst -O2,-Os,$(CFLAGS)) -DCT_NATIVE_FIELD -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
 
 $(BUILD_DIR)/ct64_native.elf: $(NATIVE_OBJS)
 
