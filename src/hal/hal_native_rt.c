@@ -245,6 +245,10 @@ void ct_unres_dump(void) {
                    (unsigned long)s_unres_tab[i].n, (unsigned long)s_unres_tab[i].ra);
 }
 #endif
+void ct_rom_trace(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t s4, uint32_t ra) {
+    debugf("[ROMREQ] a0=%08lX a1=%08lX a2=%08lX a3=%08lX sp16=%08lX ra=%08lX F=%lu\n", (unsigned long)a0, (unsigned long)a1, (unsigned long)a2, (unsigned long)a3, (unsigned long)s4, (unsigned long)ra, (unsigned long)g_ct_dbg_frames);
+}
+
 void ct_cmp_trace(uint32_t a0, uint32_t a1) {
     static int n;
     if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U && n < 400) { n++;
