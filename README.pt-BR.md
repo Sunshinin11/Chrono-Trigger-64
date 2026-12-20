@@ -56,6 +56,7 @@ Para o alvo do campo nativo (`make ct64_native.z64`):
 - `EXTRA_CFLAGS="-DCT_DEV_FMV_SECS=N"` — corta toda cutscene depois de N segundos (só testes).
 - `EXTRA_CFLAGS="-DCT_BOOT_FIELD"` — pula o FMV de abertura e entra no campo (mapa `0x0002`) depois do init normal, (pula o FMV de abertura).
 - `CT_DIAG_OT`, `CT_DIAG_UNRES`, `CT_DIAG_CALLS`, `CT_DIAG_SPU`, `CT_DIAG_PRIM` — diagnósticos opcionais de chamadas, primitivas e SPU.
+- `CT_DIAG_FNPROF`, `CT_DIAG_RDP`, `CT_DIAG_SLOW`, `CT_DIAG_MODE`, `CT_DIAG_NOMIX` — profilers opcionais (tempo próprio por função, tempos de RDP/mixer, chamadas lentas, trocas de modo). O custo da tela de título é dominado pelo mixer do SPU (rodadas do mixer libdragon) e por ~1000 sprites 8x8 por quadro.
 
 Cutscenes: rode `python3 tools/convert_fmv.py` (precisa de `ffmpeg` e `audioconv64`) antes do `make`; ele gera `build/romfs/movie/` a partir do seu próprio disco extraído. Nada do disco é commitado.
 

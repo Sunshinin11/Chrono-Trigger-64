@@ -1,3 +1,6 @@
+#ifndef CT_AUDIO_RATE
+#define CT_AUDIO_RATE 44100
+#endif
 #include <libdragon.h>
 #ifdef CT_NATIVE_FIELD
 #include "hal/hal_native_rt.h"
@@ -24,7 +27,7 @@ int main(void) {
     ct64_play_intro_logo();
     debugf("[BOOT] intro_done\n");
 
-    audio_init(44100, 4);
+    audio_init(CT_AUDIO_RATE, 4);
     mixer_init(24);
     video_register_codec(&mpeg1_codec);
 

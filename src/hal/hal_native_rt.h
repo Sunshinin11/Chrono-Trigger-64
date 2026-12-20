@@ -132,6 +132,12 @@ void ct_native_init(void);
 void ct_native_boot_kok_field(void);
 void ct_dev_enter_field(void);
 void ct_dev_log_mode(void);
+#ifdef CT_DIAG_FNPROF
+typedef struct { uint32_t addr, t0; } ct_prof_guard_t;
+ct_prof_guard_t ct_prof_enter(uint32_t addr);
+void ct_prof_leave(ct_prof_guard_t *g);
+void ct_prof_dump(void);
+#endif
 
 /* jmpbuf support for setjmp/longjmp in KOK */
 typedef struct {

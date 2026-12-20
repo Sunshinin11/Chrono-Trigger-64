@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 ct_state_t g_ct;
+uint32_t   g_ct_dbg_frames;
 uint8_t    g_ct_active_ovl = CT_OVL_KOK;
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
@@ -69,7 +70,13 @@ static void ot_diag_dump(void) {
 }
 #endif
 static void ot_submit_and_draw(uint32_t ot_addr) {
+#ifdef CT_DIAG_RDP
+    uint32_t _t0 = TICKS_READ();
+#endif
     ct_spu_update();
+#ifdef CT_DIAG_RDP
+    uint32_t _t1 = TICKS_READ();
+#endif
     hal_gfx_begin_frame();
 #ifdef CT_DIAG_OT
     s_ot_calls++;
@@ -90,8 +97,8 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
             s_ot_nodes++; s_ot_codes[code]++;
 #endif
 #ifdef CT_DIAG_PRIM
-            { static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
-              if (fc >= 40 && fc <= 41) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
+            { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
+              if (g_ct_dbg_frames == 1100 && dbgn++ < 70) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -169,8 +176,14 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #ifdef CT_DIAG_OT
     s_ot_steps = (uint32_t)safety; if (safety >= 4096) s_ot_safety++;
 #endif
+#ifdef CT_DIAG_RDP
+    uint32_t _t2 = TICKS_READ();
+#endif
     hal_gfx_end_frame();
     s_draw_us = hal_gfx_last_draw_us();
+#ifdef CT_DIAG_RDP
+    { static uint32_t k; if ((++k % 60) == 0) debugf("[OTT] spu=%lu walk=%lu end=%lu us\n", (unsigned long)((_t1-_t0)/47), (unsigned long)((_t2-_t1)/47), (unsigned long)((TICKS_READ()-_t2)/47)); }
+#endif
 }
 
 static int s_kok_trace = 0;
@@ -216,8 +229,46 @@ void ct_calls_dump(void) {
         if (s_call_tab[i].n > 50) debugf("[CALLS] 0x%08lX n=%lu\n", (unsigned long)s_call_tab[i].addr, (unsigned long)s_call_tab[i].n);
 }
 #endif
+#ifdef CT_DIAG_SLOW
+static void ct_native_call_impl(uint32_t addr);
 void ct_native_call(uint32_t addr) {
+    uint32_t t0 = TICKS_READ();
+    ct_native_call_impl(addr);
+    uint32_t dt = TICKS_READ() - t0;
+    static int n;
+    extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames > 250 && dt > TICKS_FROM_US(3000) && n < 40) { n++; debugf("[SLOW] %08lX %lu us ra=%08lX\n", (unsigned long)addr, (unsigned long)(dt / 47), (unsigned long)g_ct_regs.r[31]); }
+}
+static void ct_native_call_impl(uint32_t addr) {
+#elif defined(CT_DIAG_PROF)
+static void ct_native_call_impl(uint32_t addr);
+static struct { uint32_t a, n; uint64_t t; } s_pf[512];
+void ct_native_call(uint32_t addr) {
+    extern uint32_t g_ct_dbg_frames;
+    uint32_t t0 = TICKS_READ();
+    ct_native_call_impl(addr);
+    if (g_ct_dbg_frames > 300) {
+        uint32_t h = (addr * 2654435761u) >> 23;
+        while (s_pf[h].a && s_pf[h].a != addr) h = (h + 1) & 511;
+        s_pf[h].a = addr; s_pf[h].n++; s_pf[h].t += TICKS_READ() - t0;
+        static uint32_t k; if (addr == 0x800536BCU && (++k % 40) == 0) {
+            for (int j = 0; j < 8; j++) { int b = -1; uint64_t bt = 0; for (int i = 0; i < 512; i++) if (s_pf[i].t > bt) { bt = s_pf[i].t; b = i; }
+                if (b < 0) { break; }
+                debugf("[PROF] %08lX n=%lu t=%lu us\n", (unsigned long)s_pf[b].a, (unsigned long)s_pf[b].n, (unsigned long)(s_pf[b].t / 47)); s_pf[b].t = 0; }
+            for (int i = 0; i < 512; i++) { s_pf[i].t = 0; s_pf[i].n = 0; }
+            debugf("[PROF] ----\n");
+        }
+    }
+}
+static void ct_native_call_impl(uint32_t addr) {
+#else
+void ct_native_call(uint32_t addr) {
+#endif
     uint32_t *r = g_ct_regs.r;
+#ifdef CT_DIAG_UNIQ
+    { static uint32_t seen[512]; static int ns; extern uint32_t g_ct_dbg_frames;
+      if (g_ct_dbg_frames > 600) { int f = 0; for (int i = 0; i < ns; i++) if (seen[i] == addr) { f = 1; break; }
+        if (!f && ns < 512) { seen[ns++] = addr; debugf("[UNIQ] %08lX ra=%08lX a0=%lX a1=%lX\n", (unsigned long)addr, (unsigned long)r[31], (unsigned long)r[4], (unsigned long)r[5]); } } }
+#endif
 #ifdef CT_DIAG_CALLS
     ct_calls_note(addr);
 #endif
@@ -523,6 +574,11 @@ void ct_native_call(uint32_t addr) {
             break;
         }
         case 0x800536BCU: { /* DrawOTag(ot) */
+            { extern uint32_t g_ct_dbg_frames; g_ct_dbg_frames++;
+#ifdef CT_DIAG_FNPROF
+              if ((g_ct_dbg_frames % 40) == 0) ct_prof_dump();
+#endif
+            }
             static int s_ot = 0;
             if (s_ot < 5) {
                 s_ot++;
@@ -566,6 +622,7 @@ void ct_native_call(uint32_t addr) {
 void ct_dev_log_mode(void) {   /* a cada passagem do despachante de modos do SLUS */
     static uint32_t last = 0xFFFFFFFFU; uint32_t m = ct_rd32(g_ct_regs.r[28]);
     if (m != last) { debugf("[MODE] %lu (gp=%08lX gp+176=%lu)\n", (unsigned long)m, (unsigned long)g_ct_regs.r[28], (unsigned long)ct_rd8(g_ct_regs.r[28] + 176)); last = m; }
+    { static uint32_t n; if ((++n % 300U) == 1U) debugf("[MODE?] n=%lu m=%lu\n", (unsigned long)n, (unsigned long)m); }
 }
 #endif
 void ct_dev_enter_field(void) {
@@ -607,3 +664,37 @@ void ct_native_boot_kok_field(void) {
     debugf("[NATIVE] Booting SLUS -> KOK.BIN field natively (no psx_ram/psx_vram/DSO)\n");
     slus_fn_80035E98();
 }
+
+#ifdef CT_DIAG_FNPROF
+static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
+static uint64_t s_fp_child[160]; static int s_fp_depth;
+ct_prof_guard_t ct_prof_enter(uint32_t addr) {
+    if (s_fp_depth < 150) s_fp_depth++;
+    s_fp_child[s_fp_depth] = 0;
+    ct_prof_guard_t g = { addr, TICKS_READ() };
+    return g;
+}
+void ct_prof_leave(ct_prof_guard_t *g) {
+    extern uint32_t g_ct_dbg_frames;
+    uint32_t dt = TICKS_READ() - g->t0;
+    uint64_t self = dt > s_fp_child[s_fp_depth] ? dt - s_fp_child[s_fp_depth] : 0;
+    if (s_fp_depth > 0) s_fp_depth--;
+    s_fp_child[s_fp_depth] += dt;
+    if (g_ct_dbg_frames > 300) {
+        uint32_t h = (g->addr * 2654435761u) >> 22;
+        while (s_fp[h].a && s_fp[h].a != g->addr) h = (h + 1) & 1023;
+        s_fp[h].a = g->addr; s_fp[h].n++; s_fp[h].t += self;
+    }
+}
+void ct_prof_dump(void) {
+    for (int j = 0; j < 14; j++) {
+        int b = -1; uint64_t bt = 0;
+        for (int i = 0; i < 1024; i++) if (s_fp[i].t > bt) { bt = s_fp[i].t; b = i; }
+        if (b < 0) break;
+        debugf("[FNP] %08lX n=%lu self=%lu us\n", (unsigned long)s_fp[b].a, (unsigned long)s_fp[b].n, (unsigned long)(s_fp[b].t / 47));
+        s_fp[b].t = 0;
+    }
+    for (int i = 0; i < 1024; i++) { s_fp[i].t = 0; s_fp[i].n = 0; }
+    debugf("[FNP] ----\n");
+}
+#endif

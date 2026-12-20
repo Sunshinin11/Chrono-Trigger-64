@@ -63,6 +63,16 @@ static uint32_t  s_pool_off;
 #define TC_SLOT 256
 typedef struct { uint64_t key; uint32_t gen; uint32_t frame; } tc_entry_t;
 static uint32_t s_tc_frame = 1;
+#ifdef CT_DIAG_RDP
+static uint32_t g_nfill, g_tfill, g_trect;
+#define DIAG_NF g_nfill++
+#define DIAG_T(v) uint32_t v = TICKS_READ()
+#define DIAG_ACC(acc, v) (acc += TICKS_READ() - (v))
+#else
+#define DIAG_NF (void)0
+#define DIAG_T(v) (void)0
+#define DIAG_ACC(acc, v) (void)0
+#endif
 static tc_entry_t s_tc[TC_ENTRIES];
 static tc_entry_t s_tc2[64];             /* nivel 2: pedacos grandes (ate 2 KiB), ex.: janelas */
 static uint8_t   *s_tc2_buf;
@@ -169,6 +179,39 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
                        int16_t w, int16_t h, uint16_t tpage, uint16_t clut,
                        uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order) {
     if (s_prim_count >= MAX_HAL_PRIMS || w <= 0 || h <= 0) return;
+#ifdef CT_DIAG_MERGE
+    { extern uint32_t g_ct_dbg_frames; static int n; if (g_ct_dbg_frames == 1100 && n++ < 14) debugf("[SP] x=%d y=%d u=%d v=%d w=%d h=%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d\n", x, y, u, v, w, h, tpage, clut, r, g, b, semi_trans); }
+#endif
+    {
+        /* funde sprites vizinhos da mesma textura (o jogo desenha imagens grandes em blocos de 8x8).
+         * Procura nos ultimos prims; so funde se nenhum prim entre o candidato e o novo cobre a area (ordem preservada). */
+        int lo = s_prim_count - 16; if (lo < 0) lo = 0;
+        for (int j = s_prim_count - 1; j >= lo; j--) {
+            hal_prim_t *q = &s_prims[j];
+            int hit = 0;
+            if (q->type == PRIM_SPRT && q->tpage == tpage && q->clut == clut && q->semi_trans == (uint8_t)semi_trans &&
+                q->r == r && q->g == g && q->b == b) {
+                if (q->h == h && q->y == y && q->x + q->w == x && q->v == v && q->u + q->w == u && q->u + q->w + w <= 256) {
+                    hit = 1; q->w += w;
+                } else if (q->w == w && q->x == x && q->y + q->h == y && q->u == u && q->v + q->h == v && q->v + q->h + h <= 256) {
+                    hit = 2; q->h += h;
+                }
+            }
+            if (hit) {
+                /* a area crescida de q nao pode cobrir prims posteriores a j (que ficariam por baixo/ordem trocada) */
+                int ok = 1;
+                for (int k = j + 1; k < s_prim_count && ok; k++) {
+                    const hal_prim_t *m = &s_prims[k];
+                    int mw = (m->type == PRIM_POLY) ? 0 : m->w, mh = (m->type == PRIM_POLY) ? 0 : m->h;
+                    if (m->type == PRIM_POLY) { ok = 0; break; }
+                    if (m->x < x + w && m->x + mw > x && m->y < y + h && m->y + mh > y) ok = 0;
+                }
+                if (ok) return;
+                if (hit == 1) q->w -= w; else q->h -= h;
+                break;
+            }
+        }
+    }
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_SPRT;
     p->x = x; p->y = y; p->w = w; p->h = h;
@@ -232,13 +275,60 @@ static void set_blend(int sel) {
     rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, FOG_ALPHA, MEMORY_RGB, INV_MUX_ALPHA)));
 }
 
+
+/* Funde sprites adjacentes da mesma textura (imagens grandes desenhadas em blocos de 8x8). Preserva a ordem:
+ * so funde se nenhum prim entre os dois cobre a area do que seria absorvido. */
+__attribute__((unused)) static void merge_sprites(void) {
+    int n = s_prim_count;
+    for (int i = 1; i < n; i++) {
+        hal_prim_t *p = &s_prims[i];
+        if (p->type != PRIM_SPRT || p->w <= 0) continue;
+        int lo = i - 24; if (lo < 0) lo = 0;
+        for (int j = i - 1; j >= lo; j--) {
+            hal_prim_t *q = &s_prims[j];
+            if (q->type != PRIM_SPRT || q->w <= 0) continue;
+            if (q->tpage != p->tpage || q->clut != p->clut || q->semi_trans != p->semi_trans || q->r != p->r || q->g != p->g || q->b != p->b) continue;
+            int hz = (q->h == p->h && q->y == p->y && q->x + q->w == p->x && q->v == p->v && q->u + q->w == p->u && q->u + q->w + p->w <= 256);
+            int vt = (q->w == p->w && q->x == p->x && q->y + q->h == p->y && q->u == p->u && q->v + q->h == p->v && q->v + q->h + p->h <= 256);
+#ifdef CT_DIAG_MERGE
+            { extern uint32_t g_ct_dbg_frames; static int dn; if (g_ct_dbg_frames == 1100 && i < 3 && dn++ < 6) debugf("[MG] i=%d j=%d hz=%d vt=%d\n", i, j, hz, vt); }
+#endif
+            if (!hz && !vt) continue;
+            int ok = 1;
+            for (int k = j + 1; k < i && ok; k++) {
+                const hal_prim_t *m = &s_prims[k];
+                if (m->w <= 0 && m->type != PRIM_POLY) continue;
+                if (m->type == PRIM_POLY) { ok = 0; break; }
+                if (m->x < p->x + p->w && m->x + m->w > p->x && m->y < p->y + p->h && m->y + m->h > p->y) ok = 0;
+            }
+            if (!ok) continue;
+            if (hz) q->w += p->w; else q->h += p->h;
+            p->w = 0;
+            break;
+        }
+    }
+    int o = 0;
+    for (int i = 0; i < n; i++) if (s_prims[i].type == PRIM_POLY || s_prims[i].w > 0) s_prims[o++] = s_prims[i];
+    s_prim_count = o;
+}
+
 void hal_gfx_end_frame(void) {
     uint32_t w0 = get_ticks_us();
     s_cur_disp = display_get();
     s_last_wait_us = get_ticks_us() - w0;
     s_draw_t0 = get_ticks_us();
     if (s_prim_count > 1) {
-        qsort(s_prims, (size_t)s_prim_count, sizeof(hal_prim_t), cmp_prim_z);
+        int sorted = 1;
+        for (int i = 1; i < s_prim_count; i++) if (cmp_prim_z(&s_prims[i - 1], &s_prims[i]) > 0) { sorted = 0; break; }
+        if (!sorted) qsort(s_prims, (size_t)s_prim_count, sizeof(hal_prim_t), cmp_prim_z);
+#ifdef CT_DIAG_MERGE
+        { extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames == 1100) { int cs=0,cp=0,ct=0; for (int i = 0; i < s_prim_count; i++) { if (s_prims[i].type==PRIM_SPRT) cs++; else if (s_prims[i].type==PRIM_POLY) cp++; else ct++; }
+            debugf("[MG] before: sprt=%d poly=%d tile=%d\n", cs, cp, ct);
+            for (int i = 0; i < 24 && i < s_prim_count; i++) { const hal_prim_t *m=&s_prims[i]; debugf("[MG] t=%d x=%d y=%d w=%d h=%d u=%d v=%d tp=%04X cl=%04X z=%d\n", m->type, m->x, m->y, m->w, m->h, m->u, m->v, m->tpage, m->clut, m->z_order); } } }
+#endif
+#ifdef CT_DIAG_MERGE
+        { extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames == 1100) debugf("[MG] after: %d\n", s_prim_count); }
+#endif
     }
     rdpq_attach(s_cur_disp, NULL);
 
@@ -255,6 +345,7 @@ void hal_gfx_end_frame(void) {
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
     int cur_blend = 0;
     int cur_mod = 0; uint32_t cur_modrgb = 0xFFFFFFFFu;
+    const uint8_t *last_buf = NULL; int last_tw = 0, last_th = 0, last_mode = -1;   /* textura ja no TMEM */
 
     for (int i = 0; i < s_prim_count; i++) {
         const hal_prim_t *p = &s_prims[i];
@@ -308,7 +399,7 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0;
+            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL;
         }
         int has_stp = 0;
         if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
@@ -332,10 +423,18 @@ void hal_gfx_end_frame(void) {
           if (want != cur_blend) { set_blend(want); cur_blend = want; } }
         int key = (cy << 12) | (cx << 1) | mode | ((sel + 1) << 28);
         if (key != cur_clut_idx || cur_clut_gen != s_dirty_gen) {
-            uint16_t *pal = (uint16_t *)pool_alloc(ncol * 2);
-            if (!pal) continue;
-            const uint16_t *src = s_vram + cy * 1024 + cx;
-            for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
+            /* cache de paletas convertidas, valido ate o proximo LoadImage/StoreImage (s_dirty_gen) ou quadro */
+            static struct { int key; uint32_t gen, frame; uint16_t *pal; } pc[16];
+            int slot = (int)(((uint32_t)key * 2654435761u) >> 28);
+            uint16_t *pal;
+            if (pc[slot].pal && pc[slot].key == key && pc[slot].gen == s_dirty_gen && pc[slot].frame == s_tc_frame) pal = pc[slot].pal;
+            else {
+                pal = (uint16_t *)pool_alloc(ncol * 2);
+                if (!pal) continue;
+                const uint16_t *src = s_vram + cy * 1024 + cx;
+                for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
+                pc[slot].key = key; pc[slot].gen = s_dirty_gen; pc[slot].frame = s_tc_frame; pc[slot].pal = pal;
+            }
             rdpq_tex_upload_tlut(pal, 0, ncol);
             cur_clut_idx = key; cur_clut_gen = s_dirty_gen;
         }
@@ -379,11 +478,23 @@ void hal_gfx_end_frame(void) {
                     buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
                     if (!buf) continue;
                 }
-                if (need_fill) {
+                DIAG_T(t_a);
+                if (need_fill) { DIAG_NF;
                 for (int row = 0; row < th; row++) {
                     const uint16_t *vr = s_vram + (ty0 + ((sv + row) & 255)) * 1024 + tx0;
                     uint8_t *dr = buf + row * stride;
-                    if (mode) {
+                    if (mode && !(su & 1) && !(tw & 1)) {
+                        /* caminho rapido: halfword -> 2 bytes (LE do PSX) */
+                        const uint16_t *hp = vr + (su >> 1);
+                        for (int i = 0; i < tw; i += 2) { uint16_t hw = *hp++; dr[i] = (uint8_t)hw; dr[i + 1] = (uint8_t)(hw >> 8); }
+                    } else if (!mode && !(su & 3) && !(tw & 3)) {
+                        const uint16_t *hp = vr + (su >> 2);
+                        for (int i = 0; i < tw; i += 4) {
+                            uint16_t hw = *hp++;
+                            dr[i >> 1] = (uint8_t)(((hw & 0xF) << 4) | ((hw >> 4) & 0xF));
+                            dr[(i >> 1) + 1] = (uint8_t)((((hw >> 8) & 0xF) << 4) | (hw >> 12));
+                        }
+                    } else if (mode) {
                         for (int i = 0; i < tw; i++) {
                             int px = su + i;
                             dr[i] = (uint8_t)(vr[(px >> 1) & 127] >> ((px & 1) * 8));
@@ -400,9 +511,15 @@ void hal_gfx_end_frame(void) {
                     }
                 }
                 }
-                surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
-                rdpq_tex_upload(TILE0, &surf, NULL);
+                DIAG_ACC(g_tfill, t_a);
+                DIAG_T(t_b);
+                if (need_fill || buf != last_buf || tw != last_tw || th != last_th || mode != last_mode) {
+                    surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
+                    rdpq_tex_upload(TILE0, &surf, NULL);
+                    last_buf = need_fill ? NULL : buf; last_tw = tw; last_th = th; last_mode = mode;
+                }
                 rdpq_texture_rectangle_scaled(TILE0, (p->x + tx) * HAL_XSCALE, p->y + ty, (p->x + tx + tw) * HAL_XSCALE, p->y + ty + th, 0, 0, tw, th);
+                DIAG_ACC(g_trect, t_b);
             }
         }
         }
@@ -422,7 +539,11 @@ void hal_gfx_end_frame(void) {
             (unsigned long)g_hal_diag.uploads_per_frame);
     }
 
+#ifdef CT_DIAG_RDP
+    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] %lu us prims=%d fills=%lu tfill=%lu us trect=%lu us\n", (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47)); } g_nfill = g_tfill = g_trect = 0;
+#else
     rspq_wait();
+#endif
     s_last_draw_us = get_ticks_us() - s_draw_t0;
     rdpq_detach_show();
     g_hal_diag.prims_per_frame = (uint32_t)s_prim_count;

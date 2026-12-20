@@ -36,6 +36,7 @@ typedef struct {
     int      cnt;         /* contador de ticks do envelope */
     uint32_t macc;        /* acumulador de passo de envelope (16.16 ticks por amostra) */
     int      cycles, delta, expo, inc, sustlvl, slow;
+    uint32_t t_us;        /* ultimo avanco virtual (voz muda, fora do mixer) */
 } voice_t;
 
 static voice_t s_v[SPU_NVOICES];
@@ -53,13 +54,24 @@ static void decode_block(voice_t *v) {
     if (shift > 12) shift = 9;
     if (filter > 4) filter = 4;
     if (flags & 4) v->rep = v->addr;                       /* inicio de loop */
-    for (int i = 0; i < 28; i++) {
-        int n = (b[2 + (i >> 1)] >> ((i & 1) * 4)) & 0xF;
-        int s = (int16_t)(n << 12) >> shift;
-        s += (F0[filter] * v->h1 + F1[filter] * v->h2 + 32) >> 6;
-        if (s > 32767) s = 32767; else if (s < -32768) s = -32768;
-        v->h2 = v->h1; v->h1 = (int16_t)s;
-        v->blk[i] = (int16_t)s;
+    {
+        const int f0 = F0[filter], f1 = F1[filter];
+        int h1 = v->h1, h2 = v->h2;
+        int16_t *blk = v->blk;
+        const uint8_t *d = b + 2;
+        for (int i = 0; i < 28; i += 2) {
+            uint32_t byte = *d++;
+            int s0 = (int)(int16_t)((byte & 0xF) << 12) >> shift;
+            s0 += (f0 * h1 + f1 * h2 + 32) >> 6;
+            if (s0 > 32767) s0 = 32767; else if (s0 < -32768) s0 = -32768;
+            h2 = h1; h1 = s0;
+            int s1 = (int)(int16_t)((byte >> 4) << 12) >> shift;
+            s1 += (f0 * h1 + f1 * h2 + 32) >> 6;
+            if (s1 > 32767) s1 = 32767; else if (s1 < -32768) s1 = -32768;
+            h2 = h1; h1 = s1;
+            blk[i] = (int16_t)s0; blk[i + 1] = (int16_t)s1;
+        }
+        v->h1 = (int16_t)h1; v->h2 = (int16_t)h2;
     }
     v->bpos = 0;
     if (flags & 1) {                                       /* fim de bloco de loop */
@@ -105,7 +117,16 @@ static void env_apply(voice_t *v, int vi) {
     else if (v->phase == 3 && l == 0) v->on = 0;
 }
 
+#ifdef CT_DIAG_RDP
+uint32_t g_vr_ticks, g_vr_n, g_vr_samp, g_dec_ticks, g_dec_n;
+static void voice_read_impl(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking);
 static void voice_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
+    uint32_t t0 = TICKS_READ(); voice_read_impl(ctx, sbuf, wpos, wlen, seeking); g_vr_ticks += TICKS_READ() - t0; g_vr_n++; g_vr_samp += wlen;
+}
+static void voice_read_impl(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
+#else
+static void voice_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
+#endif
     (void)wpos; (void)seeking;
     int vi = (int)(intptr_t)ctx;
     voice_t *v = &s_v[vi];
@@ -119,9 +140,29 @@ static void voice_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool
     int i = 0;
     while (i < wlen) {
         if (!v->on) { memset(out + i, 0, (size_t)(wlen - i) * 2); return; }
+        if (v->level == 0 && (v->phase == 3 || (v->phase == 2 && !v->inc))) {
+            /* voz muda (envelope em 0 e sem como subir): avanca os blocos sem decodificar, so respeitando flags de fim/loop */
+            if (v->bpos >= 28) {
+                const uint8_t *bb = &g_spu_ram[v->addr & (SPU_RAM_SIZE - 1)];
+                int flags = bb[1];
+                if (flags & 4) v->rep = v->addr;
+                v->bpos = 0;
+                if (flags & 1) { s_endx |= 1U << (int)(v - s_v); if (flags & 2) v->addr = v->rep; else { v->ended = 1; v->on = 0; v->level = 0; } }
+                else v->addr = (v->addr + 16) & (SPU_RAM_SIZE - 1);
+            }
+            int n = 28 - v->bpos; if (n > wlen - i) n = wlen - i;
+            memset(out + i, 0, (size_t)n * 2);
+            v->bpos += n; i += n;
+            v->macc += inc16 * (uint32_t)n; v->macc &= 0xFFFFU;
+            continue;
+        }
         if (v->bpos >= 28) {
             if (v->ended) { v->on = 0; v->level = 0; continue; }
+#ifdef CT_DIAG_RDP
+            { uint32_t _d0 = TICKS_READ(); decode_block(v); g_dec_ticks += TICKS_READ() - _d0; g_dec_n++; }
+#else
             decode_block(v);
+#endif
         }
         int n = 28 - v->bpos; if (n > wlen - i) n = wlen - i;
         /* envelope em passos por bloco: <= 28 amostras (~0,6 ms), inaudivel */
@@ -273,6 +314,24 @@ void ct_spu_update(void) {
     for (int i = 0; i < SPU_NVOICES; i++) {
         voice_t *v = &s_v[i];
         if (!v->on) { if (mixer_ch_playing(i)) mixer_ch_stop(i); continue; }
+        env_params(v, i);
+        if (v->level == 0 && (v->phase == 3 || (v->phase == 2 && !v->inc))) {
+            /* voz muda: so volta com novo key-on. Sai do mixer e avanca virtualmente (flags de fim/loop e ENDX) */
+            uint32_t now = get_ticks_us();
+            if (mixer_ch_playing(i)) { mixer_ch_stop(i); v->t_us = now; }
+            uint32_t pit0 = vreg(i, 4); if (pit0 > 0x2000) pit0 = 0x2000;
+            uint64_t samples = (uint64_t)(now - v->t_us) * 44100ULL / 1000000ULL * pit0 / 4096ULL;
+            v->t_us = now;
+            uint32_t blocks = (uint32_t)((samples + v->bpos) / 28); v->bpos = (int)((samples + v->bpos) % 28);
+            for (uint32_t b = 0; b < blocks && b < 20000 && v->on; b++) {
+                const uint8_t *bb = &g_spu_ram[v->addr & (SPU_RAM_SIZE - 1)];
+                int flags = bb[1];
+                if (flags & 4) v->rep = v->addr;
+                if (flags & 1) { s_endx |= 1U << i; if (flags & 2) v->addr = v->rep; else { v->ended = 1; v->on = 0; } }
+                else v->addr = (v->addr + 16) & (SPU_RAM_SIZE - 1);
+            }
+            continue;
+        }
         uint16_t lr = vreg(i, 0), rr = vreg(i, 2), pit = vreg(i, 4);
         float l = (float)(int16_t)(lr << 1) / 32768.0f, r = (float)(int16_t)(rr << 1) / 32768.0f;
         if (l < 0) l = -l;
@@ -286,7 +345,19 @@ void ct_spu_update(void) {
     { static int f; if ((++f % 120) == 0) { int on = 0, pl = 0; for (int i = 0; i < SPU_NVOICES; i++) { on += s_v[i].on; pl += mixer_ch_playing(i); }
         debugf("[SPUM] master=%04X/%04X cnt=%04X on=%d playing=%d v4: vol=%04X/%04X pit=%04X lvl=%d ph=%d\n", s_reg[0x180/2], s_reg[0x182/2], s_reg[0x1AA/2], on, pl, vreg(4,0), vreg(4,2), vreg(4,4), s_v[4].level, s_v[4].phase); } }
 #endif
-    mixer_try_play();
+#ifdef CT_DIAG_NOMIX
+    return;
+#endif
+    { 
+#ifdef CT_DIAG_RDP
+      uint32_t t0 = TICKS_READ(); mixer_try_play(); static uint32_t k, acc; acc += TICKS_READ() - t0; if ((++k % 60) == 0) { extern uint32_t g_vr_ticks, g_vr_n, g_vr_samp, g_dec_ticks, g_dec_n; debugf("[MIX] %lu us/frame voice_read=%lu us calls=%lu samples=%lu dec=%lu us n=%lu\n", (unsigned long)(acc / 60 / 47), (unsigned long)(g_vr_ticks / 60 / 47), (unsigned long)(g_vr_n/60), (unsigned long)(g_vr_samp/60), (unsigned long)(g_dec_ticks/60/47), (unsigned long)(g_dec_n/60)); g_dec_ticks = g_dec_n = 0; acc = 0; g_vr_ticks = g_vr_n = g_vr_samp = 0; }
+#else
+      mixer_try_play();
+#endif
+    }
+#ifdef CT_DIAG_RDP
+    { static int f; if ((++f % 60) == 0) { for (int i = 0; i < SPU_NVOICES; i++) if (s_v[i].on) debugf("[VOX] v%d vol=%04X/%04X pit=%04X lvl=%d ph=%d\n", i, vreg(i,0), vreg(i,2), vreg(i,4), s_v[i].level, s_v[i].phase); debugf("[VOX] ---\n"); } }
+#endif
 }
 
 /* Quantos ticks do AKAO estao devidos no tempo real. O jogo roda abaixo de 60 quadros/s, mas o

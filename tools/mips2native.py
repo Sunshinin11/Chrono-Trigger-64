@@ -225,6 +225,9 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
             lines_c.append(f"void {name}_fn_{f_start:08X}(void) {{")
         lines_c.append("    uint32_t * const r = g_ct_regs.r;")
         lines_c.append("    r[0] = 0;")
+        lines_c.append("#ifdef CT_DIAG_FNPROF")
+        lines_c.append(f"    ct_prof_guard_t _pg __attribute__((cleanup(ct_prof_leave))) = ct_prof_enter(0x{f_start:08X}U);")
+        lines_c.append("#endif")
         if name == "slus" and f_start in (0x8003F34C, 0x80041BF8, 0x80045BB8, 0x8004189C, 0x800446AC, 0x8003E9EC, 0x80042478, 0x80045D44):
             lines_c.append("#ifdef CT_DIAG_SPU")
             lines_c.append(f'    {{ static int n; if (n++ < 6) debugf("[FN] {f_start:08X} a0=%08lX a1=%08lX a2=%08lX ra=%08lX\\n", (unsigned long)r[4], (unsigned long)r[5], (unsigned long)r[6], (unsigned long)r[31]); }}')
