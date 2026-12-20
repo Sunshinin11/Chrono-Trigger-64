@@ -69,6 +69,7 @@ static void ot_diag_dump(void) {
 }
 #endif
 static void ot_submit_and_draw(uint32_t ot_addr) {
+    ct_spu_update();
     hal_gfx_begin_frame();
 #ifdef CT_DIAG_OT
     s_ot_calls++;
@@ -297,7 +298,7 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
         case 0x8005645CU: case 0x8005647CU: case 0x800564BCU: case 0x8005651CU:
-        case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8004956CU:
+        case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8005649CU: case 0x800564ACU:
             r[2] = 1;
             break;
         case 0x80050E0CU: /* CdSync -> CdlComplete */
@@ -553,6 +554,7 @@ void ct_native_init(void) {
     memset(g_ct_scratch, 0, sizeof(g_ct_scratch));
     memset(s_jmpbufs, 0, sizeof(s_jmpbufs));
     hal_gfx_init();
+    ct_spu_init();
 
     /* Load SLUS_013.63 rodata/data em 0x80034500 de g_ct_ram (skip 0x800 PSX-EXE header) */
     int fp = dfs_open("/disc/slus_013.63");

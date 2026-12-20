@@ -24,8 +24,8 @@ int main(void) {
     ct64_play_intro_logo();
     debugf("[BOOT] intro_done\n");
 
-    audio_init(22050, 4);
-    mixer_init(16);
+    audio_init(44100, 4);
+    mixer_init(24);
     video_register_codec(&mpeg1_codec);
 
 #ifdef CT_NATIVE_FIELD

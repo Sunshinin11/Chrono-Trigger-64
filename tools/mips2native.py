@@ -37,8 +37,8 @@ SCAN_OVERLAYS = [
 # (0x80047F30 and up = PsyQ libgpu/libcd/libspu/libpad/libc/BIOS) plus the CD/frame
 # functions the oracle runtime overrides. Lifted game code (0x80035E90..0x80047F2F) is never
 # a HAL target: it is called directly.
-HAL_RANGE_START = 0x80047F30
-HAL_OVERRIDES = {0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74, 0x8003FE08, 0x8003FE10}
+HAL_RANGE_START = 0x8004A52C   # libspu (0x80047F30..0x8004A4FF) agora e codigo do jogo, compilado nativamente
+HAL_OVERRIDES = {0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74}
 
 
 class _HalSet:
@@ -201,20 +201,34 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     ]
     for f_start, _ in funcs:
         lines_h.append(f"void {name}_fn_{f_start:08X}(void);")
+    if name == "slus":
+        lines_h.append("void slus_akao_tick_body(void);")
     lines_h.append("#endif")
 
     lines_c = [
         f"/* Auto-generated native C from {name.upper()} (zero psx_ram/psx_vram/DSO) */",
         f'#include "{os.path.basename(out_h)}"',
         '#include "slus_native.h"' if name != "slus" else "",
+        "#include <libdragon.h>",
         "",
     ]
 
     for f_start, f_end in funcs:
         lines_c.append(f"/* {name.upper()} 0x{f_start:08X} */")
-        lines_c.append(f"void {name}_fn_{f_start:08X}(void) {{")
+        if name == "slus" and f_start == 0x80046754:
+            # tick do sequenciador AKAO: o corpo roda na cadencia de tempo real (CT_AKAO_HZ), nao na do quadro do jogo
+            lines_c.append("void slus_fn_80046754(void) {")
+            lines_c.append("    for (uint32_t n = ct_akao_ticks_due(); n; n--) slus_akao_tick_body();")
+            lines_c.append("}\n")
+            lines_c.append(f"void slus_akao_tick_body(void) {{")
+        else:
+            lines_c.append(f"void {name}_fn_{f_start:08X}(void) {{")
         lines_c.append("    uint32_t * const r = g_ct_regs.r;")
         lines_c.append("    r[0] = 0;")
+        if name == "slus" and f_start in (0x8003F34C, 0x80041BF8, 0x80045BB8, 0x8004189C, 0x800446AC, 0x8003E9EC, 0x80042478, 0x80045D44):
+            lines_c.append("#ifdef CT_DIAG_SPU")
+            lines_c.append(f'    {{ static int n; if (n++ < 6) debugf("[FN] {f_start:08X} a0=%08lX a1=%08lX a2=%08lX ra=%08lX\\n", (unsigned long)r[4], (unsigned long)r[5], (unsigned long)r[6], (unsigned long)r[31]); }}')
+            lines_c.append("#endif")
         if name == "slus" and f_start == 0x80046754:
             lines_c.append("#ifdef CT_AUDIO_OFF")
             lines_c.append("    return; /* tick do sequenciador AKAO: audio so na fase 4 */")
@@ -366,7 +380,7 @@ def main():
     args = ap.parse_args()
 
     with open("build/extracted/SLUS_013.63", "rb") as f:
-        slus_core = f.read()[0x800 : 0x800 + 0x13B00]
+        slus_core = f.read()[0x800 : 0x800 + 0x17000]
 
     # Seeds: SLUS -> overlay entry points, and every overlay -> SLUS target
     ovl_seeds = {t for t in _scan_jal(slus_core, 0x80034500) if 0x8009FC00 <= t <= 0x80120000}

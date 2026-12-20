@@ -29,22 +29,29 @@ static inline uint8_t *ct_ptr(uint32_t addr) {
     return NULL;
 }
 
+/* I/O de hardware do PSX (SPU 0x1F801C00.., DMA 0x1F8010xx): hal_spu.c. Caminho frio: ct_ptr devolve NULL. */
+void     ct_spu_init(void);
+uint32_t ct_akao_ticks_due(void);
+void     ct_spu_update(void);
+uint32_t ct_io_rd(uint32_t addr, int bytes);
+void     ct_io_wr(uint32_t addr, uint32_t v, int bytes);
+
 static inline uint32_t ct_rd8(uint32_t addr) {
     if (addr == 0x1F8003D3U) return g_ct.p;
     const uint8_t *p = ct_ptr(addr);
-    return p ? p[0] : 0;
+    return p ? p[0] : ct_io_rd(addr, 1);
 }
 
 static inline uint32_t ct_rd16(uint32_t addr) {
     const uint8_t *p = ct_ptr(addr);
-    if (!p) return 0;
+    if (!p) return ct_io_rd(addr, 2);
     if (!(addr & 1U)) { uint16_t v = *(const uint16_t *)p; return (uint16_t)((v >> 8) | (v << 8)); }
     return ct_ld16_le(p);
 }
 
 static inline uint32_t ct_rd32(uint32_t addr) {
     const uint8_t *p = ct_ptr(addr);
-    if (!p) return 0;
+    if (!p) return ct_io_rd(addr, 4);
     if (!(addr & 3U)) return __builtin_bswap32(*(const uint32_t *)p);
     return ct_ld32_le(p);
 }
@@ -52,19 +59,19 @@ static inline uint32_t ct_rd32(uint32_t addr) {
 static inline void ct_wr8(uint32_t addr, uint8_t v) {
     if (addr == 0x1F8003D3U) { g_ct.p = v; return; }
     uint8_t *p = ct_ptr(addr);
-    if (p) p[0] = v;
+    if (p) p[0] = v; else ct_io_wr(addr, v, 1);
 }
 
 static inline void ct_wr16(uint32_t addr, uint16_t v) {
     uint8_t *p = ct_ptr(addr);
-    if (!p) return;
+    if (!p) { ct_io_wr(addr, v, 2); return; }
     if (!(addr & 1U)) { *(uint16_t *)p = (uint16_t)((v >> 8) | (v << 8)); return; }
     ct_st16_le(p, v);
 }
 
 static inline void ct_wr32(uint32_t addr, uint32_t v) {
     uint8_t *p = ct_ptr(addr);
-    if (!p) return;
+    if (!p) { ct_io_wr(addr, v, 4); return; }
     if (!(addr & 3U)) { *(uint32_t *)p = __builtin_bswap32(v); return; }
     ct_st32_le(p, v);
 }
