@@ -8,8 +8,7 @@
 ct_state_t g_ct;
 uint8_t    g_ct_active_ovl = CT_OVL_KOK;
 ct_regs_t  g_ct_regs;
-uint8_t    g_ct_slus_bin[0x30000];
-uint8_t    g_ct_stack[0x10000];
+uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 uint8_t    g_ct_scratch[0x400];
 
 static uint32_t s_heap_ptr = 0x80160000U;
@@ -54,7 +53,7 @@ void ct_longjmp(uint32_t psx_addr, int val) {
 static uint32_t fnv1a_wram(void) {
     uint32_t h = 2166136261U;
     for (uint32_t i = 0; i < CT_WRAM_SIZE; i += 4) {
-        uint32_t w = *(const uint32_t *)(&g_ct.wram[i]);
+        uint32_t w = *(const uint32_t *)(CT_WRAM_PTR + i);
         h ^= w;
         h *= 16777619U;
     }
@@ -541,27 +540,25 @@ void ct_dev_enter_field(void) {
 void ct_native_init(void) {
     memset(&g_ct, 0, sizeof(g_ct));
     memset(&g_ct_regs, 0, sizeof(g_ct_regs));
-    memset(g_ct_stack, 0, sizeof(g_ct_stack));
+    memset(g_ct_ram, 0, sizeof(g_ct_ram));
     memset(g_ct_scratch, 0, sizeof(g_ct_scratch));
     memset(s_jmpbufs, 0, sizeof(s_jmpbufs));
     hal_gfx_init();
 
-    /* Load SLUS_013.63 rodata/data into g_ct_slus_bin (skip 0x800 PSX-EXE header) */
+    /* Load SLUS_013.63 rodata/data em 0x80034500 de g_ct_ram (skip 0x800 PSX-EXE header) */
     int fp = dfs_open("/disc/slus_013.63");
     if (fp >= 0) {
         uint32_t sz = (uint32_t)dfs_size(fp);
         if (sz > 0x800) {
             uint32_t body = sz - 0x800;
-            if (body > sizeof(g_ct_slus_bin)) body = sizeof(g_ct_slus_bin);
+            if (body > 0x30000U) body = 0x30000U;
             dfs_seek(fp, 0x800, SEEK_SET);
-            dfs_read(g_ct_slus_bin, 1, (int)body, fp);
+            dfs_read(&g_ct_ram[0x34500U], 1, (int)body, fp);
         }
         dfs_close(fp);
     }
-    /* 0x80060000..0x800644FF do SLUS (rodata/data) cai na regiao slus_data do mapeamento: copia para la */
-    memcpy(g_ct.slus_data, g_ct_slus_bin + (0x80060000U - 0x80034500U), 0x30000U - (0x80060000U - 0x80034500U));
     /* PSX kernel patches initial SP word at 0x80035F48 */
-    ct_st32_le(&g_ct_slus_bin[0x80035F48U - 0x80034500U], 0x001FFF00U);
+    ct_st32_le(&g_ct_ram[0x35F48U], 0x001FFF00U);
     g_ct_regs.r[29] = 0x801FFF00U;
 }
 

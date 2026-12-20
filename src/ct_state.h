@@ -22,13 +22,8 @@ typedef struct {
     uint8_t  p;   /* N V M X D I Z C */
     uint8_t  db;
 
-    /* SNES WRAM ($7E:0000..$7F:FFFF, byte-addressed in SNES layout) */
-    uint8_t  wram[CT_WRAM_SIZE];
-    uint8_t  slus_low[0x4500];   /* 0x80030000..0x800344FF */
-
-    /* Native field / overlay state buffers (no psx_ram mirror) */
-    uint8_t  slus_data[CT_SLUS_DATA_SIZE];
-    uint8_t  ovl_data[CT_OVL_MEM_SIZE];
+    /* A memoria PSX (0x80000000..0x801FFFFF) fica em g_ct_ram (um bloco unico de 2 MiB, ver hal_native_rt.h);
+     * a WRAM do SNES e a janela 0x80010000..0x8002FFFF dentro dele. */
 
     /* Frame / timing / diagnostic counters */
     uint32_t vblank_count;
