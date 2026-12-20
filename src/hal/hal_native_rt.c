@@ -245,9 +245,20 @@ void ct_unres_dump(void) {
                    (unsigned long)s_unres_tab[i].n, (unsigned long)s_unres_tab[i].ra);
 }
 #endif
+void ct_cmp_trace(uint32_t a0, uint32_t a1) {
+    static int n;
+    if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U && n < 400) { n++;
+        debugf("[CMP] #%d ptr=%04X end=%04X F=%lu\n", n, (unsigned)ct_rd16(a0), (unsigned)ct_rd16(a1), (unsigned long)g_ct_dbg_frames); }
+}
+
 void ct_loop_tick(uint32_t pc) {
     static uint32_t n;
     if ((++n & 0x1FFFFFU) == 0) debugf("[LOOP] pc=0x%08lX n=%lu frames=%lu t=%lu ms\n", (unsigned long)pc, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)get_ticks_ms());
+    if ((n & 0x1FFFFFU) == 0)
+        debugf("[LOOP2] s2=%08lX s3=%08lX s1=%08lX cnt=%02X f=%02X sp28=%04X end=%04X src0=%02X%02X%02X%02X%02X%02X%02X%02X d=%02X%02X%02X%02X\n", (unsigned long)g_ct_regs.r[18], (unsigned long)g_ct_regs.r[19], (unsigned long)g_ct_regs.r[17],
+               (unsigned)ct_rd8(0x8002E30BU), (unsigned)ct_rd8(0x1F8003D3U | 0x80000000U), (unsigned)ct_rd16(g_ct_regs.r[29] + 28U), (unsigned)ct_rd16(0x8002E309U),
+               (unsigned)ct_rd8(g_ct_regs.r[19]),(unsigned)ct_rd8(g_ct_regs.r[19]+1),(unsigned)ct_rd8(g_ct_regs.r[19]+2),(unsigned)ct_rd8(g_ct_regs.r[19]+3),(unsigned)ct_rd8(g_ct_regs.r[19]+4),(unsigned)ct_rd8(g_ct_regs.r[19]+5),(unsigned)ct_rd8(g_ct_regs.r[19]+6),(unsigned)ct_rd8(g_ct_regs.r[19]+7),
+               (unsigned)ct_rd8(0x8002E305U),(unsigned)ct_rd8(0x8002E306U),(unsigned)ct_rd8(0x8002E307U),(unsigned)ct_rd8(0x8002E308U));
 }
 
 void ct_unresolved_call(uint32_t addr) {
