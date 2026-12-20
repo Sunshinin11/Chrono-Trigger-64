@@ -1,3 +1,4 @@
+#include <math.h>
 #include "hal_native_rt.h"
 #include "../psx_lz16.h"
 #include <libdragon.h>
@@ -5,6 +6,7 @@
 #include <stdio.h>
 
 ct_state_t g_ct;
+uint8_t    g_ct_active_ovl = CT_OVL_KOK;
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_slus_bin[0x30000];
 uint8_t    g_ct_stack[0x10000];
@@ -14,11 +16,12 @@ static uint32_t s_heap_ptr = 0x80160000U;
 static uint32_t s_frame_t0 = 0;
 static uint32_t s_draw_us  = 0;
 static uint16_t s_cur_tpage = 0;
+static uint32_t s_vsync_cb = 0;   /* callback registrado com VSyncCallback */
+static int      s_in_vsync_cb = 0;
 
 /* Implemented in generated slus_native.c / kok_native.c */
 extern void ct_indirect_dispatch(uint32_t addr);
 extern void slus_fn_80035E98(void);
-extern void slus_fn_800363B8(void);
 
 #define MAX_JMPBUFS 8
 static ct_jmpbuf_t s_jmpbufs[MAX_JMPBUFS];
@@ -58,8 +61,20 @@ static uint32_t fnv1a_wram(void) {
     return h;
 }
 
+#ifdef CT_DIAG_OT
+static uint32_t s_ot_calls, s_ot_nodes, s_ot_codes[256], s_ot_skipped, s_ot_steps, s_ot_safety;
+static void ot_diag_dump(void) {
+    debugf("[OT_DIAG] calls=%lu nodes_len>0=%lu last_steps=%lu safety_hits=%lu\n", (unsigned long)s_ot_calls, (unsigned long)s_ot_nodes, (unsigned long)s_ot_steps, (unsigned long)s_ot_safety);
+    for (int i = 0; i < 256; i++)
+        if (s_ot_codes[i]) debugf("[OT_DIAG]   code 0x%02X: %lu\n", i, (unsigned long)s_ot_codes[i]);
+}
+#endif
 static void ot_submit_and_draw(uint32_t ot_addr) {
     hal_gfx_begin_frame();
+#ifdef CT_DIAG_OT
+    s_ot_calls++;
+    if ((s_ot_calls % 120) == 1) { debugf("[OT_DIAG] ot=0x%08lX first=0x%08lX\n", (unsigned long)ot_addr, (unsigned long)ct_rd32(ot_addr)); ot_diag_dump(); }
+#endif
 
     uint32_t cur = ot_addr;
     int safety = 0;
@@ -71,6 +86,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
         if (len > 0) {
             uint32_t code_w = ct_rd32(cur + 4);
             uint8_t code = (uint8_t)(code_w >> 24);
+#ifdef CT_DIAG_OT
+            s_ot_nodes++; s_ot_codes[code]++;
+#endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
             uint8_t b = (uint8_t)((code_w >> 16) & 0xFF);
@@ -128,13 +146,31 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
         safety++;
     }
 
+#ifdef CT_DIAG_OT
+    s_ot_steps = (uint32_t)safety; if (safety >= 4096) s_ot_safety++;
+#endif
     hal_gfx_end_frame();
     s_draw_us = hal_gfx_last_draw_us();
 }
 
 static int s_kok_trace = 0;
 
+#ifdef CT_DIAG_UNRES
+static struct { uint32_t addr, n, ra; } s_unres_tab[64];
+void ct_unres_dump(void) {
+    for (int i = 0; i < 64; i++)
+        if (s_unres_tab[i].n > 100)
+            debugf("[UNRES_TOP] 0x%08lX n=%lu ra=0x%08lX\n", (unsigned long)s_unres_tab[i].addr,
+                   (unsigned long)s_unres_tab[i].n, (unsigned long)s_unres_tab[i].ra);
+}
+#endif
 void ct_unresolved_call(uint32_t addr) {
+#ifdef CT_DIAG_UNRES
+    for (int i = 0; i < 64; i++) {
+        if (s_unres_tab[i].n == 0) { s_unres_tab[i].addr = addr; s_unres_tab[i].ra = g_ct_regs.r[31]; }
+        if (s_unres_tab[i].addr == addr) { s_unres_tab[i].n++; break; }
+    }
+#endif
     static int s_unres = 0;
     if (s_unres < 30) {
         s_unres++;
@@ -145,8 +181,26 @@ void ct_unresolved_call(uint32_t addr) {
     }
 }
 
+#ifdef CT_DIAG_CALLS
+static struct { uint32_t addr, n; } s_call_tab[256];
+void ct_calls_dump(void);
+static void ct_calls_note(uint32_t addr) {
+    { static uint32_t tot; if ((++tot % 3000000U) == 0) ct_calls_dump(); }
+    for (int i = 0; i < 256; i++) {
+        if (s_call_tab[i].n == 0) s_call_tab[i].addr = addr;
+        if (s_call_tab[i].addr == addr) { s_call_tab[i].n++; return; }
+    }
+}
+void ct_calls_dump(void) {
+    for (int i = 0; i < 256; i++)
+        if (s_call_tab[i].n > 50) debugf("[CALLS] 0x%08lX n=%lu\n", (unsigned long)s_call_tab[i].addr, (unsigned long)s_call_tab[i].n);
+}
+#endif
 void ct_native_call(uint32_t addr) {
     uint32_t *r = g_ct_regs.r;
+#ifdef CT_DIAG_CALLS
+    ct_calls_note(addr);
+#endif
     if (s_kok_trace > 0 && s_kok_trace <= 40) {
         s_kok_trace++;
         debugf("[KOK_CALL #%d] 0x%08lX ra=0x%08lX a0=0x%08lX a1=0x%08lX\n",
@@ -183,6 +237,7 @@ void ct_native_call(uint32_t addr) {
             ct_longjmp(r[4], (int)r[5]);
             break;
 
+        case 0x8004AB2CU: /* memmove */
         case 0x8004AB3CU: { /* memcpy(dst, src, n) */
             uint8_t *d = ct_ptr(r[4]);
             const uint8_t *s = ct_ptr(r[5]);
@@ -197,14 +252,14 @@ void ct_native_call(uint32_t addr) {
             r[2] = r[4];
             break;
         }
-        case 0x8004AB24U: { /* strcpy */
+        case 0x8004AB1CU: { /* strcpy */
             char *d = (char *)ct_ptr(r[4]);
             const char *s = (const char *)ct_ptr(r[5]);
             if (d && s) strcpy(d, s);
             r[2] = r[4];
             break;
         }
-        case 0x8004AB14U: { /* strcmp */
+        case 0x8004AB0CU: { /* strcmp */
             const char *a = (const char *)ct_ptr(r[4]);
             const char *b = (const char *)ct_ptr(r[5]);
             r[2] = (a && b) ? (uint32_t)strcmp(a, b) : 0;
@@ -214,33 +269,51 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
 
-        case 0x8005156CU: /* ResetGraph */
-        case 0x800515B8U:
-        case 0x80052668U: /* SetGraphDebug */
-        case 0x80052D4CU: /* SetVideoMode */
-        case 0x80052EC0U: /* DrawSyncCallback */
-        case 0x800533D4U: /* DrawSync */
-        case 0x800518ACU: /* VSyncCallback */
-        case 0x8005372CU: /* PutDispEnv */
-        case 0x800538F8U: /* PutDrawEnv */
-        case 0x8005645CU:
-        case 0x8005653CU: /* OpenEvent */
-        case 0x800565BCU: /* EnableEvent */
-        case 0x800573B4U: /* InitHeap */
+        case 0x8005156CU: case 0x8005187CU: case 0x800522B0U: /* SetDispMask etc. */
+        case 0x80052D4CU: case 0x80052EC0U:                   /* SetVideoMode/DrawSyncCallback */
+        case 0x800530C8U:                                     /* DrawSync */
+        case 0x8005372CU: case 0x800538F8U:                   /* PutDispEnv / PutDrawEnv */
+        case 0x8005640CU: case 0x800573B4U: case 0x80057CDCU: /* InitHeap etc. */
+        case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x80050E8CU: case 0x800513BCU:
+        case 0x80047F3CU: case 0x8004826CU: case 0x8004846CU: case 0x80048E1CU: case 0x80048E6CU:
+        case 0x800492ECU: case 0x8004944CU: case 0x800494ACU: case 0x80049B0CU: /* SPU/CD */
             r[2] = 0;
             break;
+        case 0x8005645CU: case 0x8005647CU: case 0x800564BCU: case 0x8005651CU:
+        case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8004956CU:
+            r[2] = 1;
+            break;
+        case 0x80050E0CU: /* CdSync -> CdlComplete */
+            if (r[5]) ct_wr8(r[5], 0x02U);
+            r[2] = 2U;
+            break;
+        case 0x800565BCU: /* GetSp */
+            r[2] = r[29];
+            break;
+        case 0x800515B8U: /* PadRead */
+            r[2] = hal_pad_read(0);
+            break;
 
-        case 0x8005181CU: /* SetDispMask */
+        case 0x8005181CU: /* ResetGraph */
         case 0x80053030U:
             hal_gfx_set_disp_mask((int)r[4]);
             r[2] = r[4];
             break;
 
+        case 0x800518ACU: /* VSyncCallback(fn) */
+            s_vsync_cb = r[4];
+            r[2] = 0;
+            break;
+
         case 0x8005160CU: /* VSync(mode) */
         case 0x80051614U: {
             int mode = (int)r[4];
-            r[2] = hal_vsync(mode);
-            if (mode == 0) {
+            if (mode == 1 || mode < 0) {   /* so consulta o contador de quadros */
+                r[2] = ct_rd32(0x8005B6A4U);
+                break;
+            }
+            (void)hal_vsync(mode);
+            {
                 uint32_t now = get_ticks_us();
                 uint32_t total = (s_frame_t0 != 0) ? (now - s_frame_t0) : 0;
                 uint32_t wait_us = hal_gfx_last_wait_us();
@@ -251,47 +324,71 @@ void ct_native_call(uint32_t addr) {
                     if ((g_hal_diag.frames % 60) == 0) {
                         g_hal_diag.wram_hash = fnv1a_wram();
                         hal_diag_print();
+#ifdef CT_DIAG_CALLS
+                        if (g_hal_diag.frames % 600 == 0) { extern void ct_calls_dump(void); ct_calls_dump(); }
+#endif
+#ifdef CT_DIAG_UNRES
+                        if (g_hal_diag.frames % 600 == 0) { extern void ct_unres_dump(void); ct_unres_dump(); }
+#endif
                     }
                 }
                 s_frame_t0 = get_ticks_us();
                 s_draw_us = 0;
             }
+            /* contador de quadros do PsyQ (le-se com VSync(-1)) */
+            uint32_t vc = ct_rd32(0x8005B6A4U) + 1U;
+            ct_wr32(0x8005B6A4U, vc);
+            /* callback de VSync do jogo (equivale a interrupcao de vblank) */
+            if (s_vsync_cb && !s_in_vsync_cb) {
+                s_in_vsync_cb = 1;
+                ct_regs_t saved = g_ct_regs;
+                g_ct_regs.r[29] -= 256U;
+                ct_indirect_dispatch(s_vsync_cb);
+                g_ct_regs = saved;
+                s_in_vsync_cb = 0;
+            }
+            /* estado do controle na memoria do jogo (mascara SNES) */
+            uint16_t snes = hal_pad_read_snes();
+            ct_wr16(0x8002E0F0U, snes);
+            ct_wr8(0x8002E0F6U, (uint8_t)(snes >> 8));
+            ct_wr16(0x80032218U, snes);
+            r[2] = vc;
             break;
         }
 
-        case 0x80052984U: /* ClearImage(rect, r, g, b) */
+        case 0x8005324CU: /* ClearImage(rect, r, g, b) */
             hal_gfx_clear_screen((uint8_t)r[5], (uint8_t)r[6], (uint8_t)r[7]);
             r[2] = 0;
             break;
 
-        case 0x800530C8U: { /* LoadImage(rect_addr, src_addr) */
+        case 0x800533D4U: case 0x800558D0U: { /* StoreImage(rect, dst) */
+            int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
+            int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
+            uint8_t *dst = (uint8_t *)ct_ptr(r[5]);
+            if (dst && sw > 0 && sh > 0) hal_gfx_store_vram(sx, sy, sw, sh, dst);
+            r[2] = 0;
+            break;
+        }
+        case 0x80053374U: { /* LoadImage(rect_addr, src_addr) */
             int16_t vx = (int16_t)ct_rd16(r[4] + 0);
             int16_t vy = (int16_t)ct_rd16(r[4] + 2);
             int16_t vw = (int16_t)ct_rd16(r[4] + 4);
             int16_t vh = (int16_t)ct_rd16(r[4] + 6);
             const uint8_t *src = ct_ptr(r[5]);
-            static int s_li = 0;
-            if (s_li < 10 && r[4] != 0) {
-                s_li++;
-                debugf("[LOAD_IMG #%d] (%d,%d %dx%d) src=0x%08lX\n", s_li, vx, vy, vw, vh, (unsigned long)r[5]);
-            }
-            if (src) {
-                if (vy >= 480) {
-                    hal_gfx_load_clut(vx, vy, vw, vh, (const uint16_t *)src);
-                } else {
-                    hal_gfx_load_texpage(vx, vy, vw, vh, src);
-                }
+            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
+                if (src) hal_gfx_load_vram(vx, vy, vw, vh, src);
             }
             r[2] = 0;
             break;
         }
-        case 0x8005324CU: /* StoreImage */
-        case 0x80053374U: /* MoveImage */
+        case 0x80053434U: { /* MoveImage(rect, dx, dy) */
+            hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
+                              (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
             r[2] = 0;
             break;
+        }
 
-        case 0x80053434U: /* ClearOTag(ot, n) */
-        case 0x800534ECU: { /* ClearOTagR(ot, n) */
+        case 0x800534ECU: { /* ClearOTag(ot, n) */
             uint32_t ot = r[4];
             uint32_t n = r[5];
             if (r[4] != 0 && n > 0 && n < 8192) {
@@ -303,7 +400,7 @@ void ct_native_call(uint32_t addr) {
             r[2] = ot;
             break;
         }
-        case 0x80053F14U: { /* AddPrim(ot_entry, prim) */
+        case 0x80055F0CU: { /* AddPrim(ot_entry, prim) */
             uint32_t ot_entry = r[4];
             uint32_t prim = r[5];
             uint32_t old_next = ct_rd32(ot_entry) & 0x00FFFFFFU;
@@ -311,6 +408,77 @@ void ct_native_call(uint32_t addr) {
             ct_wr32(prim, prim_hdr | old_next);
             ct_wr32(ot_entry, prim & 0x00FFFFFFU);
             r[2] = 0;
+            break;
+        }
+        case 0x80053F14U: { /* SetDrawArea(prim, rect) */
+            uint32_t p = r[4], rc = r[5];
+            int16_t x = (int16_t)ct_rd16(rc + 0), y = (int16_t)ct_rd16(rc + 2);
+            int16_t w = (int16_t)ct_rd16(rc + 4), h = (int16_t)ct_rd16(rc + 6);
+            ct_wr8(p + 3, 2);
+            ct_wr32(p + 4, 0xE3000000U | (((uint32_t)y & 0x3FFU) << 10) | ((uint32_t)x & 0x3FFU));
+            ct_wr32(p + 8, 0xE4000000U | (((uint32_t)(y + h - 1) & 0x3FFU) << 10) | ((uint32_t)(x + w - 1) & 0x3FFU));
+            r[2] = 0;
+            break;
+        }
+        case 0x80055DACU: case 0x80055E6CU: { /* SetDefDrawEnv / SetDefDispEnv */
+            uint32_t env = r[4];
+            ct_wr16(env + 0, (uint16_t)r[5]);
+            ct_wr16(env + 2, (uint16_t)r[6]);
+            ct_wr16(env + 4, (uint16_t)r[7]);
+            ct_wr16(env + 6, (uint16_t)ct_rd32(r[29] + 16));
+            r[2] = env;
+            break;
+        }
+        case 0x80055EACU: { /* GetTPage */
+            uint32_t tp = r[4] & 3U, abr = r[5] & 3U, x = r[6], y = r[7];
+            r[2] = ((tp << 7) | (abr << 5) | ((y & 0x100U) >> 4) | ((x >> 6) & 0xFU)) & 0xFFFFU;
+            break;
+        }
+        case 0x80055EECU: /* GetClut */
+            r[2] = ((r[5] << 6) | ((r[4] >> 4) & 0x3FU)) & 0xFFFFU;
+            break;
+        case 0x80055FDCU: { /* SetSemiTrans */
+            uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
+            if (r[5]) c |= 2; else c &= (uint8_t)~2;
+            ct_wr8(r[4] + 7, c);
+            break;
+        }
+        case 0x8005600CU: { /* SetShadeTex */
+            uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
+            if (r[5]) c |= 1; else c &= (uint8_t)~1;
+            ct_wr8(r[4] + 7, c);
+            break;
+        }
+        case 0x8005605CU: ct_wr8(r[4] + 3, 9); ct_wr8(r[4] + 7, 0x2C); break; /* SetPolyFT4 */
+        case 0x8005607CU: ct_wr8(r[4] + 3, 8); ct_wr8(r[4] + 7, 0x38); break; /* SetPolyG4 */
+        case 0x800560BCU: ct_wr8(r[4] + 3, 4); ct_wr8(r[4] + 7, 0x64); break; /* SetSprt */
+        case 0x800560DCU: ct_wr8(r[4] + 3, 3); ct_wr8(r[4] + 7, 0x60); break; /* SetTile */
+        case 0x800561DCU: { /* SetDrawMode(p, dfe, dtd, tpage) */
+            uint32_t p = r[4];
+            ct_wr8(p + 3, 2);
+            ct_wr32(p + 4, 0xE1000000U | (r[7] & 0x1FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
+            ct_wr32(p + 8, 0);
+            break;
+        }
+        case 0x8005704CU: case 0x8005711CU: { /* rcos / rsin */
+            float rad = (float)(int32_t)(r[4] & 0x0FFFU) * (6.28318530718f / 4096.0f);
+            r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? cosf(rad) : sinf(rad)) * 4096.0f);
+            break;
+        }
+        case 0x80056F5CU: { /* ReadTIM(tim, out) */
+            uint32_t a0 = r[4], a1 = r[5];
+            uint32_t mode = ct_rd32(a0);
+            ct_wr32(a1, mode);
+            uint32_t cur = a0 + 4U;
+            if (mode & 8U) {
+                uint32_t csz = ct_rd32(cur);
+                ct_wr32(a1 + 8, cur + 4U);
+                ct_wr32(a1 + 4, cur + 12U);
+                cur += csz;
+            } else { ct_wr32(a1 + 8, 0); ct_wr32(a1 + 4, 0); }
+            ct_wr32(a1 + 16, cur + 4U);
+            ct_wr32(a1 + 12, cur + 12U);
+            r[2] = mode;
             break;
         }
         case 0x800536BCU: { /* DrawOTag(ot) */
@@ -331,14 +499,6 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
-        case 0x80036460U: /* Mode 255 (MOVIE) -> enter KOK field for 60fps proof */
-        case 0x80036714U: /* Mode 253 (STAFF) -> enter KOK field for 60fps proof */
-        case 0x8009FD50U:
-            ct_wr32(g_ct_regs.r[28], 1U);
-            ct_wr16(0x8002E100U, 0x0002U);
-            slus_fn_800363B8();
-            break;
-
         default: {
             if (addr >= 0x8009FC00U && addr < 0x80150000U) {
                 static int s_ind_cnt = 0;
@@ -353,6 +513,17 @@ void ct_native_call(uint32_t addr) {
             break;
         }
     }
+}
+
+/* Entrada de desenvolvimento (so com -DCT_BOOT_FIELD): na primeira passada pelo despachante de
+ * modos do SLUS, troca o modo para "campo" (1) e a localizacao para o quarto do Crono (0x0002).
+ * Nao existe na build final: ali o jogo segue a sequencia real (logo, video, titulo, New Game). */
+void ct_dev_enter_field(void) {
+    /* Dev-only: FMV (modo 255) ainda nao existe no N64; pula para o campo apos o init normal. */
+    if (ct_rd32(g_ct_regs.r[28]) != 255U) return;
+    ct_wr32(g_ct_regs.r[28], 1U);
+    ct_wr16(0x8002E100U, 0x0002U);
+    debugf("[DEV] CT_BOOT_FIELD: FMV pulada, entrando no campo (modo 1, mapa 0x0002)\n");
 }
 
 void ct_native_init(void) {
@@ -375,6 +546,8 @@ void ct_native_init(void) {
         }
         dfs_close(fp);
     }
+    /* 0x80060000..0x800644FF do SLUS (rodata/data) cai na regiao slus_data do mapeamento: copia para la */
+    memcpy(g_ct.slus_data, g_ct_slus_bin + (0x80060000U - 0x80034500U), 0x30000U - (0x80060000U - 0x80034500U));
     /* PSX kernel patches initial SP word at 0x80035F48 */
     ct_st32_le(&g_ct_slus_bin[0x80035F48U - 0x80034500U], 0x001FFF00U);
     g_ct_regs.r[29] = 0x801FFF00U;

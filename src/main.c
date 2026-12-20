@@ -11,7 +11,11 @@ void ct64_play_intro_logo(void);
 int main(void) {
     debug_init_isviewer();
     assert_memory_expanded();
+#ifdef CT_NATIVE_FIELD
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_DISABLED);
+#else
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_DISABLED);
+#endif
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
     joypad_init();

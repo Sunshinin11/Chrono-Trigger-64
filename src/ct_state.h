@@ -37,6 +37,10 @@ typedef struct {
     uint32_t wram_hash;
 } ct_state_t;
 
+/* Overlay ativo (selecionado pelo despacho indireto gerado em ct_indirect_dispatch.c) */
+typedef enum { CT_OVL_NONE = 0, CT_OVL_KOK, CT_OVL_MINIGAME, CT_OVL_MOVIE, CT_OVL_MC_READ } ct_ovl_id_t;
+extern uint8_t g_ct_active_ovl;
+
 extern ct_state_t g_ct;
 
 /* Inline SNES bridge helpers (replaces SLUS 0x8003A610..0x8003B600 dispatches) */

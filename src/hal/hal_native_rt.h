@@ -128,6 +128,7 @@ void ct_native_call(uint32_t addr);
 void ct_unresolved_call(uint32_t addr);
 void ct_native_init(void);
 void ct_native_boot_kok_field(void);
+void ct_dev_enter_field(void);
 
 /* jmpbuf support for setjmp/longjmp in KOK */
 typedef struct {
