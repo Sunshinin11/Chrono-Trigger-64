@@ -8,7 +8,11 @@
 #define MAX_HAL_CLUTS  128
 #define MAX_HAL_PRIMS  2048
 /* O jogo desenha em 256 px de largura (resolucao SNES); o N64 sai em 320: estica em x por 1.25 */
-#define HAL_XSCALE 1.25f
+/* O campo desenha numa area de 256 px (coordenadas do SNES) que a TV estica; telas feitas em 320 px (logo,
+ * titulo) nao podem ser esticadas. A largura vem do comando E4 (area de desenho) no inicio de cada quadro. */
+static float s_xscale = 1.25f;
+#define HAL_XSCALE s_xscale
+void hal_gfx_set_xscale(float s) { s_xscale = s; }
 
 typedef enum {
     PRIM_SPRT = 0,

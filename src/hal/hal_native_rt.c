@@ -151,6 +151,10 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                     xy[k * 2] = (int16_t)(pw & 0xFFFF); xy[k * 2 + 1] = (int16_t)(pw >> 16);
                 }
                 hal_gfx_draw_poly(nv, xy, rgb, s_cur_tpage, semi, z);
+            } else if (code == 0xE4) {
+                /* area de desenho: largura 256 (campo, esticada para 320) ou 320 (logo, titulo, menus) */
+                uint32_t wpx = (code_w & 0x3FFU) + 1U;
+                hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
             } else if (code == 0xE1) {
                 /* DR_MODE / DR_TPAGE */
                 s_cur_tpage = (uint16_t)(code_w & 0xFFFF);
@@ -244,6 +248,12 @@ void ct_native_call(uint32_t addr) {
             int got = (path && dst) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
             debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
                    path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
+            if (path && got >= 0) {
+                if (strstr(path, "MINIGAME.BIN")) g_ct_active_ovl = CT_OVL_MINIGAME;
+                else if (strstr(path, "MOVIE.BIN")) g_ct_active_ovl = CT_OVL_MOVIE;
+                else if (strstr(path, "KOK.BIN")) g_ct_active_ovl = CT_OVL_KOK;
+                else if (strstr(path, "MC_READ")) g_ct_active_ovl = CT_OVL_MC_READ;
+            }
             if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
             r[2] = dst_addr;
             break;
@@ -298,7 +308,12 @@ void ct_native_call(uint32_t addr) {
         case 0x8005156CU: case 0x8005187CU: case 0x800522B0U: /* SetDispMask etc. */
         case 0x80052D4CU: case 0x80052EC0U:                   /* SetVideoMode/DrawSyncCallback */
         case 0x800530C8U:                                     /* DrawSync */
-        case 0x8005372CU: case 0x800538F8U:                   /* PutDispEnv / PutDrawEnv */
+        case 0x8005372CU: case 0x800538F8U: {                 /* PutDispEnv / PutDrawEnv: RECT {x,y,w,h} em +0 */
+            uint32_t wpx = ct_rd16(r[4] + 4);
+            if (wpx >= 200U && wpx <= 640U) hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
+            r[2] = 0;
+            break;
+        }
         case 0x8005640CU: case 0x800573B4U: case 0x80057CDCU: /* InitHeap etc. */
         case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x80050E8CU: case 0x800513BCU:
         case 0x80047F3CU: case 0x8004826CU: case 0x8004846CU: case 0x80048E1CU: case 0x80048E6CU:
@@ -546,6 +561,12 @@ void ct_native_call(uint32_t addr) {
  * Nao existe na build final: ali o jogo segue a sequencia real (logo, video, titulo, New Game). */
 #ifndef CT_BOOT_MAP
 #define CT_BOOT_MAP 0x0002   /* -DCT_BOOT_MAP=0xNNNN escolhe outro mapa (dev) */
+#endif
+#ifdef CT_DIAG_MODE
+void ct_dev_log_mode(void) {   /* a cada passagem do despachante de modos do SLUS */
+    static uint32_t last = 0xFFFFFFFFU; uint32_t m = ct_rd32(g_ct_regs.r[28]);
+    if (m != last) { debugf("[MODE] %lu (gp=%08lX gp+176=%lu)\n", (unsigned long)m, (unsigned long)g_ct_regs.r[28], (unsigned long)ct_rd8(g_ct_regs.r[28] + 176)); last = m; }
+}
 #endif
 void ct_dev_enter_field(void) {
     /* Dev-only: FMV (modo 255) ainda nao existe no N64; pula para o campo apos o init normal. */

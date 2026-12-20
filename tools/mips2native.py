@@ -260,6 +260,9 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
                     lines_c.append("#ifdef CT_BOOT_FIELD")
                     lines_c.append("    ct_dev_enter_field();")
                     lines_c.append("#endif")
+                    lines_c.append("#ifdef CT_DIAG_MODE")
+                    lines_c.append("    ct_dev_log_mode();")
+                    lines_c.append("#endif")
             insn = struct.unpack_from("<I", code, i * 4)[0]
             stmt, ctrl = translate_insn_native(insn, pc)
 
