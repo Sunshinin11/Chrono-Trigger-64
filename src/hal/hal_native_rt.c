@@ -132,9 +132,10 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
             if ((code & 0xFC) == 0x2C) { extern uint32_t g_ct_dbg_frames; static int qn;
               if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1150 && (g_ct_dbg_frames % 10) == 0 && qn < 400) { qn++;
                 uint32_t v0 = ct_rd32(cur+8), v1 = ct_rd32(cur+16), v2 = ct_rd32(cur+24), v3 = ct_rd32(cur+32);
-                debugf("[QUAD] F=%lu c=%02X (%d,%d) (%d,%d) (%d,%d) (%d,%d) tp=%04lX cl=%04lX\n", (unsigned long)g_ct_dbg_frames, code,
+                debugf("[QUAD] F=%lu c=%02X (%d,%d) (%d,%d) (%d,%d) (%d,%d) tp=%04lX cl=%04lX uv=%02X,%02X %02X,%02X %02X,%02X %02X,%02X\n", (unsigned long)g_ct_dbg_frames, code,
                   (int16_t)v0, (int16_t)(v0>>16), (int16_t)v1, (int16_t)(v1>>16), (int16_t)v2, (int16_t)(v2>>16), (int16_t)v3, (int16_t)(v3>>16),
-                  (unsigned long)(ct_rd32(cur+20)>>16), (unsigned long)(ct_rd32(cur+12)>>16)); } }
+                  (unsigned long)(ct_rd32(cur+20)>>16), (unsigned long)(ct_rd32(cur+12)>>16),
+                  (unsigned)(ct_rd32(cur+12)&0xFF),(unsigned)((ct_rd32(cur+12)>>8)&0xFF),(unsigned)(ct_rd32(cur+20)&0xFF),(unsigned)((ct_rd32(cur+20)>>8)&0xFF),(unsigned)(ct_rd32(cur+28)&0xFF),(unsigned)((ct_rd32(cur+28)>>8)&0xFF),(unsigned)(ct_rd32(cur+36)&0xFF),(unsigned)((ct_rd32(cur+36)>>8)&0xFF)); } }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -181,7 +182,18 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                 uint32_t xy3 = ct_rd32(cur + 32);
                 int16_t x3 = (int16_t)(xy3 & 0xFFFF);
                 int16_t y3 = (int16_t)(xy3 >> 16);
-                hal_gfx_draw_sprt(x0, y0, u0, v0, x3 - x0, y3 - y0, tpage, clut, r, g, b, semi, z);
+                int16_t x1 = (int16_t)(ct_rd32(cur + 16) & 0xFFFF), y1 = (int16_t)(ct_rd32(cur + 16) >> 16);
+                int16_t x2 = (int16_t)(ct_rd32(cur + 24) & 0xFFFF), y2 = (int16_t)(ct_rd32(cur + 24) >> 16);
+                if (x0 == x2 && x1 == x3 && y0 == y1 && y2 == y3 && x3 > x0 && y3 > y0) {
+                    hal_gfx_draw_sprt(x0, y0, u0, v0, x3 - x0, y3 - y0, tpage, clut, r, g, b, semi, z);
+                } else {
+                    /* quadrilatero girado/escalado (ex.: pendulo do titulo, modo 7): textura real */
+                    int16_t qxy[8] = { x0, y0, x1, y1, x2, y2, x3, y3 };
+                    uint8_t quv[8] = { u0, v0, (uint8_t)(uvc1 & 0xFF), (uint8_t)((uvc1 >> 8) & 0xFF),
+                                       (uint8_t)(ct_rd32(cur + 28) & 0xFF), (uint8_t)((ct_rd32(cur + 28) >> 8) & 0xFF),
+                                       (uint8_t)(ct_rd32(cur + 36) & 0xFF), (uint8_t)((ct_rd32(cur + 36) >> 8) & 0xFF) };
+                    hal_gfx_draw_tquad(qxy, quv, tpage, clut, r, g, b, semi, z);
+                }
             } else if ((code & 0xFC) == 0x20 || (code & 0xFC) == 0x28 || (code & 0xFC) == 0x30 || (code & 0xFC) == 0x38) {
                 /* POLY_F3/F4/G3/G4 (sem textura) */
                 int gouraud = ((code & 0xFC) >= 0x30);

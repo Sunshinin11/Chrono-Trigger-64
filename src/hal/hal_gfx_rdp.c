@@ -33,6 +33,8 @@ typedef struct {
     uint8_t  nv;
     int16_t  px[4], py[4];
     uint8_t  pc[4][3];
+    uint8_t  tex;                 /* POLY_FT4 texturizado (girado) */
+    uint8_t  pu[4], pv[4];
 } hal_prim_t;
 
 hal_diag_t g_hal_diag;
@@ -243,12 +245,27 @@ void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tp
     if (s_prim_count >= MAX_HAL_PRIMS || (n != 3 && n != 4)) return;
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_POLY;
+    p->tex = 0;
     p->nv = (uint8_t)n;
     for (int i = 0; i < n; i++) {
         p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1];
         p->pc[i][0] = rgb[i * 3]; p->pc[i][1] = rgb[i * 3 + 1]; p->pc[i][2] = rgb[i * 3 + 2];
     }
     p->tpage = tpage;
+    p->semi_trans = (uint8_t)semi_trans;
+    p->z_order = (int16_t)z_order;
+    p->seq = (uint16_t)s_prim_count;
+    s_prim_count++;
+}
+
+
+void hal_gfx_draw_tquad(const int16_t *xy, const uint8_t *uv, uint16_t tpage, uint16_t clut, uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order) {
+    if (s_prim_count >= MAX_HAL_PRIMS) return;
+    hal_prim_t *p = &s_prims[s_prim_count];
+    p->type = PRIM_POLY; p->tex = 1; p->nv = 4;
+    for (int i = 0; i < 4; i++) { p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1]; p->pu[i] = uv[i * 2]; p->pv[i] = uv[i * 2 + 1]; }
+    p->r = r; p->g = g; p->b = b;
+    p->tpage = tpage; p->clut = clut;
     p->semi_trans = (uint8_t)semi_trans;
     p->z_order = (int16_t)z_order;
     p->seq = (uint16_t)s_prim_count;
@@ -349,6 +366,73 @@ void hal_gfx_end_frame(void) {
 
     for (int i = 0; i < s_prim_count; i++) {
         const hal_prim_t *p = &s_prims[i];
+        if (p->type == PRIM_POLY && p->tex) {
+            /* POLY_FT4 girado: blocos de textura que cabem na TMEM, cada um como 2 triangulos texturizados */
+            int tx0 = (p->tpage & 0x0F) * 64, ty0 = ((p->tpage >> 4) & 1) * 256;
+            int mode = (p->tpage >> 7) & 3;
+            if (mode > 1 || !s_vram || !s_pool) continue;
+            int cx = (p->clut & 0x3F) * 16, cy = (p->clut >> 6) & 0x1FF;
+            int ncol = mode ? 256 : 16;
+            if (cx + ncol > 1024) continue;
+            int U0 = p->pu[0], V0 = p->pv[0];
+            int W = p->pu[1] - U0, H = p->pv[2] - V0;
+            if (p->pu[1] == 255) W++;
+            if (p->pv[2] == 255) H++;
+            if (W <= 0 || H <= 0) continue;
+            rdpq_set_mode_standard();
+            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
+            rdpq_mode_tlut(TLUT_RGBA16);
+            rdpq_mode_alphacompare(1);
+            cur_mode = -1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL;
+            int has_stp = 0;
+            if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
+            int npass = has_stp ? 2 : 1;
+            for (int pass = 0; pass < npass; pass++) {
+                int sel = has_stp ? pass : -1;
+                int want = (has_stp ? (pass == 1) : p->semi_trans) ? 1 + ((p->tpage >> 5) & 3) : 0;
+                set_blend(want); cur_blend = want;
+                uint16_t *pal = (uint16_t *)pool_alloc(ncol * 2);
+                if (!pal) continue;
+                const uint16_t *src = s_vram + cy * 1024 + cx;
+                for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
+                rdpq_tex_upload_tlut(pal, 0, ncol);
+                int maxw = mode ? 64 : 128;
+                for (int ty = 0; ty < H; ty += 32) {
+                    int th = (H - ty) < 32 ? (H - ty) : 32;
+                    for (int tx = 0; tx < W; tx += maxw) {
+                        int tw = (W - tx) < maxw ? (W - tx) : maxw;
+                        int su = U0 + tx, sv = V0 + ty;
+                        if (su >= 256 || sv >= 256) continue;
+                        if (su + tw > 256) tw = 256 - su;
+                        if (sv + th > 256) th = 256 - sv;
+                        int stride = mode ? ((tw + 7) & ~7) : (((tw + 1) / 2 + 7) & ~7);
+                        uint8_t *buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
+                        if (!buf) continue;
+                        for (int row = 0; row < th; row++) {
+                            const uint16_t *vr = s_vram + (ty0 + ((sv + row) & 255)) * 1024 + tx0;
+                            uint8_t *dr = buf + row * stride;
+                            if (mode) { for (int i = 0; i < tw; i++) { int px = su + i; dr[i] = (uint8_t)(vr[(px >> 1) & 127] >> ((px & 1) * 8)); } }
+                            else { for (int i = 0; i < tw; i += 2) { int px = su + i; uint8_t n0 = (vr[(px >> 2) & 63] >> ((px & 3) * 4)) & 0xF; int px1 = px + 1; uint8_t n1 = (i + 1 < tw) ? ((vr[(px1 >> 2) & 63] >> ((px1 & 3) * 4)) & 0xF) : 0; dr[i >> 1] = (uint8_t)((n0 << 4) | n1); } }
+                        }
+                        surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
+                        rdpq_tex_upload(TILE0, &surf, NULL);
+                        float a0 = (float)tx / W, a1 = (float)(tx + tw) / W, b0 = (float)ty / H, b1 = (float)(ty + th) / H;
+                        float c[4][2] = {{a0, b0}, {a1, b0}, {a0, b1}, {a1, b1}};
+                        float tc[4][2] = {{0, 0}, {(float)tw, 0}, {0, (float)th}, {(float)tw, (float)th}};
+                        float v[4][5];
+                        for (int k = 0; k < 4; k++) {
+                            float aa = c[k][0], bb = c[k][1];
+                            float x = (1 - bb) * ((1 - aa) * p->px[0] + aa * p->px[1]) + bb * ((1 - aa) * p->px[2] + aa * p->px[3]);
+                            float y = (1 - bb) * ((1 - aa) * p->py[0] + aa * p->py[1]) + bb * ((1 - aa) * p->py[2] + aa * p->py[3]);
+                            v[k][0] = x * HAL_XSCALE; v[k][1] = y; v[k][2] = tc[k][0]; v[k][3] = tc[k][1]; v[k][4] = 1.0f;
+                        }
+                        rdpq_triangle(&TRIFMT_TEX, v[0], v[1], v[2]);
+                        rdpq_triangle(&TRIFMT_TEX, v[1], v[2], v[3]);
+                    }
+                }
+            }
+            continue;
+        }
         if (p->type == PRIM_POLY) {
             if (cur_mode != 2) {
                 rdpq_set_mode_standard();
