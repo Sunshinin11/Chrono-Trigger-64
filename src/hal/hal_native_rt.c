@@ -227,7 +227,7 @@ void ct_unres_dump(void) {
 #endif
 void ct_loop_tick(uint32_t pc) {
     static uint32_t n;
-    if ((++n & 0x1FFFFFU) == 0) debugf("[LOOP] pc=0x%08lX n=%lu frames=%lu\n", (unsigned long)pc, (unsigned long)n, (unsigned long)g_ct_dbg_frames);
+    if ((++n & 0x1FFFFFU) == 0) debugf("[LOOP] pc=0x%08lX n=%lu frames=%lu t=%lu ms\n", (unsigned long)pc, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)get_ticks_ms());
 }
 
 void ct_unresolved_call(uint32_t addr) {
@@ -253,6 +253,7 @@ void ct_unresolved_call(uint32_t addr) {
 static struct { uint32_t addr, n; } s_call_tab[256];
 void ct_calls_dump(void);
 static void ct_calls_note(uint32_t addr) {
+    { extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames < 420 || g_ct_dbg_frames >= 600) return; }
     { static uint32_t tot; if ((++tot % 3000000U) == 0) ct_calls_dump(); }
     for (int i = 0; i < 256; i++) {
         if (s_call_tab[i].n == 0) s_call_tab[i].addr = addr;
@@ -596,6 +597,9 @@ void ct_native_call(uint32_t addr) {
         case 0x8005704CU: case 0x8005711CU: { /* rcos / rsin */
             float rad = (float)(int32_t)(r[4] & 0x0FFFU) * (6.28318530718f / 4096.0f);
             r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? cosf(rad) : sinf(rad)) * 4096.0f);
+#ifdef CT_DIAG_TRIG
+            { static int n; if (g_ct_dbg_frames >= 1000 && g_ct_dbg_frames <= 1110 && n < 400) { n++; debugf("[TRIG] %s a0=%ld -> %ld ra=%08lX F=%lu\n", addr == 0x8005704CU ? "cos" : "sin", (long)(int32_t)r[4], (long)(int32_t)r[2], (unsigned long)r[31], (unsigned long)g_ct_dbg_frames); } }
+#endif
             break;
         }
         case 0x80056F5CU: { /* ReadTIM(tim, out) */
