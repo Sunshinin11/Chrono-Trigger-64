@@ -250,6 +250,9 @@ void ct_rom_trace(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t s
 }
 
 void ct_cmp_trace(uint32_t a0, uint32_t a1) {
+#ifndef CT_NO_ENDCLAMP
+    if (a1 == 0x8002E309U) { uint16_t p = (uint16_t)ct_rd16(a0), e = (uint16_t)ct_rd16(a1); uint16_t d = (uint16_t)(p - e); if (d != 0 && d <= 16) { ct_wr16(a0, e); debugf("[ENDCLAMP] ptr=%04X -> end=%04X\n", (unsigned)p, (unsigned)e); } }
+#endif
     static int n;
     if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U && n < 400) { n++;
         debugf("[CMP] #%d ptr=%04X end=%04X F=%lu\n", n, (unsigned)ct_rd16(a0), (unsigned)ct_rd16(a1), (unsigned long)g_ct_dbg_frames); }
