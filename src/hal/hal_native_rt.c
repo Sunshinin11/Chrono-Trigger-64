@@ -607,13 +607,18 @@ void ct_native_call(uint32_t addr) {
             ct_wr32(p + 8, 0);
             break;
         }
-        case 0x8005704CU: case 0x8005711CU: { /* rcos / rsin */
+        case 0x8005704CU: case 0x8005711CU: { /* 0x8005704C = rsin, 0x8005711C = rcos (pose de repouso do pendulo comprova) */
             float rad = (float)(int32_t)(r[4] & 0x0FFFU) * (6.28318530718f / 4096.0f);
-            r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? cosf(rad) : sinf(rad)) * 4096.0f);
+            r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? sinf(rad) : cosf(rad)) * 4096.0f);
 #ifdef CT_DIAG_TRIG
             if (r[31] == 0x800C1D30U) { static int n; if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1100 && (g_ct_dbg_frames % 20) == 0 && n < 120) { n++;
-                debugf("[TRIG] F=%lu ang=%ld s3(x-scr)=%ld s8(y-scr)=%ld scrX=%ld objX=%ld objY=%ld scale=%ld\n", (unsigned long)g_ct_dbg_frames, (long)(int32_t)r[4],
-                  (long)(int32_t)r[19], (long)(int32_t)r[30], (long)(int16_t)ct_rd16(0x80062658U), (long)(int16_t)ct_rd16(0x800F4EC8U), (long)(int16_t)ct_rd16(0x800F4ECAU), (long)(int16_t)ct_rd16(0x800F4DF0U)); } }
+                debugf("[TRIG] F=%lu ang=%ld s3(x-scr)=%ld s8(y-scr)=%ld scrX=%ld objX=%ld objY=%ld scale=%ld div=%u\n", (unsigned long)g_ct_dbg_frames, (long)(int32_t)r[4],
+                  (long)(int32_t)r[19], (long)(int32_t)r[30], (long)(int16_t)ct_rd16(0x80062658U), (long)(int16_t)ct_rd16(0x800F4EC8U), (long)(int16_t)ct_rd16(0x800F4ECAU), (long)(int16_t)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U));
+                debugf("[TRIG2] shadow ea02..ea09=%02x %02x %02x %02x %02x %02x %02x %02x ppu 0105=%02x 010d..0114=%02x %02x %02x %02x %02x %02x %02x %02x 011a..0120=%02x %02x %02x %02x %02x %02x %02x\n",
+                  (unsigned)ct_rd8(0x8002EA02U),(unsigned)ct_rd8(0x8002EA03U),(unsigned)ct_rd8(0x8002EA04U),(unsigned)ct_rd8(0x8002EA05U),(unsigned)ct_rd8(0x8002EA06U),(unsigned)ct_rd8(0x8002EA07U),(unsigned)ct_rd8(0x8002EA08U),(unsigned)ct_rd8(0x8002EA09U),
+                  (unsigned)ct_rd8(0x80030105U),
+                  (unsigned)ct_rd8(0x8003010DU),(unsigned)ct_rd8(0x8003010EU),(unsigned)ct_rd8(0x8003010FU),(unsigned)ct_rd8(0x80030110U),(unsigned)ct_rd8(0x80030111U),(unsigned)ct_rd8(0x80030112U),(unsigned)ct_rd8(0x80030113U),(unsigned)ct_rd8(0x80030114U),
+                  (unsigned)ct_rd8(0x8003011AU),(unsigned)ct_rd8(0x8003011BU),(unsigned)ct_rd8(0x8003011CU),(unsigned)ct_rd8(0x8003011DU),(unsigned)ct_rd8(0x8003011EU),(unsigned)ct_rd8(0x8003011FU),(unsigned)ct_rd8(0x80030120U)); } }
 #endif
             break;
         }
