@@ -128,6 +128,7 @@ static inline void ct_swr(uint32_t addr, uint32_t val) {
 /* Native PSX Hardware / Kernel Call Handlers */
 void ct_native_call(uint32_t addr);
 void ct_unresolved_call(uint32_t addr);
+void ct_loop_tick(uint32_t pc);   /* CT_DIAG_LOOP: PC dos desvios para tras mais executados */
 void ct_native_init(void);
 void ct_native_boot_kok_field(void);
 void ct_dev_enter_field(void);

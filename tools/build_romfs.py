@@ -42,11 +42,14 @@ DISC_RUNTIME_FILES = [
     ("GAME1/PLYRCHR.BIN", "disc/game1/plyrchr.bin"),
     ("GAME2/MINIGAME.BIN", "disc/game2/minigame.bin"),
     ("GAME2/MOVIE.BIN", "disc/game2/movie.bin"),
-    ("IMAI/READ0.TIM", "disc/imai/read0.tim"),
     ("SND/CHRONO.VB", "disc/snd/chrono.vb"),
     ("SND/CROBGM.BIN", "disc/snd/crobgm.bin"),
     ("SND/CTSE.SH", "disc/snd/ctse.sh"),
+    ("SND/CROSSE.BIN", "disc/snd/crosse.bin"),
 ]
+
+# Texturas pequenas do IMAI (menus, fontes, janelas): o jogo as carrega por nome. As grandes (MAP_TIM etc.) ficam de fora.
+IMAI_MAX_BYTES = 150 * 1024
 
 PROOF_COPY_FILES = [
     ("GAME1/KOK.BIN", "kok.bin"),
@@ -258,7 +261,14 @@ def main():
         if os.path.isfile(sp):
             os.remove(sp)
 
-    for src_rel, dst_rel in DISC_RUNTIME_FILES + PROOF_COPY_FILES:
+    imai_dir = os.path.join(args.extracted, "IMAI")
+    imai_files = []
+    if os.path.isdir(imai_dir):
+        for fn in sorted(os.listdir(imai_dir)):
+            fp = os.path.join(imai_dir, fn)
+            if os.path.isfile(fp) and os.path.getsize(fp) <= IMAI_MAX_BYTES:
+                imai_files.append(("IMAI/" + fn, "disc/imai/" + fn.lower()))
+    for src_rel, dst_rel in DISC_RUNTIME_FILES + imai_files + PROOF_COPY_FILES:
         src_p = os.path.join(args.extracted, src_rel)
         dst_p = os.path.join(args.out, dst_rel)
         if not os.path.isfile(src_p):

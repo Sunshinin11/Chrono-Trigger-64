@@ -12,6 +12,7 @@ uint8_t    g_ct_active_ovl = CT_OVL_NONE;
 uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
+static uint32_t s_mc_cmd;
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
@@ -29,7 +30,7 @@ void ct_ovl_swap(void) {
     if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
     g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
-    else debugf("[OVL] overlay %u carregado\n", (unsigned)id);
+    else debugf("[OVL] overlay %u carregado, dispatch=%p\n", (unsigned)id, (void *)g_ct_ovl_dispatch);
 }
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
@@ -119,9 +120,12 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #ifdef CT_DIAG_OT
             s_ot_nodes++; s_ot_codes[code]++;
 #endif
+#ifndef CT_DIAG_PRIM_FRAME
+#define CT_DIAG_PRIM_FRAME 1100
+#endif
 #ifdef CT_DIAG_PRIM
             { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
-              if (g_ct_dbg_frames == 1100 && dbgn++ < 70) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
+              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < 90) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -220,6 +224,11 @@ void ct_unres_dump(void) {
                    (unsigned long)s_unres_tab[i].n, (unsigned long)s_unres_tab[i].ra);
 }
 #endif
+void ct_loop_tick(uint32_t pc) {
+    static uint32_t n;
+    if ((++n & 0x1FFFFFU) == 0) debugf("[LOOP] pc=0x%08lX n=%lu frames=%lu\n", (unsigned long)pc, (unsigned long)n, (unsigned long)g_ct_dbg_frames);
+}
+
 void ct_unresolved_call(uint32_t addr) {
 #ifdef CT_DIAG_UNRES
     for (int i = 0; i < 64; i++) {
@@ -616,6 +625,20 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
+        /* libmcrd (cartao de memoria): sem cartao. Cada comando conclui na hora com McErrCardNotExist (1);
+         * a interface do jogo oferece seguir sem salvar. O save de verdade fica na SRAM (a fazer). */
+        case 0x8004CF00U: s_mc_cmd = 1; r[2] = 1; break;                      /* MemCardExist */
+        case 0x8004CFFCU: s_mc_cmd = 2; r[2] = 1; break;                      /* MemCardAccept */
+        case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U:
+            s_mc_cmd = 3; r[2] = 1; break;                                    /* Open/ReadFile/ReadData/... */
+        case 0x8004BD8CU: case 0x8004BA08U: r[2] = 1; break;                  /* Close/Stop */
+        case 0x8004CDE4U: {                                                   /* MemCardSync(mode, &cmds, &rslt) */
+            if (r[5]) ct_wr32(r[5], s_mc_cmd ? s_mc_cmd : 1U);
+            if (r[6]) ct_wr32(r[6], 1U);
+            s_mc_cmd = 0;
+            r[2] = 1;
+            break;
+        }
         case 0x8004AB4CU: { /* BIOS A0:2A memcpy(dst, src, n) */
             if (r[6] && ct_ptr(r[4]) && ct_ptr(r[5])) memmove(ct_ptr(r[4]), ct_ptr(r[5]), r[6]);
             r[2] = r[4];

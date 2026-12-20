@@ -302,6 +302,8 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
                 tgt = stmt[1]
                 lines_c.append(f"    {ds_stmt}")
                 if f_start <= tgt < f_end:
+                    if tgt <= pc:
+                        lines_c.append(f"#ifdef CT_DIAG_LOOP\n    ct_loop_tick(0x{pc:08X}U);\n#endif")
                     lines_c.append(f"    goto L_{tgt:08X};")
                 else:
                     lines_c.append(f"    {call_expr(tgt)} return;")
@@ -319,6 +321,8 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
                     lines_c.append(f"    r[31] = 0x{pc+8:08X}U;")
                 lines_c.append(f"    {{ int _taken = ({cond}); {ds_stmt} if (_taken) {{")
                 if f_start <= tgt < f_end:
+                    if tgt <= pc:
+                        lines_c.append(f"#ifdef CT_DIAG_LOOP\n        ct_loop_tick(0x{pc:08X}U);\n#endif")
                     lines_c.append(f"        goto L_{tgt:08X};")
                 else:
                     lines_c.append(f"        {call_expr(tgt)} return;")
@@ -412,11 +416,23 @@ def main():
         # ponteiros de funcao guardados em tabelas de dados do proprio overlay (chamados por JALR)
         seeds = set(ovl_seeds)
         end = 0x8009FC00 + len(code)
+        cands = []
+        lui_hi = {}
         for i in range(0, len(code) - 3, 4):
-            v = struct.unpack_from("<I", code, i)[0]
+            w = struct.unpack_from("<I", code, i)[0]
+            cands.append(w)
+            op = w >> 26
+            rs, rt, imm = (w >> 21) & 31, (w >> 16) & 31, w & 0xFFFF
+            if op == 0x0F:
+                lui_hi[rt] = imm << 16
+            elif op in (0x09, 0x0D) and rs in lui_hi:   # addiu / ori sobre um lui: constante de 32 bits
+                c = (lui_hi[rs] + (imm - 0x10000 if (op == 0x09 and imm & 0x8000) else imm)) & 0xFFFFFFFF if op == 0x09 else lui_hi[rs] | imm
+                cands.append(c)
+        for v in cands:
             if 0x8009FC00 <= v < end and (v & 3) == 0:
                 ins = struct.unpack_from("<I", code, v - 0x8009FC00)[0]
-                if (ins >> 16) == 0x27BD and (ins & 0x8000):   # addiu sp,sp,-N: prologo de funcao
+                prev = struct.unpack_from("<I", code, v - 0x8009FC00 - 8)[0] if v - 0x8009FC00 >= 8 else 0
+                if ((ins >> 16) == 0x27BD and (ins & 0x8000)) or prev == 0x03E00008:   # prologo ou logo apos "jr ra"
                     seeds.add(v)
         mods[name] = emit_native_module(
             name, code, 0x8009FC00,
