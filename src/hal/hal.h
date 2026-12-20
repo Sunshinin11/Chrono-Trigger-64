@@ -53,6 +53,8 @@ uint32_t hal_gfx_last_draw_us(void);
 uint32_t hal_gfx_last_wait_us(void);
 void hal_gfx_clear_screen(uint8_t r, uint8_t g, uint8_t b);
 void hal_gfx_set_disp_mask(int enable);
+void hal_gfx_suspend(void);
+void hal_gfx_resume(void);
 uint32_t hal_vsync(int mode);
 
 /* Upload CLUT (BGR555 -> N64 RGBA5551) */

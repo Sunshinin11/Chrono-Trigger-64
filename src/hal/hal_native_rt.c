@@ -229,6 +229,10 @@ void ct_native_call(uint32_t addr) {
                s_kok_trace - 1, (unsigned long)addr, (unsigned long)r[31], (unsigned long)r[4], (unsigned long)r[5]);
     }
     switch (addr) {
+        case 0x800A0C50U: /* MOVIE.BIN: tocar filme N (a0 = indice da tabela) - player nativo, ver hal_fmv.c */
+            ct_fmv_play(r[4] & 0xFFFFU);
+            r[2] = 0;
+            break;
         case 0x8003B7E0U: /* cd_load(path, dst, nsect, off_sect) */
         case 0x8003B7E8U: {
             const char *path = (const char *)ct_ptr(r[4]);

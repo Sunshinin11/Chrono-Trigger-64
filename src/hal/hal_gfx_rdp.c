@@ -107,6 +107,23 @@ void hal_gfx_init(void) {
     }
 }
 
+/* Cutscenes precisam de memoria: o anel de texturas e os caches (~768 KiB) sao devolvidos ao heap durante
+ * o video e recriados depois; os caches sao invalidados (as chaves apontavam para buffers que se foram). */
+void hal_gfx_suspend(void) {
+    rspq_wait();
+    if (s_pool)    { free_uncached(s_pool);    s_pool = NULL; }
+    if (s_tc_buf)  { free_uncached(s_tc_buf);  s_tc_buf = NULL; }
+    if (s_tc2_buf) { free_uncached(s_tc2_buf); s_tc2_buf = NULL; }
+}
+
+void hal_gfx_resume(void) {
+    s_pool = (uint8_t *)malloc_uncached_aligned(16, POOL_SIZE);
+    s_tc_buf = (uint8_t *)malloc_uncached_aligned(16, TC_ENTRIES * TC_SLOT);
+    s_tc2_buf = (uint8_t *)malloc_uncached_aligned(16, 64 * 2048);
+    memset(s_tc, 0, sizeof(s_tc)); memset(s_tc2, 0, sizeof(s_tc2));
+    s_dirty_gen++;
+}
+
 void hal_gfx_set_disp_mask(int enable) {
     s_disp_mask = enable;
 }

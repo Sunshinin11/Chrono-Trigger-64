@@ -33,6 +33,9 @@ static inline uint8_t *ct_ptr(uint32_t addr) {
 void     ct_spu_init(void);
 uint32_t ct_akao_ticks_due(void);
 void     ct_spu_update(void);
+void     ct_spu_silence(void);
+void     ct_spu_resume(void);
+void     ct_fmv_play(uint32_t id);
 uint32_t ct_io_rd(uint32_t addr, int bytes);
 void     ct_io_wr(uint32_t addr, uint32_t v, int bytes);
 

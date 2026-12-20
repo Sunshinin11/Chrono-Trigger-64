@@ -251,6 +251,14 @@ void ct_spu_init(void) {
     s_audio_ready = 1;
 }
 
+/* usado pelas cutscenes: para as 24 vozes antes do player de video usar o mixer e as devolve depois */
+void ct_spu_silence(void) {
+    for (int i = 0; i < SPU_NVOICES; i++) { mixer_ch_stop(i); s_v[i].on = 0; }
+}
+void ct_spu_resume(void) {
+    for (int i = 0; i < SPU_NVOICES; i++) mixer_ch_set_limits(i, 16, 88200.0f, 0);
+}
+
 /* chamado uma vez por quadro (e a cada tick do AKAO): volumes, pitch e fim de voz */
 void ct_spu_update(void) {
     if (!s_audio_ready) return;

@@ -91,6 +91,7 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/psx_lz16.o \
 	$(NATIVE_BUILD)/hal/hal_pad.o \
 	$(NATIVE_BUILD)/hal/hal_spu.o \
+	$(NATIVE_BUILD)/hal/hal_fmv.o \
 	$(NATIVE_BUILD)/hal/hal_cd_dfs.o \
 	$(NATIVE_BUILD)/hal/hal_gfx_rdp.o \
 	$(NATIVE_BUILD)/hal/hal_native_rt.o \
