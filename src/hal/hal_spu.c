@@ -36,11 +36,13 @@ typedef struct {
     int      cnt;         /* contador de ticks do envelope */
     uint32_t macc;        /* acumulador de passo de envelope (16.16 ticks por amostra) */
     int      cycles, delta, expo, inc, sustlvl, slow;
-    uint32_t t_us;        /* ultimo avanco virtual (voz muda, fora do mixer) */
+    uint32_t t_us;        /* ultimo avanco virtual (voz muda) */
+    int16_t  s0, s1;      /* par de amostras de origem em volta da posicao de reamostragem */
+    uint32_t frac;        /* fracao 16.16 entre s0 e s1 */
+    int      primed;
 } voice_t;
 
 static voice_t s_v[SPU_NVOICES];
-static waveform_t s_wave[SPU_NVOICES];
 
 static inline uint16_t vreg(int v, int off) { return s_reg[(v * 16 + off) / 2]; }
 
@@ -119,19 +121,10 @@ static void env_apply(voice_t *v, int vi) {
 
 #ifdef CT_DIAG_RDP
 uint32_t g_vr_ticks, g_vr_n, g_vr_samp, g_dec_ticks, g_dec_n;
-static void voice_read_impl(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking);
-static void voice_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
-    uint32_t t0 = TICKS_READ(); voice_read_impl(ctx, sbuf, wpos, wlen, seeking); g_vr_ticks += TICKS_READ() - t0; g_vr_n++; g_vr_samp += wlen;
-}
-static void voice_read_impl(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
-#else
-static void voice_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
 #endif
-    (void)wpos; (void)seeking;
-    int vi = (int)(intptr_t)ctx;
+/* gera wlen amostras de origem (taxa da voz, sem reamostrar) em out */
+static void voice_fill(int vi, int16_t *out, int wlen) {
     voice_t *v = &s_v[vi];
-    int16_t *out = (int16_t *)samplebuffer_append(sbuf, wlen);
-    if (!out) return;
     if (!v->on) { memset(out, 0, (size_t)wlen * 2); return; }
     env_params(v, vi);
     /* passos de envelope (a 44.1 kHz) por amostra de origem = pitch / 0x1000 */
@@ -185,11 +178,7 @@ static void voice_keyon(int vi) {
 #ifdef CT_DIAG_SPU
     { static int n; if (n++ >= 24 && n < 120) debugf("[SPUV] keyon v=%d addr=%05lX pitch=%04X vol=%04X/%04X adsr=%04X/%04X\n", vi, (unsigned long)v->addr, vreg(vi,4), vreg(vi,0), vreg(vi,2), vreg(vi,8), vreg(vi,10)); }
 #endif
-    if (!s_audio_ready) return;
-    waveform_t *w = &s_wave[vi];
-    w->name = "spu"; w->bits = 16; w->channels = 1; w->frequency = 44100.0f;
-    w->len = WAVEFORM_MAX_LEN; w->loop_len = 0; w->read = voice_read; w->ctx = (void *)(intptr_t)vi;
-    mixer_ch_play(vi, w);
+
 }
 
 static void voice_keyoff(int vi) {
@@ -288,75 +277,110 @@ void ct_io_wr(uint32_t addr, uint32_t v, int bytes) {
 /* ---------------- ligacao com o mixer ---------------- */
 void ct_spu_init(void) {
     memset(s_reg, 0, sizeof(s_reg)); memset(s_v, 0, sizeof(s_v)); s_endx = 0;
-    for (int i = 0; i < SPU_NVOICES; i++) mixer_ch_set_limits(i, 16, 88200.0f, 0);
     s_audio_ready = 1;
 }
 
 /* usado pelas cutscenes: para as 24 vozes antes do player de video usar o mixer e as devolve depois */
 void ct_spu_silence(void) {
-    for (int i = 0; i < SPU_NVOICES; i++) { mixer_ch_stop(i); s_v[i].on = 0; }
+    for (int i = 0; i < SPU_NVOICES; i++) s_v[i].on = 0;
 }
 void ct_spu_resume(void) {
-    for (int i = 0; i < SPU_NVOICES; i++) mixer_ch_set_limits(i, 16, 88200.0f, 0);
 }
 
 /* chamado uma vez por quadro (e a cada tick do AKAO): volumes, pitch e fim de voz */
-void ct_spu_update(void) {
-    if (!s_audio_ready) return;
-    /* a BIOS deixa o volume principal em 0x3FFF; a libspu zera no SpuInit e o jogo nao o reescreve:
-     * com ambos em 0 usamos o valor padrao do hardware */
+/* Mixagem na CPU direto para o buffer de audio (sem o mixer do libdragon: as rodadas curtas dele por canal
+ * custavam 60-80 ms por quadro). Cada voz: ADPCM -> reamostragem linear pelo pitch -> volumes L/R. */
+#define MIX_CHUNK 256
+static int32_t s_acc[MIX_CHUNK * 2];
+static int16_t s_src[2 + 2200];
+
+static int voice_muted(voice_t *v, int vi) {
+    env_params(v, vi);
+    return v->level == 0 && (v->phase == 3 || (v->phase == 2 && !v->inc));
+}
+
+static void spu_advance_muted(voice_t *v, int vi, uint32_t now) {
+    uint32_t pit0 = vreg(vi, 4); if (pit0 > 0x2000) pit0 = 0x2000;
+    if (!v->t_us) v->t_us = now;
+    uint64_t samples = (uint64_t)(now - v->t_us) * 44100ULL / 1000000ULL * pit0 / 4096ULL;
+    v->t_us = now;
+    uint32_t blocks = (uint32_t)((samples + v->bpos) / 28); v->bpos = (int)((samples + v->bpos) % 28);
+    for (uint32_t b = 0; b < blocks && b < 20000 && v->on; b++) {
+        const uint8_t *bb = &g_spu_ram[v->addr & (SPU_RAM_SIZE - 1)];
+        int flags = bb[1];
+        if (flags & 4) v->rep = v->addr;
+        if (flags & 1) { s_endx |= 1U << vi; if (flags & 2) v->addr = v->rep; else { v->ended = 1; v->on = 0; } }
+        else v->addr = (v->addr + 16) & (SPU_RAM_SIZE - 1);
+    }
+}
+
+static void spu_mix(int16_t *buf, int nframes) {
     uint16_t mlr = s_reg[0x180 / 2], mrr = s_reg[0x182 / 2];
     if (!mlr && !mrr) { mlr = mrr = 0x3FFF; }
-    float mvl = (float)(int16_t)(mlr << 1) / 32768.0f;
-    float mvr = (float)(int16_t)(mrr << 1) / 32768.0f;
+    float mvl = (float)(int16_t)(mlr << 1) / 32768.0f, mvr = (float)(int16_t)(mrr << 1) / 32768.0f;
     if (mvl < 0) mvl = -mvl;
     if (mvr < 0) mvr = -mvr;
+    uint32_t now = get_ticks_us();
+    int gl[SPU_NVOICES], gr[SPU_NVOICES], act[SPU_NVOICES], nact = 0;
     for (int i = 0; i < SPU_NVOICES; i++) {
         voice_t *v = &s_v[i];
-        if (!v->on) { if (mixer_ch_playing(i)) mixer_ch_stop(i); continue; }
-        env_params(v, i);
-        if (v->level == 0 && (v->phase == 3 || (v->phase == 2 && !v->inc))) {
-            /* voz muda: so volta com novo key-on. Sai do mixer e avanca virtualmente (flags de fim/loop e ENDX) */
-            uint32_t now = get_ticks_us();
-            if (mixer_ch_playing(i)) { mixer_ch_stop(i); v->t_us = now; }
-            uint32_t pit0 = vreg(i, 4); if (pit0 > 0x2000) pit0 = 0x2000;
-            uint64_t samples = (uint64_t)(now - v->t_us) * 44100ULL / 1000000ULL * pit0 / 4096ULL;
-            v->t_us = now;
-            uint32_t blocks = (uint32_t)((samples + v->bpos) / 28); v->bpos = (int)((samples + v->bpos) % 28);
-            for (uint32_t b = 0; b < blocks && b < 20000 && v->on; b++) {
-                const uint8_t *bb = &g_spu_ram[v->addr & (SPU_RAM_SIZE - 1)];
-                int flags = bb[1];
-                if (flags & 4) v->rep = v->addr;
-                if (flags & 1) { s_endx |= 1U << i; if (flags & 2) v->addr = v->rep; else { v->ended = 1; v->on = 0; } }
-                else v->addr = (v->addr + 16) & (SPU_RAM_SIZE - 1);
-            }
-            continue;
-        }
-        uint16_t lr = vreg(i, 0), rr = vreg(i, 2), pit = vreg(i, 4);
+        if (!v->on) continue;
+        if (voice_muted(v, i)) { spu_advance_muted(v, i, now); continue; }
+        uint16_t lr = vreg(i, 0), rr = vreg(i, 2);
         float l = (float)(int16_t)(lr << 1) / 32768.0f, r = (float)(int16_t)(rr << 1) / 32768.0f;
         if (l < 0) l = -l;
         if (r < 0) r = -r;
-        if (pit > 0x2000) pit = 0x2000;
-        if (pit < 1) pit = 1;
-        mixer_ch_set_vol(i, l * mvl, r * mvr);
-        mixer_ch_set_freq(i, (float)pit * 44100.0f / 4096.0f);
+        gl[nact] = (int)(l * mvl * 32768.0f); gr[nact] = (int)(r * mvr * 32768.0f);
+        act[nact++] = i;
     }
-#ifdef CT_DIAG_SPU
-    { static int f; if ((++f % 120) == 0) { int on = 0, pl = 0; for (int i = 0; i < SPU_NVOICES; i++) { on += s_v[i].on; pl += mixer_ch_playing(i); }
-        debugf("[SPUM] master=%04X/%04X cnt=%04X on=%d playing=%d v4: vol=%04X/%04X pit=%04X lvl=%d ph=%d\n", s_reg[0x180/2], s_reg[0x182/2], s_reg[0x1AA/2], on, pl, vreg(4,0), vreg(4,2), vreg(4,4), s_v[4].level, s_v[4].phase); } }
-#endif
+    for (int off = 0; off < nframes; off += MIX_CHUNK) {
+        int n = nframes - off; if (n > MIX_CHUNK) n = MIX_CHUNK;
+        memset(s_acc, 0, (size_t)n * 2 * sizeof(int32_t));
+        for (int a = 0; a < nact; a++) {
+            int vi = act[a]; voice_t *v = &s_v[vi];
+            if (!v->on) continue;
+            uint32_t pit = vreg(vi, 4); if (pit > 0x2000) pit = 0x2000; if (pit < 1) pit = 1;
+            uint32_t step16 = pit << 4;
+            if (!v->primed) { voice_fill(vi, s_src, 2); v->s0 = s_src[0]; v->s1 = s_src[1]; v->primed = 1; }
+            uint32_t total = v->frac + step16 * (uint32_t)n;
+            int adv = (int)(total >> 16);
+            s_src[0] = v->s0; s_src[1] = v->s1;
+            if (adv > 0) voice_fill(vi, s_src + 2, adv);
+            uint32_t pos = v->frac; int g_l = gl[a], g_r = gr[a];
+            int32_t *acc = s_acc;
+            for (int k = 0; k < n; k++) {
+                int idx = (int)(pos >> 16); int f = (int)(pos & 0xFFFF);
+                int s0 = s_src[idx], s1 = s_src[idx + 1];
+                int sm = s0 + (((s1 - s0) * f) >> 16);
+                acc[0] += (sm * g_l) >> 15; acc[1] += (sm * g_r) >> 15; acc += 2;
+                pos += step16;
+            }
+            v->s0 = s_src[adv]; v->s1 = s_src[adv + 1]; v->frac = total & 0xFFFF;
+        }
+        int16_t *o = buf + off * 2;
+        for (int k = 0; k < n * 2; k++) { int32_t x = s_acc[k]; o[k] = (int16_t)(x > 32767 ? 32767 : (x < -32768 ? -32768 : x)); }
+    }
+}
+
+/* chamado uma vez por quadro (e a cada tick do AKAO): enche os buffers de audio livres */
+void ct_spu_update(void) {
+    if (!s_audio_ready) return;
 #ifdef CT_DIAG_NOMIX
     return;
 #endif
-    { 
+    int free_buffers = audio_get_num_buffers() - audio_get_queued_buffers();
+    if (free_buffers <= 0) return;
+    int fill = free_buffers - 1; if (fill < 1) fill = 1;
 #ifdef CT_DIAG_RDP
-      uint32_t t0 = TICKS_READ(); mixer_try_play(); static uint32_t k, acc; acc += TICKS_READ() - t0; if ((++k % 60) == 0) { extern uint32_t g_vr_ticks, g_vr_n, g_vr_samp, g_dec_ticks, g_dec_n; debugf("[MIX] %lu us/frame voice_read=%lu us calls=%lu samples=%lu dec=%lu us n=%lu\n", (unsigned long)(acc / 60 / 47), (unsigned long)(g_vr_ticks / 60 / 47), (unsigned long)(g_vr_n/60), (unsigned long)(g_vr_samp/60), (unsigned long)(g_dec_ticks/60/47), (unsigned long)(g_dec_n/60)); g_dec_ticks = g_dec_n = 0; acc = 0; g_vr_ticks = g_vr_n = g_vr_samp = 0; }
-#else
-      mixer_try_play();
+    uint32_t t0 = TICKS_READ();
 #endif
+    while (fill-- > 0) {
+        int16_t *buf = audio_write_begin();
+        spu_mix(buf, audio_get_buffer_length());
+        audio_write_end();
     }
 #ifdef CT_DIAG_RDP
-    { static int f; if ((++f % 60) == 0) { for (int i = 0; i < SPU_NVOICES; i++) if (s_v[i].on) debugf("[VOX] v%d vol=%04X/%04X pit=%04X lvl=%d ph=%d\n", i, vreg(i,0), vreg(i,2), vreg(i,4), s_v[i].level, s_v[i].phase); debugf("[VOX] ---\n"); } }
+    { static uint32_t k, acc; acc += TICKS_READ() - t0; if ((++k % 60) == 0) { debugf("[MIX] %lu us/frame (cpu mixer)\n", (unsigned long)(acc / 60 / 47)); acc = 0; } }
 #endif
 }
 

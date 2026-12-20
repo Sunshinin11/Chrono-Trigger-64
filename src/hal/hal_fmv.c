@@ -48,6 +48,8 @@ void ct_fmv_play(uint32_t id) {
     rdpq_mode_alphacompare(0);
     rspq_wait();
     /* o canal pode ter ficado com volume 0 do mixer das vozes do SPU */
+    mixer_ch_set_limits(22, 16, 88200.0f, 0);
+    mixer_ch_set_limits(23, 16, 88200.0f, 0);
     mixer_ch_set_vol(22, 1.0f, 1.0f);
     mixer_ch_set_vol(23, 1.0f, 1.0f);
     fmv_parms_t p = {
