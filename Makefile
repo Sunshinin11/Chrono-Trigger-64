@@ -102,9 +102,10 @@ NATIVE_OBJS := \
 NOVL_PARTS_kok      = 0 1 2 3 4 5 6 7
 NOVL_PARTS_minigame = 0 1 2 3
 NOVL_PARTS_menu     = 0 1 2 3 4 5 6 7
+NOVL_PARTS_kaz       = 0 1 2 3 4 5 6 7
 NOVL_PARTS_movie    =
 NOVL_PARTS_mc_read  =
-NOVL_NAMES = kok minigame menu movie mc_read
+NOVL_NAMES = kok minigame menu movie mc_read kaz
 NDSO_BUILD := $(BUILD_DIR)/ndso
 NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 

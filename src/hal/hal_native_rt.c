@@ -19,9 +19,9 @@ static uint32_t s_tim_ptr;
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
-                                        "rom:/novl/mc_read.dso", "rom:/novl/menu.dso" };
+                                        "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso" };
     static const char *const sym[] = { NULL, "kok_dispatch", "minigame_dispatch", "movie_dispatch",
-                                       "mc_read_dispatch", "menu_dispatch" };
+                                       "mc_read_dispatch", "menu_dispatch", "kaz_dispatch" };
     uint8_t id = g_ct_pending_ovl;
     g_ct_ovl_dispatch = NULL;
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
@@ -340,6 +340,7 @@ void ct_native_call(uint32_t addr) {
                 else if (strstr(path, "KOK.BIN")) g_ct_pending_ovl = CT_OVL_KOK;
                 else if (strstr(path, "MC_READ")) g_ct_pending_ovl = CT_OVL_MC_READ;
                 else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
+                else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
             }
             if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
             r[2] = dst_addr;

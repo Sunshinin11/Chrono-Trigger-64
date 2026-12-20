@@ -25,6 +25,7 @@ OVERLAYS = [
     ("movie",    "build/extracted/GAME2/MOVIE.BIN",    False, 1, "CT_OVL_MOVIE"),
     ("mc_read",  "build/extracted/GAME2/MC_READ.BIN",  False, 1, "CT_OVL_MC_READ"),
     ("menu",     "build/extracted/GAME1/MENU.BIN",     True,  8, "CT_OVL_MENU"),
+    ("kaz",      "build/extracted/GAME1/KAZ.BIN",      True,  8, "CT_OVL_KAZ"),
 ]
 # Every overlay on disc is scanned for JAL targets into SLUS, so the SLUS function set is complete.
 SCAN_OVERLAYS = [

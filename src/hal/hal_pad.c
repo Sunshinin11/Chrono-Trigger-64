@@ -11,7 +11,7 @@ extern uint32_t g_ct_dbg_frames;
 /* dev: aperta Start e A por 20 quadros a cada 120, depois de CT_DEV_AUTOPAD quadros de desenho */
 static int autopad_on(void) { return g_ct_dbg_frames > CT_DEV_AUTOPAD && ((g_ct_dbg_frames - CT_DEV_AUTOPAD) % 120) < 20; }
 /* 1o toque so Start; depois so Cross (confirma) */
-static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120 ? PSX_PAD_START : g_ct_dbg_frames - CT_DEV_AUTOPAD < 360 ? PSX_PAD_UP : PSX_PAD_CROSS) : 0; }
+static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120 ? PSX_PAD_START : g_ct_dbg_frames - CT_DEV_AUTOPAD < 240 ? PSX_PAD_UP : g_ct_dbg_frames - CT_DEV_AUTOPAD < 600 ? 0 : PSX_PAD_CROSS) : 0; }
 #endif
 uint32_t hal_pad_read(int port) {
     if (port != 0) return 0;
