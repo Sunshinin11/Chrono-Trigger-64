@@ -24,10 +24,10 @@ Port nativo de **Chrono Trigger** (PlayStation / *Final Fantasy Chronicles*, `SL
 | **Fase 1** | Esqueleto de boot N64, leitura DFS do cartucho, extrator local, tela de título e shell dos Extras | **Feito** |
 | **Marco 2.1 e 2.2** | Tradutor AOT estático (`tools/mips2c.py`) para `SLUS`, `KOK`, `KAZ`, `MOVIE`, `MC_READ` com **0 opcodes não tratados**, mais a ponte SNES e stubs de sistema PSX ([docs/MARCO2_1_AOT_REPORT.md](docs/MARCO2_1_AOT_REPORT.md)) | **Feito** |
 | **Marco 2.3 e 2.4** | Primeiro quadro real do campo via Ordering Table no RDP e loop jogável no quarto do Crono, com controle N64 → pad SNES ([docs/MARCO2_4_PROFILE.md](docs/MARCO2_4_PROFILE.md)) | **Feito** |
-| **Marco 2.5 (campo nativo, em andamento)** | `ct64_native`: o campo roda como código recompilado nativo, sem emulação de PSX/SNES em runtime. As chamadas PsyQ são mapeadas nativamente (OT, `LoadImage`/`StoreImage`/`MoveImage`, pad); a VRAM é uma imagem de dados e cada sprite é convertido para CI4/CI8 no RDP, esticado de 256 para 320 px. O quarto do Crono desenha completo (~50 ms/quadro no ares-64), com polígonos planos e gouraud (`POLY_F3/F4/G3/G4`) e semi-transparência por pixel. **Falta:** texto dos diálogos, modulação de cor, páginas de 15 bpp, áudio, FMV e save | **Em andamento** |
+| **Marco 2.5 (campo nativo, em andamento)** | `ct64_native`: o campo roda como código recompilado nativo, sem emulação de PSX/SNES em runtime. As chamadas PsyQ são mapeadas nativamente (OT, `LoadImage`/`StoreImage`/`MoveImage`, pad); a VRAM é uma imagem de dados e cada sprite é convertido para CI4/CI8 no RDP, esticado de 256 para 320 px. O quarto do Crono desenha completo (~50 ms/quadro no ares-64), com polígonos planos e gouraud (`POLY_F3/F4/G3/G4`) e semi-transparência por pixel. A RAM do PSX é uma imagem única (`g_ct_ram`), e há modulação de cor e cache de texturas de dois níveis. **Falta:** texto dos diálogos, páginas de 15 bpp e save | **Em andamento** |
 | **Fase 3** | Batalha (`BTL`) e menu de pausa (`MENU`) | Pendente |
-| **Fase 4** | Áudio: mixer `libdragon`, músicas e efeitos + reverb | Pendente |
-| **Fase 5** | FMVs: encoder offline + decodificador MPEG-1/ADPCM em tempo real + Theater | Pendente |
+| **Fase 4** | Áudio: a `libspu` do próprio jogo e o sequenciador AKAO rodam como código nativo; registradores e RAM do SPU são dados comuns, o DMA é uma cópia e um mixer nativo de 24 vozes (`libdragon`) decodifica ADPCM do PSX com ADSR e pitch. A música do campo toca. **Falta:** reverb, ruído/FM, XA, validar efeitos sonoros, conferir o andamento de ouvido (o AKAO roda a 60 Hz, `CT_AKAO_HZ`) | **Em andamento** |
+| **Fase 5** | FMVs: `tools/convert_fmv.py` converte `MOVIE/*.STR` em MPEG-1 + Opus (offline, nunca vai para o repositório); o player do `libdragon` decodifica no RSP/RDP. O gancho fica na função de tocar filme do `MOVIE.BIN` (`0x800A0C50`); Start pula. Verificado no ares-64 headless (angrylion): decodificação, áudio e volta ao jogo funcionam, mas o blit YUV aparece com listras em colunas alternadas ali (o `fmv_play` original do `libdragon` mostra o mesmo), então falta conferir em outro renderizador ou no hardware real. Theater pendente | **Em andamento** |
 | **Fase 6** | Extras completos + desbloqueios em SRAM | Pendente |
 | **Fase 7** | Jogo completo até o final, New Game+, build a partir de clone limpo | Pendente |
 
@@ -50,9 +50,14 @@ Port nativo de **Chrono Trigger** (PlayStation / *Final Fantasy Chronicles*, `SL
 Para o alvo do campo nativo (`make ct64_native.z64`):
 
 - `FIELD_ONLY=1` — deixa os overlays de minigame de fora (trocados por stubs vazios gerados, ver `tools/gen_field_stubs.py`) para liberar RAM para a imagem de VRAM. Só para desenvolvimento.
-- `EXTRA_CFLAGS="-DCT_AUDIO_OFF"` — faz o tick do sequenciador AKAO retornar cedo enquanto o áudio não existe.
-- `EXTRA_CFLAGS="-DCT_BOOT_FIELD"` — pula o FMV de abertura e entra no campo (mapa `0x0002`) depois do init normal, até o FMV existir no N64.
-- `CT_DIAG_OT`, `CT_DIAG_UNRES`, `CT_DIAG_CALLS` — diagnósticos opcionais de chamadas e primitivas.
+- `EXTRA_CFLAGS="-DCT_AUDIO_OFF"` — faz o tick do sequenciador AKAO retornar cedo (silencia a música).
+- `EXTRA_CFLAGS="-DCT_AKAO_HZ=N"` — taxa do tick do AKAO (padrão 60).
+- `EXTRA_CFLAGS="-DCT_BOOT_MAP=0xNNNN"` — mapa em que o `CT_BOOT_FIELD` entra (padrão `0x0002`).
+- `EXTRA_CFLAGS="-DCT_DEV_FMV_SECS=N"` — corta toda cutscene depois de N segundos (só testes).
+- `EXTRA_CFLAGS="-DCT_BOOT_FIELD"` — pula o FMV de abertura e entra no campo (mapa `0x0002`) depois do init normal, (pula o FMV de abertura).
+- `CT_DIAG_OT`, `CT_DIAG_UNRES`, `CT_DIAG_CALLS`, `CT_DIAG_SPU`, `CT_DIAG_PRIM` — diagnósticos opcionais de chamadas, primitivas e SPU.
+
+Cutscenes: rode `python3 tools/convert_fmv.py` (precisa de `ffmpeg` e `audioconv64`) antes do `make`; ele gera `build/romfs/movie/` a partir do seu próprio disco extraído. Nada do disco é commitado.
 
 ## Orçamento de ROM
 
