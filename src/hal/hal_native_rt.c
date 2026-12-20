@@ -611,7 +611,9 @@ void ct_native_call(uint32_t addr) {
             float rad = (float)(int32_t)(r[4] & 0x0FFFU) * (6.28318530718f / 4096.0f);
             r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? cosf(rad) : sinf(rad)) * 4096.0f);
 #ifdef CT_DIAG_TRIG
-            { static int n; if (g_ct_dbg_frames >= 1000 && g_ct_dbg_frames <= 1110 && n < 400) { n++; debugf("[TRIG] %s a0=%ld -> %ld ra=%08lX F=%lu\n", addr == 0x8005704CU ? "cos" : "sin", (long)(int32_t)r[4], (long)(int32_t)r[2], (unsigned long)r[31], (unsigned long)g_ct_dbg_frames); } }
+            if (r[31] == 0x800C1D30U) { static int n; if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1100 && (g_ct_dbg_frames % 20) == 0 && n < 120) { n++;
+                debugf("[TRIG] F=%lu ang=%ld s3(x-scr)=%ld s8(y-scr)=%ld scrX=%ld objX=%ld objY=%ld scale=%ld\n", (unsigned long)g_ct_dbg_frames, (long)(int32_t)r[4],
+                  (long)(int32_t)r[19], (long)(int32_t)r[30], (long)(int16_t)ct_rd16(0x80062658U), (long)(int16_t)ct_rd16(0x800F4EC8U), (long)(int16_t)ct_rd16(0x800F4ECAU), (long)(int16_t)ct_rd16(0x800F4DF0U)); } }
 #endif
             break;
         }
