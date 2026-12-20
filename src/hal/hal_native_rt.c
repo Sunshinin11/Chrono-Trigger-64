@@ -89,6 +89,10 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #ifdef CT_DIAG_OT
             s_ot_nodes++; s_ot_codes[code]++;
 #endif
+#ifdef CT_DIAG_PRIM
+            { static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
+              if (fc >= 40 && fc <= 41) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
+#endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
             uint8_t b = (uint8_t)((code_w >> 16) & 0xFF);

@@ -365,7 +365,7 @@ void hal_gfx_end_frame(void) {
                     if (mode) {
                         for (int i = 0; i < tw; i++) {
                             int px = su + i;
-                            dr[i] = (uint8_t)(vr[(px >> 1) & 63] >> ((px & 1) * 8));
+                            dr[i] = (uint8_t)(vr[(px >> 1) & 127] >> ((px & 1) * 8));
                         }
                     } else {
                         for (int i = 0; i < tw; i += 2) {
