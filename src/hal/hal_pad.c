@@ -10,6 +10,8 @@
 extern uint32_t g_ct_dbg_frames;
 /* dev: aperta Start e A por 20 quadros a cada 120, depois de CT_DEV_AUTOPAD quadros de desenho */
 static int autopad_on(void) { return g_ct_dbg_frames > CT_DEV_AUTOPAD && ((g_ct_dbg_frames - CT_DEV_AUTOPAD) % 120) < 20; }
+/* 1o toque so Start; depois so Cross (confirma) */
+static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120 ? PSX_PAD_START : PSX_PAD_CROSS) : 0; }
 #endif
 uint32_t hal_pad_read(int port) {
     if (port != 0) return 0;
@@ -29,7 +31,7 @@ uint32_t hal_pad_read(int port) {
     if (in.btn.r)                           m |= PSX_PAD_R1;
     if (in.btn.start)                       m |= PSX_PAD_START;
 #ifdef CT_DEV_AUTOPAD
-    if (autopad_on()) m |= PSX_PAD_START | PSX_PAD_CROSS;
+    m |= autopad_psx();
 #endif
     return m;
 }
@@ -54,7 +56,7 @@ uint16_t hal_pad_read_snes(void) {
     if (held.r) snes |= 0x0010;
     if (held.c_up || held.c_left) snes |= 0x0040;
 #ifdef CT_DEV_AUTOPAD
-    if (autopad_on()) snes |= 0x1000 | 0x0080;
+    if (autopad_on()) snes |= (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120) ? 0x1000 : 0x0080;
 #endif
     return snes;
 }

@@ -13,6 +13,7 @@ uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
 static uint32_t s_mc_cmd;
+static uint32_t s_tim_ptr;
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
@@ -496,12 +497,15 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
         }
-        case 0x80053374U: { /* LoadImage(rect_addr, src_addr) */
+        case 0x80053374U: case 0x800557E4U: { /* LoadImage(rect_addr, src_addr); 0x800557E4 = variante com espera */
             int16_t vx = (int16_t)ct_rd16(r[4] + 0);
             int16_t vy = (int16_t)ct_rd16(r[4] + 2);
             int16_t vw = (int16_t)ct_rd16(r[4] + 4);
             int16_t vh = (int16_t)ct_rd16(r[4] + 6);
             const uint8_t *src = ct_ptr(r[5]);
+#ifdef CT_DIAG_LOADIMG
+            debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], src ? (unsigned long)ct_rd32(r[5]) : 0UL);
+#endif
             if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
                 if (src) hal_gfx_load_vram(vx, vy, vw, vh, src);
             }
@@ -627,6 +631,36 @@ void ct_native_call(uint32_t addr) {
 
         /* libmcrd (cartao de memoria): sem cartao. Cada comando conclui na hora com McErrCardNotExist (1);
          * a interface do jogo oferece seguir sem salvar. O save de verdade fica na SRAM (a fazer). */
+        case 0x80055C4CU: { /* carrega pixels: (dados, modo, espera, x, y, largura_px, altura) */
+            int mode = (int)r[5];
+            int16_t x = (int16_t)r[7], y = (int16_t)ct_rd32(r[29] + 16);
+            int32_t wpx = (int32_t)ct_rd32(r[29] + 20), h = (int16_t)ct_rd32(r[29] + 24);
+            int32_t w = mode == 0 ? wpx / 4 : mode == 1 ? wpx / 2 : wpx;
+            const uint8_t *src = ct_ptr(r[4]);
+            if (src && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) hal_gfx_load_vram(x, y, (int)w, (int)h, src);
+            r[2] = 0;
+            break;
+        }
+        case 0x8005627CU: /* OpenTIM(addr) */
+            s_tim_ptr = r[4];
+            r[2] = 0;
+            break;
+        case 0x8005628CU: { /* ReadTIM(TIM_IMAGE *img): mode, crect, caddr, prect, paddr */
+            uint32_t img = r[4], p = s_tim_ptr;
+            if (!p || ct_rd32(p) != 0x10U) { r[2] = 0; break; }
+            uint32_t flag = ct_rd32(p + 4);
+            p += 8;
+            ct_wr32(img, flag);
+            if (flag & 8U) {
+                ct_wr32(img + 4, p + 4); ct_wr32(img + 8, p + 12);
+                p += ct_rd32(p);
+            } else { ct_wr32(img + 4, 0); ct_wr32(img + 8, 0); }
+            ct_wr32(img + 12, p + 4); ct_wr32(img + 16, p + 12);
+            p += ct_rd32(p);
+            s_tim_ptr = p;
+            r[2] = p;
+            break;
+        }
         case 0x8004CF00U: s_mc_cmd = 1; r[2] = 1; break;                      /* MemCardExist */
         case 0x8004CFFCU: s_mc_cmd = 2; r[2] = 1; break;                      /* MemCardAccept */
         case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U:
