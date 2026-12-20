@@ -212,6 +212,12 @@ void ct_native_call(uint32_t addr) {
 #ifdef CT_DIAG_CALLS
     ct_calls_note(addr);
 #endif
+#ifdef CT_DIAG_SPU
+    if (addr >= 0x80047F3CU && addr < 0x8004A000U) {
+        static int n; if (n < 400) { n++;
+            debugf("[SPU] %08lX ra=%08lX a=%lX,%lX,%lX,%lX\n", (unsigned long)addr, (unsigned long)r[31], (unsigned long)r[4], (unsigned long)r[5], (unsigned long)r[6], (unsigned long)r[7]); }
+    }
+#endif
     if (s_kok_trace > 0 && s_kok_trace <= 40) {
         s_kok_trace++;
         debugf("[KOK_CALL #%d] 0x%08lX ra=0x%08lX a0=0x%08lX a1=0x%08lX\n",
