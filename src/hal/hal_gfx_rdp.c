@@ -55,6 +55,15 @@ static uint16_t *s_vram;          /* imagem de VRAM de 1 MiB (dado), 1024x512 ha
 static uint8_t  *s_pool;          /* anel de texturas/paletas convertidas, por frame */
 static uint32_t  s_pool_off;
 #define POOL_SIZE (384 * 1024)
+#define TC_ENTRIES 1024
+#define TC_SLOT 256
+typedef struct { uint64_t key; uint32_t gen; uint32_t frame; } tc_entry_t;
+static uint32_t s_tc_frame = 1;
+static tc_entry_t s_tc[TC_ENTRIES];
+static tc_entry_t s_tc2[64];             /* nivel 2: pedacos grandes (ate 2 KiB), ex.: janelas */
+static uint8_t   *s_tc2_buf;
+static uint8_t   *s_tc_buf;               /* TC_ENTRIES * TC_SLOT, memoria uncached */
+static uint32_t   s_page_gen[32] = {1};   /* geracao por pagina de textura (64 hw x 256 linhas) */
 static uint16_t  s_dirty_gen = 1; /* muda a cada LoadImage: invalida cache de paleta */
 
 static void *pool_alloc(uint32_t n) {
@@ -65,6 +74,11 @@ static void *pool_alloc(uint32_t n) {
     return p;
 }
 
+static void bump_pages(int x, int y, int w, int h) {
+    for (int py = y / 256; py <= (y + h - 1) / 256 && py < 2; py++)
+        for (int px = x / 64; px <= (x + w - 1) / 64 && px < 16; px++) s_page_gen[py * 16 + px]++;
+}
+
 void hal_gfx_load_vram(int x, int y, int w, int h, const uint8_t *src_le) {
     if (!s_vram) s_vram = (uint16_t *)calloc(1024 * 512, 2);
     if (!s_vram || !src_le || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1024 || y + h > 512) { return; }
@@ -73,13 +87,16 @@ void hal_gfx_load_vram(int x, int y, int w, int h, const uint8_t *src_le) {
         const uint8_t *sr = src_le + (size_t)row * w * 2;
         for (int i = 0; i < w; i++) d[i] = ct_ld16_le(sr + i * 2);
     }
-    s_dirty_gen++;
+    s_dirty_gen++; bump_pages(x, y, w, h);
     g_hal_diag.uploads_per_frame++;
 }
 
 void hal_gfx_init(void) {
     if (!s_vram) s_vram = (uint16_t *)calloc(1024 * 512, 2);
     if (!s_pool) s_pool = (uint8_t *)malloc_uncached_aligned(16, POOL_SIZE);
+    if (!s_tc_buf) s_tc_buf = (uint8_t *)malloc_uncached_aligned(16, TC_ENTRIES * TC_SLOT);
+    if (!s_tc2_buf) s_tc2_buf = (uint8_t *)malloc_uncached_aligned(16, 64 * 2048);
+    for (int i = 0; i < 32; i++) s_page_gen[i] = 1;
     memset(&g_hal_diag, 0, sizeof(g_hal_diag));
     s_prim_count = 0;
     if (!s_dbg_font) {
@@ -114,10 +131,11 @@ void hal_gfx_move_vram(int sx, int sy, int w, int h, int dx, int dy) {
         sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512) return;
     for (int row = 0; row < h; row++)
         memmove(s_vram + (dy + row) * 1024 + dx, s_vram + (sy + row) * 1024 + sx, (size_t)w * 2);
-    s_dirty_gen++;
+    s_dirty_gen++; bump_pages(dx, dy, w, h);
 }
 
 void hal_gfx_begin_frame(void) {
+    s_tc_frame++;
     { static int once=0; if(!once){once=1; heap_stats_t hs; sys_get_heap_stats(&hs); debugf("[HEAP] memsize=%d total=%d used=%d\n", get_memory_size(), hs.total, hs.used);} }
     if (!s_vram) s_vram = (uint16_t *)calloc(1024 * 512, 2);
     if (!s_pool) s_pool = (uint8_t *)malloc_uncached_aligned(16, POOL_SIZE);
@@ -215,6 +233,7 @@ void hal_gfx_end_frame(void) {
     int cur_clut_idx = -1; uint16_t cur_clut_gen = 0;
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
     int cur_blend = 0;
+    int cur_mod = 0; uint32_t cur_modrgb = 0xFFFFFFFFu;
 
     for (int i = 0; i < s_prim_count; i++) {
         const hal_prim_t *p = &s_prims[i];
@@ -268,10 +287,23 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1;
+            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0;
         }
         int has_stp = 0;
         if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
+        { int want_mod = (p->r != 128 || p->g != 128 || p->b != 128);
+          if (want_mod != cur_mod) {
+              rdpq_mode_combiner(want_mod ? RDPQ_COMBINER1((TEX0, 0, PRIM, 0), (TEX0, 0, PRIM, 0)) : RDPQ_COMBINER_TEX);
+              cur_mod = want_mod; cur_modrgb = 0xFFFFFFFFu;
+          }
+          if (want_mod) {
+              uint32_t rgb = ((uint32_t)p->r << 16) | ((uint32_t)p->g << 8) | p->b;
+              if (rgb != cur_modrgb) {
+                  int mr = p->r * 2, mg = p->g * 2, mb = p->b * 2; /* 128 = neutro; >128 satura em 1x (RDP nao multiplica por 2) */
+                  rdpq_set_prim_color(RGBA32(mr > 255 ? 255 : mr, mg > 255 ? 255 : mg, mb > 255 ? 255 : mb, 255));
+                  cur_modrgb = rgb;
+              }
+          } }
         int npass = has_stp ? 2 : 1;
         for (int pass = 0; pass < npass; pass++) {
         int sel = has_stp ? pass : -1;
@@ -297,8 +329,36 @@ void hal_gfx_end_frame(void) {
                 if (su + tw > 256) tw = 256 - su;
                 if (sv + th > 256) th = 256 - sv;
                 int stride = mode ? ((tw + 7) & ~7) : (((tw + 1) / 2 + 7) & ~7);
-                uint8_t *buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
-                if (!buf) { continue; }
+                uint8_t *buf = NULL; int need_fill = 1;
+                int pg = ((p->tpage >> 4) & 1) * 16 + (p->tpage & 15);
+                if (s_tc_buf && (uint32_t)stride * th <= TC_SLOT) {
+                    uint64_t ckey = (uint64_t)pg | ((uint64_t)mode << 5) | ((uint64_t)su << 6) | ((uint64_t)sv << 14) | ((uint64_t)tw << 22) | ((uint64_t)(th - 1) << 30) | (1ULL << 40);
+                    uint32_t idx = (uint32_t)(((uint32_t)ckey ^ (uint32_t)(ckey >> 29)) * 2654435761u) >> 22;   /* 10 bits */
+                    tc_entry_t *e = &s_tc[idx];
+                    buf = s_tc_buf + idx * TC_SLOT;
+                    if (e->key == ckey && e->gen == s_page_gen[pg]) { need_fill = 0; e->frame = s_tc_frame; }
+                    else if (e->frame == s_tc_frame) {
+                        /* slot em uso neste quadro por outra textura: o RDP ainda pode ler; usa o anel do quadro */
+                        buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
+                        if (!buf) continue;
+                    }
+                    else { e->key = ckey; e->gen = s_page_gen[pg]; e->frame = s_tc_frame; }
+                } else if (s_tc2_buf && (uint32_t)stride * th <= 2048) {
+                    uint64_t ckey = (uint64_t)pg | ((uint64_t)mode << 5) | ((uint64_t)su << 6) | ((uint64_t)sv << 14) | ((uint64_t)tw << 22) | ((uint64_t)(th - 1) << 30) | (1ULL << 40);
+                    uint32_t idx = (uint32_t)(((uint32_t)ckey ^ (uint32_t)(ckey >> 29)) * 2654435761u) >> 26;   /* 6 bits */
+                    tc_entry_t *e = &s_tc2[idx];
+                    buf = s_tc2_buf + idx * 2048;
+                    if (e->key == ckey && e->gen == s_page_gen[pg]) { need_fill = 0; e->frame = s_tc_frame; }
+                    else if (e->frame == s_tc_frame) {
+                        buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
+                        if (!buf) continue;
+                    }
+                    else { e->key = ckey; e->gen = s_page_gen[pg]; e->frame = s_tc_frame; }
+                } else {
+                    buf = (uint8_t *)pool_alloc((uint32_t)stride * th);
+                    if (!buf) continue;
+                }
+                if (need_fill) {
                 for (int row = 0; row < th; row++) {
                     const uint16_t *vr = s_vram + (ty0 + ((sv + row) & 255)) * 1024 + tx0;
                     uint8_t *dr = buf + row * stride;
@@ -317,6 +377,7 @@ void hal_gfx_end_frame(void) {
                             dr[i >> 1] = (uint8_t)((n0 << 4) | n1);
                         }
                     }
+                }
                 }
                 surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
                 rdpq_tex_upload(TILE0, &surf, NULL);
