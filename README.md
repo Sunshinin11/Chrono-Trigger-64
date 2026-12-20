@@ -58,6 +58,8 @@ For the native field target (`make ct64_native.z64`):
 - `EXTRA_CFLAGS="-DCT_BOOT_FIELD"` — skips the opening FMV and enters the field (map `0x0002`) after the normal init, (skips the opening FMV).
 - `CT_DIAG_OT`, `CT_DIAG_UNRES`, `CT_DIAG_CALLS`, `CT_DIAG_SPU`, `CT_DIAG_PRIM` — opt-in call/primitive/SPU diagnostics.
 - `CT_DIAG_FNPROF`, `CT_DIAG_RDP`, `CT_DIAG_SLOW`, `CT_DIAG_MODE`, `CT_DIAG_NOMIX` — opt-in profilers (per-function self time, RDP/mixer timing, slow calls, mode changes). Title screen cost is dominated by SPU mixing (libdragon mixer rounds) and ~1000 8x8 sprites per frame.
+- `CT_DEV_AUTOPAD=N` — dev only: presses Start+A for 20 frames every 120 frames after N drawn frames (headless tests past the title).
+- Native overlays (KOK, MINIGAME, MENU, MOVIE, MC_READ) are DSOs under `romfs/novl/`, loaded from the ROM only while active (`ct_ovl_swap`, triggered by the game's own file loads): only one occupies RAM at a time, which frees ~2.6 MB of heap for FMV/audio/textures. SPU voices are mixed on the CPU straight into the audio buffer (no libdragon mixer channels).
 
 Cutscenes: run `python3 tools/convert_fmv.py` (needs `ffmpeg` and `audioconv64`) before `make`; it writes `build/romfs/movie/` from your own extracted disc. Nothing from the disc is ever committed.
 

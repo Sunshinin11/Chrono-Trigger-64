@@ -409,10 +409,19 @@ def main():
 
     for name, path, lz, parts, _enum in OVERLAYS:
         code = _load(path, lz)
+        # ponteiros de funcao guardados em tabelas de dados do proprio overlay (chamados por JALR)
+        seeds = set(ovl_seeds)
+        end = 0x8009FC00 + len(code)
+        for i in range(0, len(code) - 3, 4):
+            v = struct.unpack_from("<I", code, i)[0]
+            if 0x8009FC00 <= v < end and (v & 3) == 0:
+                ins = struct.unpack_from("<I", code, v - 0x8009FC00)[0]
+                if (ins >> 16) == 0x27BD and (ins & 0x8000):   # addiu sp,sp,-N: prologo de funcao
+                    seeds.add(v)
         mods[name] = emit_native_module(
             name, code, 0x8009FC00,
             os.path.join(args.out, f"{name}_native.c"), os.path.join(args.out, f"{name}_native.h"),
-            all_known, extra_seeds=ovl_seeds, parts=parts)
+            all_known, extra_seeds=seeds, parts=parts)
 
     # Indirect (JALR / cross-module) dispatch: SLUS by address; overlays live in DSOs loaded from the ROM one at a
     # time (only the active overlay occupies RAM). Each DSO exports <name>_dispatch(addr).

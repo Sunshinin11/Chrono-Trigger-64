@@ -227,12 +227,14 @@ void ct_unresolved_call(uint32_t addr) {
         if (s_unres_tab[i].addr == addr) { s_unres_tab[i].n++; break; }
     }
 #endif
-    static int s_unres = 0;
-    if (s_unres < 30) {
-        s_unres++;
-        debugf("[UNRESOLVED #%d] target=0x%08lX ra=0x%08lX a0=0x%08lX a1=0x%08lX sp=0x%08lX\n",
+    static uint32_t s_seen[256]; static int s_nseen, s_unres;
+    int known = 0;
+    for (int i = 0; i < s_nseen; i++) if (s_seen[i] == addr) { known = 1; break; }
+    if (!known && s_nseen < 256) {
+        s_seen[s_nseen++] = addr; s_unres++;
+        debugf("[UNRESOLVED #%d] target=0x%08lX ra=0x%08lX a0=0x%08lX a1=0x%08lX a2=0x%08lX sp=0x%08lX\n",
                s_unres, (unsigned long)addr, (unsigned long)g_ct_regs.r[31],
-               (unsigned long)g_ct_regs.r[4], (unsigned long)g_ct_regs.r[5],
+               (unsigned long)g_ct_regs.r[4], (unsigned long)g_ct_regs.r[5], (unsigned long)g_ct_regs.r[6],
                (unsigned long)g_ct_regs.r[29]);
     }
 }
@@ -570,6 +572,7 @@ void ct_native_call(uint32_t addr) {
         case 0x800560BCU: ct_wr8(r[4] + 3, 4); ct_wr8(r[4] + 7, 0x64); break; /* SetSprt */
         case 0x800560DCU: ct_wr8(r[4] + 3, 3); ct_wr8(r[4] + 7, 0x60); break; /* SetTile */
         case 0x800561DCU: { /* SetDrawMode(p, dfe, dtd, tpage) */
+        set_draw_mode:;
             uint32_t p = r[4];
             ct_wr8(p + 3, 2);
             ct_wr32(p + 4, 0xE1000000U | (r[7] & 0x1FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
@@ -613,6 +616,22 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
+        case 0x8004AB4CU: { /* BIOS A0:2A memcpy(dst, src, n) */
+            if (r[6] && ct_ptr(r[4]) && ct_ptr(r[5])) memmove(ct_ptr(r[4]), ct_ptr(r[5]), r[6]);
+            r[2] = r[4];
+            break;
+        }
+        case 0x80056CFCU: /* bzero(p, n) */
+            if (r[4] && r[5] && ct_ptr(r[4])) memset(ct_ptr(r[4]), 0, r[5]);
+            break;
+        case 0x80056E0CU: /* free(p): heap de incremento, nada a devolver */
+            break;
+        case 0x8005611CU: /* SetDrawMode (variante) */
+            goto set_draw_mode;
+        /* libgte: configuracao do GTE; o desenho 3D de menus ainda nao usa o GTE */
+        case 0x8005754CU: case 0x8005756CU: case 0x800575FCU: case 0x800574CCU: case 0x800574FCU: case 0x8005752CU:
+            break;
+        case 0x80056D5CU:
         case 0x80056D64U: { /* malloc(size) */
             uint32_t sz = (r[4] + 15U) & ~15U;
             r[2] = s_heap_ptr;
