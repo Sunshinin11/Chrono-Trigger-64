@@ -249,6 +249,9 @@ void ct_cmp_trace(uint32_t a0, uint32_t a1) {
     static int n;
     if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U && n < 400) { n++;
         debugf("[CMP] #%d ptr=%04X end=%04X F=%lu\n", n, (unsigned)ct_rd16(a0), (unsigned)ct_rd16(a1), (unsigned long)g_ct_dbg_frames); }
+#ifdef CT_DIAG_FREEZE
+    if (g_ct_dbg_frames >= 2000 && a1 == 0x8002E309U) { static int fz; if (ct_rd16(a1) == 0x153FU && ++fz == 1) { debugf("[FREEZE] congelado na chamada 30 da comparacao\n"); data_cache_hit_writeback_invalidate(g_ct_ram, 0x200000); data_cache_hit_writeback_invalidate(&g_ct_regs, sizeof(g_ct_regs)); data_cache_hit_writeback_invalidate(&g_ct, sizeof(g_ct)); data_cache_hit_writeback_invalidate(g_ct_scratch, 0x400); debugf("[FREEZE] cache gravado\n"); for (;;) {} } }
+#endif
 }
 
 void ct_loop_tick(uint32_t pc) {
