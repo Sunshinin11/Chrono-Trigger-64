@@ -751,8 +751,12 @@ void ct_native_call(uint32_t addr) {
             s_mc_cmd = 3; r[2] = 1; break;                                    /* Open/ReadFile/ReadData/... */
         case 0x8004BD8CU: case 0x8004BA08U: r[2] = 1; break;                  /* Close/Stop */
         case 0x8004CDE4U: {                                                   /* MemCardSync(mode, &cmds, &rslt) */
-            if (r[5]) ct_wr32(r[5], s_mc_cmd ? s_mc_cmd : 1U);
-            if (r[6]) ct_wr32(r[6], 1U);
+            uint32_t cmd = s_mc_cmd ? s_mc_cmd : 1U;
+            { static int mcn; if (mcn < 80) { mcn++; debugf("[MC] sync cmd=%u ra=%08X st=%08X cb=%08X\n", (unsigned)cmd, (unsigned)r[31], (unsigned)ct_rd32(0x800BCEA4U), (unsigned)ct_rd32(0x800BCE34U)); } }
+            if (r[5]) ct_wr32(r[5], cmd);
+            static int s_mc_new = 1;
+            if (r[6]) ct_wr32(r[6], (cmd == 1U && s_mc_new && r[4] == 1U) ? 3U : 0U);
+            if (cmd == 1U && r[4] == 1U) s_mc_new = 0;
             s_mc_cmd = 0;
             r[2] = 1;
             break;
