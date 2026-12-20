@@ -135,6 +135,18 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                 int16_t x3 = (int16_t)(xy3 & 0xFFFF);
                 int16_t y3 = (int16_t)(xy3 >> 16);
                 hal_gfx_draw_sprt(x0, y0, u0, v0, x3 - x0, y3 - y0, tpage, clut, r, g, b, semi, z);
+            } else if ((code & 0xFC) == 0x20 || (code & 0xFC) == 0x28 || (code & 0xFC) == 0x30 || (code & 0xFC) == 0x38) {
+                /* POLY_F3/F4/G3/G4 (sem textura) */
+                int gouraud = ((code & 0xFC) >= 0x30);
+                int nv = (((code & 0xFC) == 0x28) || ((code & 0xFC) == 0x38)) ? 4 : 3;
+                int16_t xy[8]; uint8_t rgb[12];
+                for (int k = 0; k < nv; k++) {
+                    uint32_t cw = gouraud ? ct_rd32(cur + 4 + 8 * k) : code_w;
+                    uint32_t pw = gouraud ? ct_rd32(cur + 8 + 8 * k) : ct_rd32(cur + 8 + 4 * k);
+                    rgb[k * 3] = (uint8_t)(cw & 0xFF); rgb[k * 3 + 1] = (uint8_t)((cw >> 8) & 0xFF); rgb[k * 3 + 2] = (uint8_t)((cw >> 16) & 0xFF);
+                    xy[k * 2] = (int16_t)(pw & 0xFFFF); xy[k * 2 + 1] = (int16_t)(pw >> 16);
+                }
+                hal_gfx_draw_poly(nv, xy, rgb, s_cur_tpage, semi, z);
             } else if (code == 0xE1) {
                 /* DR_MODE / DR_TPAGE */
                 s_cur_tpage = (uint16_t)(code_w & 0xFFFF);

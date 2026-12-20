@@ -13,6 +13,7 @@
 typedef enum {
     PRIM_SPRT = 0,
     PRIM_TILE = 1,
+    PRIM_POLY = 2,
 } hal_prim_type_t;
 
 typedef struct {
@@ -25,6 +26,9 @@ typedef struct {
     uint8_t  semi_trans;
     int16_t  z_order;
     uint16_t seq;
+    uint8_t  nv;
+    int16_t  px[4], py[4];
+    uint8_t  pc[4][3];
 } hal_prim_t;
 
 hal_diag_t g_hal_diag;
@@ -153,6 +157,22 @@ void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
     s_prim_count++;
 }
 
+void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tpage, int semi_trans, int z_order) {
+    if (s_prim_count >= MAX_HAL_PRIMS || (n != 3 && n != 4)) return;
+    hal_prim_t *p = &s_prims[s_prim_count];
+    p->type = PRIM_POLY;
+    p->nv = (uint8_t)n;
+    for (int i = 0; i < n; i++) {
+        p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1];
+        p->pc[i][0] = rgb[i * 3]; p->pc[i][1] = rgb[i * 3 + 1]; p->pc[i][2] = rgb[i * 3 + 2];
+    }
+    p->tpage = tpage;
+    p->semi_trans = (uint8_t)semi_trans;
+    p->z_order = (int16_t)z_order;
+    p->seq = (uint16_t)s_prim_count;
+    s_prim_count++;
+}
+
 static int cmp_prim_z(const void *a, const void *b) {
     const hal_prim_t *pa = (const hal_prim_t *)a;
     const hal_prim_t *pb = (const hal_prim_t *)b;
@@ -198,6 +218,23 @@ void hal_gfx_end_frame(void) {
 
     for (int i = 0; i < s_prim_count; i++) {
         const hal_prim_t *p = &s_prims[i];
+        if (p->type == PRIM_POLY) {
+            if (cur_mode != 2) {
+                rdpq_set_mode_standard();
+                rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
+                cur_mode = 2; cur_blend = 0;
+            }
+            { int want = p->semi_trans ? 1 + ((p->tpage >> 5) & 3) : 0;
+              if (want != cur_blend) { set_blend(want); cur_blend = want; } }
+            float v[4][6];
+            for (int k = 0; k < p->nv; k++) {
+                v[k][0] = p->px[k] * HAL_XSCALE; v[k][1] = (float)p->py[k];
+                v[k][2] = p->pc[k][0] / 255.0f; v[k][3] = p->pc[k][1] / 255.0f; v[k][4] = p->pc[k][2] / 255.0f; v[k][5] = 1.0f;
+            }
+            rdpq_triangle(&TRIFMT_SHADE, v[0], v[1], v[2]);
+            if (p->nv == 4) rdpq_triangle(&TRIFMT_SHADE, v[1], v[2], v[3]);
+            continue;
+        }
         if (p->type == PRIM_TILE) {
             if (p->semi_trans) {
                 rdpq_set_mode_standard();

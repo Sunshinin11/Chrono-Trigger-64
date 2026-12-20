@@ -69,6 +69,9 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
 void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
                        uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order);
 
+/* Poligonos sem textura (F3/F4/G3/G4): n = 3 ou 4 vertices, cores por vertice (flat repete a mesma cor) */
+void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tpage, int semi_trans, int z_order);
+
 /* CD / DFS HAL (replaces SLUS cd_load / cd_wait_idle) */
 int hal_cd_load(const char *psx_path, void *dst, uint32_t max_bytes);
 int hal_cd_load_sectors(const char *psx_path, void *dst, int32_t nsect, int32_t off_sect);
