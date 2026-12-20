@@ -24,6 +24,7 @@ OVERLAYS = [
     ("minigame", "build/extracted/GAME2/MINIGAME.BIN", True,  4, "CT_OVL_MINIGAME"),
     ("movie",    "build/extracted/GAME2/MOVIE.BIN",    False, 1, "CT_OVL_MOVIE"),
     ("mc_read",  "build/extracted/GAME2/MC_READ.BIN",  False, 1, "CT_OVL_MC_READ"),
+    ("menu",     "build/extracted/GAME1/MENU.BIN",     True,  8, "CT_OVL_MENU"),
 ]
 # Every overlay on disc is scanned for JAL targets into SLUS, so the SLUS function set is complete.
 SCAN_OVERLAYS = [
@@ -413,29 +414,28 @@ def main():
             os.path.join(args.out, f"{name}_native.c"), os.path.join(args.out, f"{name}_native.h"),
             all_known, extra_seeds=ovl_seeds, parts=parts)
 
-    # Indirect (JALR / cross-module) dispatch: SLUS by address, overlays by active overlay id.
-    L = ["/* Auto-generated indirect dispatch (no hash table, no address-space emulation) */",
-         '#include "slus_native.h"']
-    for name, *_ in OVERLAYS:
-        L.append(f'#include "{name}_native.h"')
-    L.append("")
+    # Indirect (JALR / cross-module) dispatch: SLUS by address; overlays live in DSOs loaded from the ROM one at a
+    # time (only the active overlay occupies RAM). Each DSO exports <name>_dispatch(addr).
+    os.makedirs(args.out, exist_ok=True)
     for name, _p, _lz, _parts, enum in OVERLAYS:
-        L.append(f"static void dispatch_{name}(uint32_t addr) {{")
-        L.append("    switch (addr) {")
-        for s, _ in mods[name]:
-            L.append(f"        case 0x{s:08X}U: {name}_fn_{s:08X}(); return;")
-        L += ["        default: ct_unresolved_call(addr); return;", "    }", "}", ""]
+        L = [f"/* Auto-generated: dispatch por endereco do overlay {name} (exportado do DSO) */",
+             "#include <stdint.h>", '#include "slus_native.h"', f'#include "{name}_native.h"',
+             "extern void ct_unresolved_call(uint32_t addr);", "",
+             f"void {name}_dispatch(uint32_t addr) {{", "    switch (addr) {"]
+        for s_, _ in mods[name]:
+            L.append(f"        case 0x{s_:08X}U: {name}_fn_{s_:08X}(); return;")
+        L += ["        default: ct_unresolved_call(addr); return;", "    }", "}"]
+        _write_if_changed(os.path.join(args.out, f"{name}_dispatch.c"), "\n".join(L) + "\n")
+    L = ["/* Auto-generated indirect dispatch (no hash table, no address-space emulation) */",
+         '#include "slus_native.h"', "void (*g_ct_ovl_dispatch)(uint32_t addr);", "extern uint8_t g_ct_active_ovl, g_ct_pending_ovl;", "extern void ct_ovl_swap(void);", ""]
     L.append("void ct_indirect_dispatch(uint32_t addr) {")
     L.append("    if (addr < 0x8009FC00U) {")
     L.append("        switch (addr) {")
-    for s, _ in mods["slus"]:
-        if s not in NATIVE_HAL_TARGETS:
-            L.append(f"            case 0x{s:08X}U: slus_fn_{s:08X}(); return;")
+    for s_, _ in mods["slus"]:
+        if s_ not in NATIVE_HAL_TARGETS:
+            L.append(f"            case 0x{s_:08X}U: slus_fn_{s_:08X}(); return;")
     L += ["            default: ct_unresolved_call(addr); return;", "        }", "    }",
-          "    switch (g_ct_active_ovl) {"]
-    for name, _p, _lz, _parts, enum in OVERLAYS:
-        L.append(f"        case {enum}: dispatch_{name}(addr); return;")
-    L += ["        default: ct_unresolved_call(addr); return;", "    }", "}"]
+          "    if (g_ct_pending_ovl != g_ct_active_ovl) ct_ovl_swap();", "    if (g_ct_ovl_dispatch) g_ct_ovl_dispatch(addr); else ct_unresolved_call(addr);", "}"]
     os.makedirs(args.out, exist_ok=True)
     _write_if_changed(os.path.join(args.out, "ct_indirect_dispatch.c"), "\n".join(L) + "\n")
 

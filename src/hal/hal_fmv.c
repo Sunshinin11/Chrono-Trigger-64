@@ -6,6 +6,7 @@
 #include <libdragon.h>
 #include <stdio.h>
 #include <malloc.h>
+#include <unistd.h>
 #include "hal_native_rt.h"
 #include "hal.h"
 
@@ -42,6 +43,7 @@ void ct_fmv_play(uint32_t id) {
     { struct mallinfo mi = mallinfo(); debugf("[FMV] heap usado=%d livre(arena-usado)=%d\n", mi.uordblks, mi.arena - mi.uordblks); }
     ct_spu_silence();
     hal_gfx_suspend();
+    { struct mallinfo mi = mallinfo(); debugf("[FMV] apos suspend: usado=%d arena=%d livre=%d fordblks=%d keepcost=%d brk=%p\n", mi.uordblks, mi.arena, mi.arena - mi.uordblks, mi.fordblks, mi.keepcost, sbrk(0)); }
     /* o desenho do jogo deixa TLUT e alpha-compare ligados no RDP; o blitter YUV nao os reseta */
     rdpq_set_mode_standard();
     rdpq_mode_tlut(TLUT_NONE);
@@ -57,7 +59,7 @@ void ct_fmv_play(uint32_t id) {
         .audio_fn = ap,
         .audio_mixer_channel = 22,
         .osd_callback = osd,
-        .decode_ahead_pics = 2,
+        .decode_ahead_pics = 1,
     };
     fmv_play(vp, &p);
     hal_gfx_resume();

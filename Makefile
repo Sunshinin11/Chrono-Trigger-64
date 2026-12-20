@@ -96,29 +96,40 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/hal/hal_gfx_rdp.o \
 	$(NATIVE_BUILD)/hal/hal_native_rt.o \
 	$(NATIVE_BUILD)/slus_native.o \
-	$(NATIVE_BUILD)/kok_native_0.o \
-	$(NATIVE_BUILD)/kok_native_1.o \
-	$(NATIVE_BUILD)/kok_native_2.o \
-	$(NATIVE_BUILD)/kok_native_3.o \
-	$(NATIVE_BUILD)/kok_native_4.o \
-	$(NATIVE_BUILD)/kok_native_5.o \
-	$(NATIVE_BUILD)/kok_native_6.o \
-	$(NATIVE_BUILD)/kok_native_7.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 
-NATIVE_OBJS += $(NATIVE_BUILD)/movie_native.o $(NATIVE_BUILD)/mc_read_native.o
-ifndef FIELD_ONLY
-NATIVE_OBJS += $(foreach o,minigame_native_0 minigame_native_1 minigame_native_2 minigame_native_3,$(NATIVE_BUILD)/$(o).o)
-else
-NATIVE_OBJS += $(NATIVE_BUILD)/field_stubs.o
-endif
+# Overlays nativos: cada um e um DSO carregado da ROM so quando ativo (so um ocupa a RAM por vez).
+NOVL_PARTS_kok      = 0 1 2 3 4 5 6 7
+NOVL_PARTS_minigame = 0 1 2 3
+NOVL_PARTS_menu     = 0 1 2 3 4 5 6 7
+NOVL_PARTS_movie    =
+NOVL_PARTS_mc_read  =
+NOVL_NAMES = kok minigame menu movie mc_read
+NDSO_BUILD := $(BUILD_DIR)/ndso
+NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 
-build/field_stubs.c: build/generated/ct_indirect_dispatch.c tools/gen_field_stubs.py
-	python3 -I tools/gen_field_stubs.py $< $@
+define NDSO_RULE
+NDSO_OBJS_$(1) = $$(NDSO_BUILD)/$(1)_dispatch.o $$(if $$(NOVL_PARTS_$(1)),$$(foreach o,$$(NOVL_PARTS_$(1)),$$(NDSO_BUILD)/$(1)_native_$$(o).o),$$(NDSO_BUILD)/$(1)_native.o)
+$$(N64_MKDFS_ROOT)/novl/$(1).dso: $$(NDSO_OBJS_$(1)) $$(N64_LIBDIR)/dso.ld
+	$$(eval DSO_ELF=$$(BUILD_DIR)/ndso_elf/$(1).elf)
+	@mkdir -p $$(dir $$@) $$(dir $$(DSO_ELF))
+	@echo "    [DSO] $$@"
+	$$(N64_LD) $$(N64_DSOLDFLAGS) -Map=$$(basename $$(DSO_ELF)).map -o $$(DSO_ELF) $$(NDSO_OBJS_$(1))
+	$$(N64_SIZE) -G $$(DSO_ELF)
+	$$(N64_DSO) -o $$(dir $$@) -c 0 $$(DSO_ELF)
+endef
+$(foreach n,$(NOVL_NAMES),$(eval $(call NDSO_RULE,$(n))))
 
-$(NATIVE_BUILD)/field_stubs.o: build/field_stubs.c
+$(NDSO_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DCT_NATIVE_FIELD -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+
+$(BUILD_DIR)/ct64_native.externs: $(NDSOS)
+	@mkdir -p $(dir $@)
+	@echo "    [DSOEXTERN] $@"
+	$(N64_DSOEXTERN) -o $@ $^
+
+$(BUILD_DIR)/ct64_native.msym: $(BUILD_DIR)/ct64_native.elf $(BUILD_DIR)/ct64_native.externs
 
 $(NATIVE_BUILD)/%.o: src/%.c
 	@mkdir -p $(dir $@)
@@ -128,12 +139,13 @@ $(NATIVE_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(patsubst -O2,-Os,$(CFLAGS)) -DCT_NATIVE_FIELD -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
 
-$(BUILD_DIR)/ct64_native.elf: $(NATIVE_OBJS)
+$(BUILD_DIR)/ct64_native.elf: $(NATIVE_OBJS) $(BUILD_DIR)/ct64_native.externs
+$(BUILD_DIR)/ct64_native.dfs: $(NDSOS) $(LOGO_SPRITES) $(DFS_MEDIA)
 
 ct64_native.z64: N64_ROM_TITLE = "CHRONO TRIGGER 64"
 ct64_native.z64: N64_ROM_SAVETYPE = sram256k
 ct64_native.z64: N64_ROM_EXPANSIONPAK = required
-ct64_native.z64: $(BUILD_DIR)/ct64_native.elf $(BUILD_DIR)/ct64.dfs
+ct64_native.z64: $(BUILD_DIR)/ct64_native.elf $(BUILD_DIR)/ct64_native.dfs $(BUILD_DIR)/ct64_native.msym
 
 clean:
 	rm -rf $(BUILD_DIR) ct64.z64 $(N64_MKDFS_ROOT)/ovl

@@ -4,10 +4,33 @@
 #include <libdragon.h>
 #include <string.h>
 #include <stdio.h>
+#include <dlfcn.h>
 
 ct_state_t g_ct;
 uint32_t   g_ct_dbg_frames;
-uint8_t    g_ct_active_ovl = CT_OVL_KOK;
+uint8_t    g_ct_active_ovl = CT_OVL_NONE;
+uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
+extern void (*g_ct_ovl_dispatch)(uint32_t addr);
+static void *s_ovl_handle;
+
+/* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
+ * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
+void ct_ovl_swap(void) {
+    static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
+                                        "rom:/novl/mc_read.dso", "rom:/novl/menu.dso" };
+    static const char *const sym[] = { NULL, "kok_dispatch", "minigame_dispatch", "movie_dispatch",
+                                       "mc_read_dispatch", "menu_dispatch" };
+    uint8_t id = g_ct_pending_ovl;
+    g_ct_ovl_dispatch = NULL;
+    if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
+    g_ct_active_ovl = id;
+    if (id == CT_OVL_NONE || id >= sizeof(path) / sizeof(path[0])) return;
+    s_ovl_handle = dlopen(path[id], RTLD_LOCAL);
+    if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
+    g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
+    if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
+    else debugf("[OVL] overlay %u carregado\n", (unsigned)id);
+}
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 uint8_t    g_ct_scratch[0x400];
@@ -300,10 +323,11 @@ void ct_native_call(uint32_t addr) {
             debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
                    path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
             if (path && got >= 0) {
-                if (strstr(path, "MINIGAME.BIN")) g_ct_active_ovl = CT_OVL_MINIGAME;
-                else if (strstr(path, "MOVIE.BIN")) g_ct_active_ovl = CT_OVL_MOVIE;
-                else if (strstr(path, "KOK.BIN")) g_ct_active_ovl = CT_OVL_KOK;
-                else if (strstr(path, "MC_READ")) g_ct_active_ovl = CT_OVL_MC_READ;
+                if (strstr(path, "MINIGAME.BIN")) g_ct_pending_ovl = CT_OVL_MINIGAME;
+                else if (strstr(path, "MOVIE.BIN")) g_ct_pending_ovl = CT_OVL_MOVIE;
+                else if (strstr(path, "KOK.BIN")) g_ct_pending_ovl = CT_OVL_KOK;
+                else if (strstr(path, "MC_READ")) g_ct_pending_ovl = CT_OVL_MC_READ;
+                else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
             }
             if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
             r[2] = dst_addr;
@@ -661,6 +685,7 @@ void ct_native_init(void) {
 
 void ct_native_boot_kok_field(void) {
     ct_native_init();
+    g_ct_pending_ovl = CT_OVL_KOK;
     debugf("[NATIVE] Booting SLUS -> KOK.BIN field natively (no psx_ram/psx_vram/DSO)\n");
     slus_fn_80035E98();
 }

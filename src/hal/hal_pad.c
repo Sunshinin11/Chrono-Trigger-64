@@ -6,6 +6,11 @@
  * Returns the libpad active-high mask for pad 1. The button mapping follows the oracle
  * runtime (A = confirm/Cross, B = cancel/Circle, C-up/C-left = Triangle, L/R = L1/R1).
  */
+#ifdef CT_DEV_AUTOPAD
+extern uint32_t g_ct_dbg_frames;
+/* dev: aperta Start e A por 20 quadros a cada 120, depois de CT_DEV_AUTOPAD quadros de desenho */
+static int autopad_on(void) { return g_ct_dbg_frames > CT_DEV_AUTOPAD && ((g_ct_dbg_frames - CT_DEV_AUTOPAD) % 120) < 20; }
+#endif
 uint32_t hal_pad_read(int port) {
     if (port != 0) return 0;
     joypad_poll();
@@ -23,6 +28,9 @@ uint32_t hal_pad_read(int port) {
     if (in.btn.l)                           m |= PSX_PAD_L1;
     if (in.btn.r)                           m |= PSX_PAD_R1;
     if (in.btn.start)                       m |= PSX_PAD_START;
+#ifdef CT_DEV_AUTOPAD
+    if (autopad_on()) m |= PSX_PAD_START | PSX_PAD_CROSS;
+#endif
     return m;
 }
 
@@ -45,5 +53,8 @@ uint16_t hal_pad_read_snes(void) {
     if (held.l) snes |= 0x0020;
     if (held.r) snes |= 0x0010;
     if (held.c_up || held.c_left) snes |= 0x0040;
+#ifdef CT_DEV_AUTOPAD
+    if (autopad_on()) snes |= 0x1000 | 0x0080;
+#endif
     return snes;
 }
