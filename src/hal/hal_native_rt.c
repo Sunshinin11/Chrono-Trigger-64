@@ -529,12 +529,15 @@ void ct_native_call(uint32_t addr) {
 /* Entrada de desenvolvimento (so com -DCT_BOOT_FIELD): na primeira passada pelo despachante de
  * modos do SLUS, troca o modo para "campo" (1) e a localizacao para o quarto do Crono (0x0002).
  * Nao existe na build final: ali o jogo segue a sequencia real (logo, video, titulo, New Game). */
+#ifndef CT_BOOT_MAP
+#define CT_BOOT_MAP 0x0002   /* -DCT_BOOT_MAP=0xNNNN escolhe outro mapa (dev) */
+#endif
 void ct_dev_enter_field(void) {
     /* Dev-only: FMV (modo 255) ainda nao existe no N64; pula para o campo apos o init normal. */
     if (ct_rd32(g_ct_regs.r[28]) != 255U) return;
     ct_wr32(g_ct_regs.r[28], 1U);
-    ct_wr16(0x8002E100U, 0x0002U);
-    debugf("[DEV] CT_BOOT_FIELD: FMV pulada, entrando no campo (modo 1, mapa 0x0002)\n");
+    ct_wr16(0x8002E100U, (uint16_t)CT_BOOT_MAP);
+    debugf("[DEV] CT_BOOT_FIELD: FMV pulada, entrando no campo (modo 1, mapa 0x%04X)\n", (unsigned)CT_BOOT_MAP);
 }
 
 void ct_native_init(void) {
