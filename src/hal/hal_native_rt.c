@@ -128,6 +128,14 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
             { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
               if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < 90) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
 #endif
+#ifdef CT_DIAG_QUAD
+            if ((code & 0xFC) == 0x2C) { extern uint32_t g_ct_dbg_frames; static int qn;
+              if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1150 && (g_ct_dbg_frames % 10) == 0 && qn < 400) { qn++;
+                uint32_t v0 = ct_rd32(cur+8), v1 = ct_rd32(cur+16), v2 = ct_rd32(cur+24), v3 = ct_rd32(cur+32);
+                debugf("[QUAD] F=%lu c=%02X (%d,%d) (%d,%d) (%d,%d) (%d,%d) tp=%04lX cl=%04lX\n", (unsigned long)g_ct_dbg_frames, code,
+                  (int16_t)v0, (int16_t)(v0>>16), (int16_t)v1, (int16_t)(v1>>16), (int16_t)v2, (int16_t)(v2>>16), (int16_t)v3, (int16_t)(v3>>16),
+                  (unsigned long)(ct_rd32(cur+20)>>16), (unsigned long)(ct_rd32(cur+12)>>16)); } }
+#endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
             uint8_t b = (uint8_t)((code_w >> 16) & 0xFF);
@@ -398,6 +406,11 @@ void ct_native_call(uint32_t addr) {
         case 0x80052D4CU: case 0x80052EC0U:                   /* SetVideoMode/DrawSyncCallback */
         case 0x800530C8U:                                     /* DrawSync */
         case 0x8005372CU: case 0x800538F8U: {                 /* PutDispEnv / PutDrawEnv: RECT {x,y,w,h} em +0 */
+#ifdef CT_DIAG_ENV
+            { static int en; if (g_ct_dbg_frames >= 300 && en < 40) { en++; debugf("[ENV] %s F=%lu clip=%d,%d,%d,%d ofs=%d,%d tw=%d,%d,%d,%d tp=%04X rest=%08lX %08lX\n", addr == 0x800538F8U ? "draw" : "disp", (unsigned long)g_ct_dbg_frames,
+                (int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4]+2), (int16_t)ct_rd16(r[4]+4), (int16_t)ct_rd16(r[4]+6), (int16_t)ct_rd16(r[4]+8), (int16_t)ct_rd16(r[4]+10),
+                (int16_t)ct_rd16(r[4]+12), (int16_t)ct_rd16(r[4]+14), (int16_t)ct_rd16(r[4]+16), (int16_t)ct_rd16(r[4]+18), (unsigned)ct_rd16(r[4]+20), (unsigned long)ct_rd32(r[4]+24), (unsigned long)ct_rd32(r[4]+28)); } }
+#endif
             uint32_t wpx = ct_rd16(r[4] + 4);
             if (wpx >= 200U && wpx <= 640U) hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
             r[2] = 0;
