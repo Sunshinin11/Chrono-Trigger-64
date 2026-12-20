@@ -630,7 +630,19 @@ void ct_native_call(uint32_t addr) {
             ct_wr16(env + 0, (uint16_t)r[5]);
             ct_wr16(env + 2, (uint16_t)r[6]);
             ct_wr16(env + 4, (uint16_t)r[7]);
-            ct_wr16(env + 6, (uint16_t)ct_rd32(r[29] + 16));
+            uint16_t hh = (uint16_t)ct_rd32(r[29] + 16);
+            ct_wr16(env + 6, hh);
+            if (addr == 0x80055DACU) {          /* DRAWENV (92 bytes), como a libgpu: ofs, tw, tpage, dtd, dfe, isbg, rgb */
+                ct_wr16(env + 8, (uint16_t)r[5]); ct_wr16(env + 10, (uint16_t)r[6]);
+                ct_wr16(env + 12, 0); ct_wr16(env + 14, 0); ct_wr16(env + 16, 0); ct_wr16(env + 18, 0);
+                ct_wr16(env + 20, 0x000AU);
+                ct_wr8(env + 22, 1);                     /* dtd */
+                ct_wr8(env + 23, (hh < 288U) ? 0 : 1);   /* dfe */
+                ct_wr8(env + 24, 0); ct_wr8(env + 25, 0); ct_wr8(env + 26, 0); ct_wr8(env + 27, 0);
+            } else {                             /* DISPENV: screen={0,0,256,240}, isinter/isrgb24/pad = 0 */
+                ct_wr16(env + 8, 0); ct_wr16(env + 10, 0); ct_wr16(env + 12, 256); ct_wr16(env + 14, 240);
+                ct_wr8(env + 16, 0); ct_wr8(env + 17, 0); ct_wr8(env + 18, 0); ct_wr8(env + 19, 0);
+            }
             r[2] = env;
             break;
         }
