@@ -1,5 +1,6 @@
 #include "hal.h"
 #include <libdragon.h>
+#include "hal_native_rt.h"
 
 /*
  * HAL replacement for PsyQ PadRead(0) (SLUS 0x800515B8).
@@ -15,11 +16,26 @@ static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_
 #ifdef CT_DEV_PADSEQ
 /* dev (so medicao): roteiro de botoes, 1 caractere por janela de 120 quadros apos CT_DEV_AUTOPAD:
  * S start, X cross, O circle, T triangle, Q square, U/D/L/R direcoes, '.' nada */
+uint32_t g_ct_dbg_sig;
+/* por evento: aperta o botao 20 quadros; o proximo passo so vem quando a cena mudou
+ * (assinatura da Ordering Table) e passaram >=60 quadros, ou apos 900 quadros (limite) */
 static uint32_t padseq_psx(void) {
     static const char seq[] = CT_DEV_PADSEQ;
-    if (!autopad_on()) return 0;
-    uint32_t w = (g_ct_dbg_frames - CT_DEV_AUTOPAD) / 120, n = sizeof seq - 1;
-    char c = w < n ? seq[w] : seq[n - 1];
+    static uint32_t idx, t0, sig0, last_f; static int pressed;
+    uint32_t n = sizeof seq - 1, f = g_ct_dbg_frames;
+    if (f <= CT_DEV_AUTOPAD || f == last_f) goto out;
+    last_f = f;
+#ifdef CT_DEV_PADDBG
+    if (f > 400 && (f % 100) == 0) { debugf("[PS] F=%lu st=%08lX sub=%08lX flag=%lu fade=%u cur=%u\n", (unsigned long)f, (unsigned long)ct_rd32(0x800ACE34U), (unsigned long)ct_rd32(0x800ACE98U), (unsigned long)ct_rd32(0x800AC980U), (unsigned)ct_rd16(0x800AC97CU), (unsigned)ct_rd16(0x800ACE5EU)); }
+#endif
+    if (!t0) { t0 = f; sig0 = g_ct_dbg_sig; }
+    if (idx >= n) goto out;
+    uint32_t dt = f - t0;
+    if (dt >= 20) pressed = 0; else pressed = 1;
+    if (dt >= 60 && ((g_ct_dbg_sig != sig0 && dt >= 90) || dt >= 400 || (seq[idx] == '.' && dt >= 120))) { idx++; t0 = f; sig0 = g_ct_dbg_sig; pressed = 1; debugf("[PADSEQ] passo %lu F=%lu\n", (unsigned long)idx, (unsigned long)f); }
+out:;
+    char c = idx < n ? seq[idx] : '.';
+    if (!pressed) return 0;
     switch (c) { case 'S': return PSX_PAD_START; case 'X': return PSX_PAD_CROSS; case 'O': return PSX_PAD_CIRCLE; case 'T': return PSX_PAD_TRIANGLE;
                  case 'Q': return PSX_PAD_SQUARE; case 'U': return PSX_PAD_UP; case 'D': return PSX_PAD_DOWN; case 'L': return PSX_PAD_LEFT; case 'R': return PSX_PAD_RIGHT; default: return 0; }
 }
