@@ -983,6 +983,12 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
 }
 #endif
 #ifdef CT_DIAG_STK
+#ifndef CT_DIAG_SNAP_ADDR
+#define CT_DIAG_SNAP_ADDR 0x800A2074U
+#endif
+#ifndef CT_DIAG_SNAP_FRAME
+#define CT_DIAG_SNAP_FRAME 317
+#endif
 #ifndef CT_DIAG_SNAP_SKIP
 #define CT_DIAG_SNAP_SKIP 0
 #endif
@@ -1001,7 +1007,7 @@ static void snap_dump(const char *tag) {
 ct_prof_guard_t ct_prof_enter(uint32_t addr) {
 #ifdef CT_DIAG_STK
     { extern uint32_t g_ct_dbg_frames;
-      if (addr == 0x800A2074U && s_snap_state == 0 && g_ct_dbg_frames >= 317 && s_snap_skip-- <= 0) { snap_dump("PRE"); s_snap_state = 1; } }
+      if (addr == CT_DIAG_SNAP_ADDR && g_ct_dbg_frames >= CT_DIAG_SNAP_FRAME) { s_inv++; if (s_snap_state == 0 && s_inv - 1 == s_snap_skip) { snap_dump("PRE"); s_snap_state = 1; } } }
 #endif
     if (s_fp_depth < 150) s_fp_depth++;
     s_fp_child[s_fp_depth] = 0; s_fp_stk[s_fp_depth] = addr;
