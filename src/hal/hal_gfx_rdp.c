@@ -378,7 +378,7 @@ void hal_gfx_end_frame(void) {
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
     int cur_blend = 0;
     int cur_mod = 0; uint32_t cur_modrgb = 0xFFFFFFFFu;
-    const uint8_t *last_buf = NULL; int last_tw = 0, last_th = 0, last_mode = -1;   /* textura ja no TMEM */
+    const uint8_t *last_buf = NULL; int last_tw = 0, last_th = 0, last_mode = -1; int cfg_mode = -1, cfg_stride = 0, cfg_tw = 0, cfg_th = 0;   /* textura ja no TMEM */
 
     for (int i = 0; i < s_prim_count; i++) {
         const hal_prim_t *p = &s_prims[i];
@@ -399,7 +399,7 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = -1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL;
+            cur_mode = -1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1;
             int has_stp = 0;
             if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
             int npass = has_stp ? 2 : 1;
@@ -411,7 +411,7 @@ void hal_gfx_end_frame(void) {
                 if (!pal) continue;
                 const uint16_t *src = s_vram + cy * 1024 + cx;
                 for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
-                rdpq_tex_upload_tlut(pal, 0, ncol);
+                rdpq_tex_upload_tlut(pal, 0, ncol); cfg_mode = -1;
                 int maxw = mode ? 64 : 128;
                 for (int ty = 0; ty < H; ty += 32) {
                     int th = (H - ty) < 32 ? (H - ty) : 32;
@@ -501,7 +501,7 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL;
+            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1;
         }
         int has_stp = 0;
         if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
@@ -537,7 +537,7 @@ void hal_gfx_end_frame(void) {
                 for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
                 pc[slot].key = key; pc[slot].gen = s_dirty_gen; pc[slot].frame = s_tc_frame; pc[slot].pal = pal;
             }
-            rdpq_tex_upload_tlut(pal, 0, ncol);
+            rdpq_tex_upload_tlut(pal, 0, ncol); cfg_mode = -1;
             cur_clut_idx = key; cur_clut_gen = s_dirty_gen;
         }
 
@@ -622,13 +622,16 @@ void hal_gfx_end_frame(void) {
                         /* caminho enxuto = o mesmo que texload_block_{4,8}bpp da libdragon, sem a camada generica */
                         uint32_t nt = (uint32_t)tw * th;
                         rdpq_set_texture_image_raw(0, PhysicalAddr(buf), FMT_RGBA16, mode ? (tw >> 1) : (tw >> 2), th);
-                        rdpq_set_tile(TILE1, FMT_RGBA16, 0, 0, NULL);
-                        rdpq_set_tile(TILE0, mode ? FMT_CI8 : FMT_CI4, 0, stride, NULL);
+                        if (cfg_mode != mode || cfg_stride != stride) {
+                            rdpq_set_tile(TILE1, FMT_RGBA16, 0, 0, NULL);
+                            rdpq_set_tile(TILE0, mode ? FMT_CI8 : FMT_CI4, 0, stride, NULL);
+                            cfg_mode = mode; cfg_stride = stride; cfg_tw = cfg_th = 0;
+                        }
                         rdpq_load_block(TILE1, 0, 0, mode ? (nt >> 1) : (nt >> 2), stride);
-                        rdpq_set_tile_size_fx(TILE0, 0, 0, tw * 4, th * 4);
+                        if (cfg_tw != tw || cfg_th != th) { rdpq_set_tile_size_fx(TILE0, 0, 0, tw * 4, th * 4); cfg_tw = tw; cfg_th = th; }
                     } else {
                         surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
-                        rdpq_tex_upload(TILE0, &surf, NULL);
+                        rdpq_tex_upload(TILE0, &surf, NULL); cfg_mode = -1;
                     }
 #ifdef CT_DIAG_RDP
                     g_tup += TICKS_READ() - t_u; g_nup++;
