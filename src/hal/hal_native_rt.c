@@ -80,10 +80,48 @@ void ct_longjmp(uint32_t psx_addr, int val) {
     debugf("[NATIVE_RT] longjmp unknown buf 0x%08lX\n", (unsigned long)psx_addr);
 }
 
+/* ---- copias em massa na ordem de bytes do PSX sobre a RAM em palavras nativas (ver hal_native_rt.h) ---- */
+void ct_ram_read(void *dst, uint32_t addr, uint32_t n) {
+    uint8_t *d = (uint8_t *)dst;
+    while (n && (addr & 3U)) { *d++ = *ct_rb(addr++); n--; }
+    if (!((uintptr_t)d & 3U)) while (n >= 4) { *(uint32_t *)d = __builtin_bswap32(*ct_rw(addr)); d += 4; addr += 4; n -= 4; }
+    while (n--) *d++ = *ct_rb(addr++);
+}
+void ct_ram_write(uint32_t addr, const void *src, uint32_t n) {
+    const uint8_t *s = (const uint8_t *)src;
+    while (n && (addr & 3U)) { *ct_rb(addr++) = *s++; n--; }
+    if (!((uintptr_t)s & 3U)) while (n >= 4) { *ct_rw(addr) = __builtin_bswap32(*(const uint32_t *)s); s += 4; addr += 4; n -= 4; }
+    while (n--) *ct_rb(addr++) = *s++;
+}
+void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n) {
+    if (!n || dst == src) return;
+    int back = dst > src && dst < src + n;
+    if (!((dst | src | n) & 3U)) {
+        if (!back) for (uint32_t i = 0; i < n; i += 4) *ct_rw(dst + i) = *ct_rw(src + i);
+        else for (uint32_t i = n; i; i -= 4) *ct_rw(dst + i - 4) = *ct_rw(src + i - 4);
+    } else if (!back) for (uint32_t i = 0; i < n; i++) *ct_rb(dst + i) = *ct_rb(src + i);
+    else for (uint32_t i = n; i; i--) *ct_rb(dst + i - 1) = *ct_rb(src + i - 1);
+}
+void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n) {
+    while (n && (dst & 3U)) { *ct_rb(dst++) = c; n--; }
+    uint32_t w = (uint32_t)c * 0x01010101U;
+    while (n >= 4) { *ct_rw(dst) = w; dst += 4; n -= 4; }
+    while (n--) *ct_rb(dst++) = c;
+}
+static void ct_load_rows(int x, int y, int w, int h, uint32_t src) {   /* VRAM <- RAM do PSX, linha a linha */
+    static uint8_t row[2048];
+    for (int j = 0; j < h; j++) { ct_ram_read(row, src + (uint32_t)j * (uint32_t)w * 2U, (uint32_t)w * 2U); hal_gfx_load_vram(x, y + j, w, 1, row); }
+}
+static void ct_cstr(char *out, uint32_t addr, int max) {   /* string C da RAM do PSX -> buffer do host */
+    int i = 0;
+    for (; i < max - 1; i++) { char c = (char)*ct_rb(addr + i); out[i] = c; if (!c) return; }
+    out[i] = 0;
+}
+
 static uint32_t fnv1a_wram(void) {
     uint32_t h = 2166136261U;
     for (uint32_t i = 0; i < CT_WRAM_SIZE; i += 4) {
-        uint32_t w = *(const uint32_t *)(CT_WRAM_PTR + i);
+        uint32_t w = __builtin_bswap32(*(const uint32_t *)(CT_WRAM_PTR + i));   /* mesma ordem do hash antigo (paridade) */
         h ^= w;
         h *= 16777619U;
     }
@@ -431,10 +469,7 @@ void ct_psyq_8004AAFC(void) {
 void ct_psyq_8004AB3C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* memcpy(dst, src, n) */
-            uint8_t *d = ct_ptr(r[4]);
-            const uint8_t *s = ct_ptr(r[5]);
-            uint32_t n = r[6];
-            if (d && s && n > 0) memmove(d, s, n);
+            if (CT_ISRAM(r[4]) && CT_ISRAM(r[5])) ct_ram_move(r[4], r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -443,8 +478,7 @@ void ct_psyq_8004AB3C(void) {
 void ct_psyq_8004AB5C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* memset(dst, c, n) */
-            uint8_t *d = ct_ptr(r[4]);
-            if (d && r[6] > 0) memset(d, (int)(r[5] & 0xFF), r[6]);
+            if (CT_ISRAM(r[4]) && r[6] > 0) ct_ram_fill(r[4], (uint8_t)r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -453,9 +487,7 @@ void ct_psyq_8004AB5C(void) {
 void ct_psyq_8004AB1C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* strcpy */
-            char *d = (char *)ct_ptr(r[4]);
-            const char *s = (const char *)ct_ptr(r[5]);
-            if (d && s) strcpy(d, s);
+            if (CT_ISRAM(r[4]) && CT_ISRAM(r[5])) { uint32_t d = r[4], s = r[5]; uint8_t c; do { c = *ct_rb(s++); *ct_rb(d++) = c; } while (c); }
             r[2] = r[4];
             }
 }
@@ -464,9 +496,9 @@ void ct_psyq_8004AB1C(void) {
 void ct_psyq_8004AB0C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* strcmp */
-            const char *a = (const char *)ct_ptr(r[4]);
-            const char *b = (const char *)ct_ptr(r[5]);
-            r[2] = (a && b) ? (uint32_t)strcmp(a, b) : 0;
+            uint32_t a = r[4], b = r[5]; int32_t df = 0;
+            if (CT_ISRAM(a) && CT_ISRAM(b)) for (;;) { uint8_t x = *ct_rb(a++), y = *ct_rb(b++); df = (int32_t)x - (int32_t)y; if (df || !x) break; }
+            r[2] = (uint32_t)df;
             }
 }
 
@@ -528,8 +560,10 @@ void ct_psyq_800533D4(void) {
     { /* StoreImage(rect, dst) */
             int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
             int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
-            uint8_t *dst = (uint8_t *)ct_ptr(r[5]);
-            if (dst && sw > 0 && sh > 0) hal_gfx_store_vram(sx, sy, sw, sh, dst);
+            if (CT_ISRAM(r[5]) && sw > 0 && sh > 0 && sw <= 1024) {
+                static uint8_t row[2048];
+                for (int y = 0; y < sh; y++) { hal_gfx_store_vram(sx, sy + y, sw, 1, row); ct_ram_write(r[5] + (uint32_t)y * (uint32_t)sw * 2U, row, (uint32_t)sw * 2U); }
+            }
             r[2] = 0;
             }
 }
@@ -548,7 +582,7 @@ void ct_psyq_80053434(void) {
 void ct_psyq_8004AB4C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* BIOS A0:2A memcpy(dst, src, n) */
-            if (r[6] && ct_ptr(r[4]) && ct_ptr(r[5])) memmove(ct_ptr(r[4]), ct_ptr(r[5]), r[6]);
+            if (r[6] && CT_ISRAM(r[4]) && CT_ISRAM(r[5])) ct_ram_move(r[4], r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -649,13 +683,13 @@ void ct_native_call(uint32_t addr) {
             break;
         case 0x8003B7E0U: /* cd_load(path, dst, nsect, off_sect) */
         case 0x8003B7E8U: {
-            const char *path = (const char *)ct_ptr(r[4]);
+            char path_buf[128]; ct_cstr(path_buf, r[4], sizeof path_buf); const char *path = path_buf;
             uint32_t dst_addr = r[5];
             if (dst_addr == 0) { dst_addr = s_heap_ptr; s_heap_ptr += 64 * 1024; }
-            uint8_t *dst = ct_ptr(dst_addr);
+            uint32_t dst = dst_addr;
             int32_t nsect = (int32_t)r[6];
             int32_t off_sect = (int32_t)r[7];
-            int got = (path && dst) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
+            int got = (path && CT_ISRAM(dst)) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
             debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
                    path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
             if (path && got >= 0) {
@@ -767,12 +801,12 @@ void ct_native_call(uint32_t addr) {
             int16_t vy = (int16_t)ct_rd16(r[4] + 2);
             int16_t vw = (int16_t)ct_rd16(r[4] + 4);
             int16_t vh = (int16_t)ct_rd16(r[4] + 6);
-            const uint8_t *src = ct_ptr(r[5]);
+            uint32_t src = r[5];
 #ifdef CT_DIAG_LOADIMG
-            debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], src ? (unsigned long)ct_rd32(r[5]) : 0UL);
+            debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], (unsigned long)ct_rd32(r[5]));
 #endif
             if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
-                if (src) hal_gfx_load_vram(vx, vy, vw, vh, src);
+                if (CT_ISRAM(src)) ct_load_rows(vx, vy, vw, vh, src);
             }
             r[2] = 0;
             break;
@@ -832,8 +866,7 @@ void ct_native_call(uint32_t addr) {
             int16_t x = (int16_t)r[7], y = (int16_t)ct_rd32(r[29] + 16);
             int32_t wpx = (int32_t)ct_rd32(r[29] + 20), h = (int16_t)ct_rd32(r[29] + 24);
             int32_t w = mode == 0 ? wpx / 4 : mode == 1 ? wpx / 2 : wpx;
-            const uint8_t *src = ct_ptr(r[4]);
-            if (src && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) hal_gfx_load_vram(x, y, (int)w, (int)h, src);
+            if (CT_ISRAM(r[4]) && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) ct_load_rows(x, y, (int)w, (int)h, r[4]);
             r[2] = 0;
             break;
         }
@@ -854,7 +887,7 @@ void ct_native_call(uint32_t addr) {
         case 0x8004CDE4U: ct_mc_Sync(); break;
         case 0x8004AB4CU: ct_psyq_8004AB4C(); break;
         case 0x80056CFCU: /* bzero(p, n) */
-            if (r[4] && r[5] && ct_ptr(r[4])) memset(ct_ptr(r[4]), 0, r[5]);
+            if (r[4] && r[5] && CT_ISRAM(r[4])) ct_ram_fill(r[4], 0, r[5]);
             break;
         case 0x80056E0CU: /* free(p): heap de incremento, nada a devolver */
             break;
@@ -956,12 +989,13 @@ void ct_native_init(void) {
             uint32_t body = sz - 0x800;
             if (body > 0x30000U) body = 0x30000U;
             dfs_seek(fp, 0x800, SEEK_SET);
-            dfs_read(&g_ct_ram[0x34500U], 1, (int)body, fp);
+            static uint8_t ibuf[0x4000]; uint32_t off = 0;
+            while (off < body) { uint32_t k = body - off < sizeof ibuf ? body - off : (uint32_t)sizeof ibuf; dfs_read(ibuf, 1, (int)k, fp); ct_ram_write(0x80034500U + off, ibuf, k); off += k; }
         }
         dfs_close(fp);
     }
     /* PSX kernel patches initial SP word at 0x80035F48 */
-    ct_st32_le(&g_ct_ram[0x35F48U], 0x001FFF00U);
+    ct_wr32(0x80035F48U, 0x001FFF00U);
     g_ct_regs.r[29] = 0x801FFF00U;
 }
 
@@ -980,19 +1014,19 @@ static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
 static uint64_t s_fp_child[160]; static int s_fp_depth; static uint32_t s_fp_stk[160];
 #ifdef CT_DIAG_STK
 uint32_t g_stk_lo = 0x8002EA00u, g_stk_hi = 0x8002EA60u;
+static int s_inv;
 void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     extern uint32_t g_ct_dbg_frames; static int n;
-    if (!(addr >= 0x8002EA00U && addr < 0x8002EA08U && g_ct_dbg_frames < 330 && g_ct_dbg_frames > 301 && v != 0)) return;
+    if (!(addr >= 0x8002EA00U && addr < 0x8002EB00U && s_inv == 1 && g_ct_dbg_frames >= 317)) return;
     { uint32_t pc = ct_rd16(0x1F8003D0U); debugf("[SNES] pc=%04X bank=%02X P=%02X code:", (unsigned)pc, (unsigned)ct_rd8(0x1F8003D2U), (unsigned)ct_rd8(0x1F8003D3U)); for (int i = -8; i < 12; i++) debugf(" %02X", (unsigned)ct_rd8(0x8002E020U + pc + i)); debugf("\n"); }
-    if (n++ >= 200) return;
+    if (n++ >= 3000) return;
     if (0) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X v0=%08lX 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4ED0U), (unsigned)ct_rd16(0x800F4ED2U), (unsigned long)ct_rd32(addr), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
-    debugf("[STK] %s F=%lu a=%08lX v=%08lX:", tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
+    debugf("[STK] inv=%d %s F=%lu a=%08lX v=%08lX:", s_inv, tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
     for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
     debugf("\n");
 }
 #endif
 #ifdef CT_DIAG_STK
-static int s_inv;   /* chamadas de CT_DIAG_SNAP_ADDR desde CT_DIAG_SNAP_FRAME */
 #ifndef CT_DIAG_SNAP_ADDR
 #define CT_DIAG_SNAP_ADDR 0x800A2074U
 #endif
@@ -1026,7 +1060,7 @@ ct_prof_guard_t ct_prof_enter(uint32_t addr) {
 }
 void ct_prof_leave(ct_prof_guard_t *g) {
 #ifdef CT_DIAG_STK
-    if (g->addr == 0x800A2074U && s_snap_state == 1) { snap_dump("POS"); s_snap_state = 2; }
+    if (g->addr == CT_DIAG_SNAP_ADDR && s_snap_state == 1) { snap_dump("POS"); s_snap_state = 2; }
 #endif
     extern uint32_t g_ct_dbg_frames;
     uint32_t dt = TICKS_READ() - g->t0;

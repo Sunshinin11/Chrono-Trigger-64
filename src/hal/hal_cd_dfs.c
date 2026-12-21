@@ -2,6 +2,13 @@
 #include <libdragon.h>
 #include <string.h>
 #include <ctype.h>
+extern void ct_ram_write(uint32_t addr, const void *src, uint32_t n);
+/* Leitura do DFS direto para a RAM do PSX, em blocos (a RAM guarda palavras nativas, nao bytes na ordem do PSX). */
+static int dfs_read_ram(uint32_t dst, int n, int fd) {
+    static uint8_t blk[0x4000]; int total = 0;
+    while (n > 0) { int k = n < (int)sizeof blk ? n : (int)sizeof blk; int g = dfs_read(blk, 1, k, fd); if (g <= 0) break; ct_ram_write(dst + (uint32_t)total, blk, (uint32_t)g); total += g; n -= g; if (g < k) break; }
+    return total;
+}
 
 static void build_disc_path(const char *psx_path, char *out, size_t out_sz) {
     snprintf(out, out_sz, "/disc/%s", psx_path);
@@ -11,7 +18,7 @@ static void build_disc_path(const char *psx_path, char *out, size_t out_sz) {
     }
 }
 
-static int load_ctpk_sectors(const char *pak_path, uint8_t *dst, int32_t nsect, int32_t off_sect) {
+static int load_ctpk_sectors(const char *pak_path, uint32_t dst, int32_t nsect, int32_t off_sect) {
     int fd = dfs_open(pak_path);
     if (fd < 0) {
         debugf("[HAL_CD] Missing CTPK: %s\n", pak_path);
@@ -57,7 +64,7 @@ static int load_ctpk_sectors(const char *pak_path, uint8_t *dst, int32_t nsect, 
                 dfs_read(s_pak_raw, 1, (int)ucsize, fd);
             }
             size_t copy_bytes = take_sect * 2048U;
-            memcpy(dst + loaded, s_pak_raw + sub_sect * 2048U, copy_bytes);
+            ct_ram_write(dst + (uint32_t)loaded, s_pak_raw + sub_sect * 2048U, (uint32_t)copy_bytes);
             loaded += (int)copy_bytes;
             req_off += take_sect;
             rem_sect -= take_sect;
@@ -67,17 +74,17 @@ static int load_ctpk_sectors(const char *pak_path, uint8_t *dst, int32_t nsect, 
     return loaded;
 }
 
-int hal_cd_load_sectors(const char *psx_path, void *dst, int32_t nsect, int32_t off_sect) {
+int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32_t off_sect) {
     if (!psx_path || !dst) return -1;
 
     char rom_path[128];
     build_disc_path(psx_path, rom_path, sizeof(rom_path));
 
     if (strstr(rom_path, "/submap.dat")) {
-        return load_ctpk_sectors("/disc/data/submap.pak", (uint8_t *)dst, nsect, off_sect);
+        return load_ctpk_sectors("/disc/data/submap.pak", dst, nsect, off_sect);
     }
     if (strstr(rom_path, "/monster.dat")) {
-        return load_ctpk_sectors("/disc/data/monster.pak", (uint8_t *)dst, nsect, off_sect);
+        return load_ctpk_sectors("/disc/data/monster.pak", dst, nsect, off_sect);
     }
 
     int fp = dfs_open(rom_path);
@@ -89,21 +96,21 @@ int hal_cd_load_sectors(const char *psx_path, void *dst, int32_t nsect, int32_t 
     uint32_t fsize = (uint32_t)dfs_size(fp);
     int got = 0;
     if (nsect <= 0) {
-        got = dfs_read(dst, 1, (int)fsize, fp);
+        got = dfs_read_ram(dst, (int)fsize, fp);
     } else {
         uint32_t byte_off = (uint32_t)off_sect * 2048U;
         uint32_t want = (uint32_t)nsect * 2048U;
         if (byte_off < fsize) {
             if (byte_off + want > fsize) want = fsize - byte_off;
             dfs_seek(fp, (int)byte_off, SEEK_SET);
-            got = dfs_read(dst, 1, (int)want, fp);
+            got = dfs_read_ram(dst, (int)want, fp);
         }
     }
     dfs_close(fp);
     return got;
 }
 
-int hal_cd_load(const char *psx_path, void *dst, uint32_t max_bytes) {
+int hal_cd_load(const char *psx_path, uint32_t dst, uint32_t max_bytes) {
     (void)max_bytes;
     return hal_cd_load_sectors(psx_path, dst, -1, 0);
 }

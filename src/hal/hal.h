@@ -77,8 +77,8 @@ void hal_gfx_draw_tquad(const int16_t *xy, const uint8_t *uv, uint16_t tpage, ui
 void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tpage, int semi_trans, int z_order);
 
 /* CD / DFS HAL (replaces SLUS cd_load / cd_wait_idle) */
-int hal_cd_load(const char *psx_path, void *dst, uint32_t max_bytes);
-int hal_cd_load_sectors(const char *psx_path, void *dst, int32_t nsect, int32_t off_sect);
+int hal_cd_load(const char *psx_path, uint32_t dst, uint32_t max_bytes);
+int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32_t off_sect);   /* dst = endereco PSX (RAM em palavras nativas) */
 
 /* Pad HAL (replaces PSX PadRead) */
 uint32_t hal_pad_read(int port);

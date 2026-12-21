@@ -30,12 +30,22 @@ extern uint32_t g_ct_n_rd, g_ct_n_wr;
 #define CT_MC_RD() ((void)0)
 #define CT_MC_WR() ((void)0)
 #endif
-static inline uint8_t *ct_ptr(uint32_t addr) {
-    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) return &g_ct_ram[addr & 0x1FFFFFU];
+/* RAM principal em "palavras nativas": a palavra de 32 bits do PSX (little-endian) fica guardada como uint32_t do host (big-endian),
+ * entao lw/sw alinhados sao um acesso simples, sem bswap. O byte do endereco a esta em g_ct_ram[(a&mask)^3] e a meia palavra
+ * em g_ct_ram[(a&mask)^2]. A scratchpad (g_ct_scratch) continua em bytes little-endian (caminho frio). */
+#define CT_ISRAM(a) (((a) & 0xFFE00000U) == 0x80000000U)
+static inline uint8_t  *ct_rb(uint32_t a) { return &g_ct_ram[(a & 0x1FFFFFU) ^ 3U]; }
+static inline uint16_t *ct_rh(uint32_t a) { return (uint16_t *)&g_ct_ram[(a & 0x1FFFFFU) ^ 2U]; }
+static inline uint32_t *ct_rw(uint32_t a) { return (uint32_t *)&g_ct_ram[a & 0x1FFFFCU]; }
+static inline uint8_t *ct_scr(uint32_t addr) {
     uint32_t o = addr - 0x1F800000U;
-    if (o < 0x400U) return &g_ct_scratch[o];
-    return NULL;
+    return o < 0x400U ? &g_ct_scratch[o] : NULL;
 }
+/* Copias em massa na ordem de bytes do PSX (usadas por memcpy/CD/VRAM): ver hal_native_rt.c */
+void ct_ram_write(uint32_t addr, const void *src, uint32_t n);   /* host (bytes PSX) -> RAM */
+void ct_ram_read(void *dst, uint32_t addr, uint32_t n);          /* RAM -> host (bytes PSX) */
+void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n);        /* memmove dentro da RAM */
+void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n);
 
 /* I/O de hardware do PSX (SPU 0x1F801C00.., DMA 0x1F8010xx): hal_spu.c. Caminho frio: ct_ptr devolve NULL. */
 void     ct_spu_init(void);
@@ -49,24 +59,31 @@ void     ct_io_wr(uint32_t addr, uint32_t v, int bytes);
 
 static inline uint32_t ct_rd8(uint32_t addr) {
     CT_MC_RD();
+    if (__builtin_expect(CT_ISRAM(addr), 1)) return *ct_rb(addr);
     if (addr == 0x1F8003D3U) return g_ct.p;
-    const uint8_t *p = ct_ptr(addr);
+    const uint8_t *p = ct_scr(addr);
     return p ? p[0] : ct_io_rd(addr, 1);
 }
 
 static inline uint32_t ct_rd16(uint32_t addr) {
     CT_MC_RD();
-    const uint8_t *p = ct_ptr(addr);
+    if (__builtin_expect(CT_ISRAM(addr), 1)) {
+        if (__builtin_expect(!(addr & 1U), 1)) return *ct_rh(addr);
+        return *ct_rb(addr) | ((uint32_t)*ct_rb(addr + 1U) << 8);
+    }
+    const uint8_t *p = ct_scr(addr);
     if (!p) return ct_io_rd(addr, 2);
-    if (!(addr & 1U)) { uint16_t v = *(const uint16_t *)p; return (uint16_t)((v >> 8) | (v << 8)); }
     return ct_ld16_le(p);
 }
 
 static inline uint32_t ct_rd32(uint32_t addr) {
     CT_MC_RD();
-    const uint8_t *p = ct_ptr(addr);
+    if (__builtin_expect(CT_ISRAM(addr), 1)) {
+        if (__builtin_expect(!(addr & 3U), 1)) return *ct_rw(addr);
+        return *ct_rb(addr) | ((uint32_t)*ct_rb(addr + 1U) << 8) | ((uint32_t)*ct_rb(addr + 2U) << 16) | ((uint32_t)*ct_rb(addr + 3U) << 24);
+    }
+    const uint8_t *p = ct_scr(addr);
     if (!p) return ct_io_rd(addr, 4);
-    if (!(addr & 3U)) return __builtin_bswap32(*(const uint32_t *)p);
     return ct_ld32_le(p);
 }
 
@@ -79,8 +96,9 @@ static inline void ct_wr8(uint32_t addr, uint8_t v) {
 #ifdef CT_DIAG_STK
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr8", addr, v);
 #endif
+    if (__builtin_expect(CT_ISRAM(addr), 1)) { *ct_rb(addr) = v; return; }
     if (addr == 0x1F8003D3U) { g_ct.p = v; return; }
-    uint8_t *p = ct_ptr(addr);
+    uint8_t *p = ct_scr(addr);
     if (p) p[0] = v; else ct_io_wr(addr, v, 1);
 }
 
@@ -89,9 +107,12 @@ static inline void ct_wr16(uint32_t addr, uint16_t v) {
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr16", addr, v);
 #endif
     CT_MC_WR();
-    uint8_t *p = ct_ptr(addr);
+    if (__builtin_expect(CT_ISRAM(addr), 1)) {
+        if (__builtin_expect(!(addr & 1U), 1)) { *ct_rh(addr) = v; return; }
+        *ct_rb(addr) = (uint8_t)v; *ct_rb(addr + 1U) = (uint8_t)(v >> 8); return;
+    }
+    uint8_t *p = ct_scr(addr);
     if (!p) { ct_io_wr(addr, v, 2); return; }
-    if (!(addr & 1U)) { *(uint16_t *)p = (uint16_t)((v >> 8) | (v << 8)); return; }
     ct_st16_le(p, v);
 }
 
@@ -100,12 +121,14 @@ static inline void ct_wr32(uint32_t addr, uint32_t v) {
 #ifdef CT_DIAG_STK
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr32", addr, v);
 #endif
-    uint8_t *p = ct_ptr(addr);
+    if (__builtin_expect(CT_ISRAM(addr), 1)) {
+        if (__builtin_expect(!(addr & 3U), 1)) { *ct_rw(addr) = v; return; }
+        *ct_rb(addr) = (uint8_t)v; *ct_rb(addr + 1U) = (uint8_t)(v >> 8); *ct_rb(addr + 2U) = (uint8_t)(v >> 16); *ct_rb(addr + 3U) = (uint8_t)(v >> 24); return;
+    }
+    uint8_t *p = ct_scr(addr);
     if (!p) { ct_io_wr(addr, v, 4); return; }
-    if (!(addr & 3U)) { *(uint32_t *)p = __builtin_bswap32(v); return; }
     ct_st32_le(p, v);
 }
-
 
 static inline uint32_t ct_lwl(uint32_t cur, uint32_t addr) {
     uint32_t aligned = addr & ~3U;
