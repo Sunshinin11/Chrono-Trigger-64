@@ -43,13 +43,31 @@ SCAN_OVERLAYS = [
 # (0x80047F30 and up = PsyQ libgpu/libcd/libspu/libpad/libc/BIOS) plus the CD/frame
 # functions the oracle runtime overrides. Lifted game code (0x80035E90..0x80047F2F) is never
 # a HAL target: it is called directly.
-HAL_RANGE_START = 0x8004A52C   # libspu (0x80047F30..0x8004A4FF) agora e codigo do jogo, compilado nativamente
+HAL_RANGE_START = 0x8004AADC   # libspu inteira (0x80047F30..0x8004AAD8) e codigo do jogo, compilado nativamente; a partir daqui: BIOS/libc/CD/GPU
 HAL_OVERRIDES = {0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74}
+# Funcoes do SLUS acima de HAL_RANGE_START que sao so calculo (sem hardware, sem BIOS): traduzidas pelo gerador em vez de
+# virarem servico do HAL. Faixas dentro do miolo (0x80034500..0x8004B4FF) e enderecos soltos alem dele.
+LIFT_RANGES = [(0x8004B45C, 0x8004B4CC)]            # memmove (libc)
+LIFT_EXTRA = {
+    0x8004E65C,  # CdPosToInt (BCD mm:ss:ff -> setor)
+    0x80050C4C,  # CdIntToPos (setor -> BCD mm:ss:ff)
+    0x80051910,  # chamada por ponteiro de funcao da tabela de callbacks (libapi)
+    0x80052668, 0x80052984,   # libc: formatacao (printf-like) e lista de primitivos
+    0x80053E54, 0x80053ED4, 0x8005439C, 0x80054434, 0x800544CC,   # libgpu: montagem de pacotes de rect/ponto
+    0x8005603C, 0x800560FC, 0x8005614C,   # libgpu: SetPolyF3 / SetLineF2 / pacote de mover area
+    0x800571BC, 0x80057310, 0x8005788C,   # libgte/libc: raiz quadrada, contagem de bits, divisao com tabela (ratan2)
+    0x8005743C, 0x80057AEC,               # libgte: raiz quadrada inteira e contagem de zeros (so usam LZCS/LZCR do GTE)
+}
+SLUS_CORE_END = 0x8004B500   # fim do miolo do SLUS que o gerador sempre traduz inteiro
+
+
+def _lifted(a):
+    return a in LIFT_EXTRA or any(lo <= a < hi for lo, hi in LIFT_RANGES)
 
 
 class _HalSet:
     def __contains__(self, a):
-        return a >= HAL_RANGE_START or a in HAL_OVERRIDES
+        return (a >= HAL_RANGE_START and not _lifted(a)) or a in HAL_OVERRIDES
 
 
 NATIVE_HAL_TARGETS = _HalSet()
@@ -165,10 +183,14 @@ def translate_insn_native(insn, pc):
     if op == 0x2B: return f"ct_wr32({R(rs)} + {simm}, {R(rt)});", None
     if op == 0x2E: return f"ct_swr({R(rs)} + {simm}, {R(rt)});", None
 
+    if op == 0x12 and rs == 0 and rd == 31:   # MFC2 $31: LZCR (so a contagem de zeros do GTE e usada pelas libs de raiz quadrada)
+        return W(rt, "ct_gte_lzcr(g_ct_gte_lzcs)"), None
+    if op == 0x12 and rs == 4 and rd == 30:   # MTC2 $30: LZCS
+        return f"g_ct_gte_lzcs = {R(rt)};", None
     return f"/* unhandled OP 0x{op:02X} @ 0x{pc:08X} */", None
 
 
-def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None, parts=1):
+def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None, parts=1, keep=None):
     funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
     func_set = {s for s, _ in funcs}
 
@@ -217,6 +239,9 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
                 break
     if tbl_seeds:
         funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=cross_seeds | tbl_seeds)
+        func_set = {s for s, _ in funcs}
+    if keep is not None:   # SLUS: alem do miolo so entram as funcoes de LIFT_EXTRA (o resto das libs e servico do HAL)
+        funcs = [f for f in funcs if keep(f[0])]
         func_set = {s for s, _ in funcs}
 
     def call_expr(tgt):
@@ -440,17 +465,19 @@ def main():
     args = ap.parse_args()
 
     with open("build/extracted/SLUS_013.63", "rb") as f:
-        slus_core = f.read()[0x800 : 0x800 + 0x17000]
+        slus_core = f.read()[0x800:]   # SLUS inteiro: o miolo e traduzido todo, as libs so em LIFT_EXTRA
 
     # Seeds: SLUS -> overlay entry points, and every overlay -> SLUS target
     ovl_seeds = {t for t in _scan_jal(slus_core, 0x80034500) if 0x8009FC00 <= t <= 0x80120000}
-    slus_seeds = {0x80035E98, 0x80035F54}
+    slus_seeds = {0x80035E98, 0x80035F54} | LIFT_EXTRA | {a for lo, hi in LIFT_RANGES for a in (lo,)}
     for path, lz in SCAN_OVERLAYS:
         for t in _scan_jal(_load(path, lz), 0x8009FC00):
             if 0x80035E90 <= t < HAL_RANGE_START:
                 slus_seeds.add(t)
 
     slus_funcs_list, _, _ = discover_functions(slus_core, 0x80034500, extra_seeds=slus_seeds)
+    _slus_keep = lambda a: a < SLUS_CORE_END or _lifted(a)
+    slus_funcs_list = [f for f in slus_funcs_list if _slus_keep(f[0])]
     # Only SLUS addresses are globally unique; overlays all load at 0x8009FC00.
     all_known = {s: "slus" for s, _ in slus_funcs_list}
 
@@ -458,7 +485,7 @@ def main():
     mods["slus"] = emit_native_module(
         "slus", slus_core, 0x80034500,
         os.path.join(args.out, "slus_native.c"), os.path.join(args.out, "slus_native.h"),
-        all_known, extra_seeds=slus_seeds)
+        all_known, extra_seeds=slus_seeds, keep=_slus_keep)
 
     for name, path, lz, parts, _enum in OVERLAYS:
         code = _load(path, lz)

@@ -1,6 +1,8 @@
 #include <math.h>
 #include "hal_native_rt.h"
 #include "hal_psyq_direct.h"
+#include "slus_native.h"
+#include <libdragon.h>
 
 /* Cada funcao e a traducao da logica do servico PsyQ do SLUS no endereco indicado; o codigo gerado a chama
  * direto (sem ct_native_call/despacho por endereco). Os servicos de GPU gravam nas structs do proprio jogo
@@ -139,3 +141,85 @@ void ct_psyq_ReadTIM_80056F5C(void) {
     ct_wr32(a1 + 12, cur + 12U);
     r[2] = mode;
 }
+
+/* ---- libc/BIOS (tabelas A0/B0 do PSX): o SLUS chama stubs "li t2,0xA0/0xB0; jr t2; li t1,N" ---- */
+uint32_t g_ct_gte_lzcs;
+
+/* origem: 0x8004B43C (stub A0:1B) strlen(s) */
+void ct_psyq_strlen(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t p = r[4], n = 0;
+    while (ct_rd8(p + n)) n++;
+    r[2] = n;
+}
+
+/* origem: 0x8004B44C (stub A0:2E) memchr(s, c, n): ponteiro do primeiro byte igual ou 0 */
+void ct_psyq_memchr(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t p = r[4], n = r[6]; uint8_t c = (uint8_t)r[5];
+    r[2] = 0;
+    for (uint32_t i = 0; i < n; i++) if ((uint8_t)ct_rd8(p + i) == c) { r[2] = p + i; break; }
+}
+
+/* origem: 0x8004AADC (stub B0:38 exit): o jogo chama com 1 quando um arquivo nao esta na tabela de 86 entradas e com 0
+ * em erro de leitura; no PSX o BIOS encerra o programa. Aqui para com mensagem na tela (nunca segue com dados faltando). */
+void ct_psyq_bios_exit(void) {
+    uint32_t *r = g_ct_regs.r;
+    debugf("[PSX exit(%ld)] ra=0x%08lX\n", (long)(int32_t)r[4], (unsigned long)r[31]);
+    assertf(0, "PSX exit(%ld) ra=0x%08lX: arquivo/leitura do disco invalido", (long)(int32_t)r[4], (unsigned long)r[31]);
+}
+
+/* origem: 0x8004AB6C (stub A0:2F rand): gerador congruencial padrao do BIOS (seed 1; next = next*1103515245 + 12345; (next>>16)&0x7FFF) */
+void ct_psyq_rand(void) {
+    static uint32_t seed = 1;
+    seed = seed * 1103515245U + 12345U;
+    g_ct_regs.r[2] = (seed >> 16) & 0x7FFFU;
+}
+
+/* origem: 0x8004AB7C (stub A0:33 malloc) / 0x8004AB8C (stub A0:34 free): mesmo heap de incremento do malloc da libc do jogo (0x80056D5C) */
+extern uint32_t s_heap_ptr;
+void ct_psyq_malloc_bios(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t sz = (r[4] + 15U) & ~15U;
+    r[2] = s_heap_ptr; s_heap_ptr += sz;
+}
+void ct_psyq_free_bios(void) { /* heap de incremento: nada a devolver (igual ao free da libc do jogo, 0x80056E0C) */ }
+
+/* origem: 0x8004ABAC sprintf(buf, fmt, ...): so guarda a1..a3 na area de argumentos do chamador e cai em 0x8004ABB8
+ * (o formatador inteiro, traduzido pelo gerador como slus_fn_8004ABB8) */
+void ct_psyq_sprintf_entry(void) {
+    uint32_t *r = g_ct_regs.r;
+    ct_wr32(r[29] + 4U, r[5]); ct_wr32(r[29] + 8U, r[6]); ct_wr32(r[29] + 12U, r[7]);
+    slus_fn_8004ABB8();
+}
+
+/* origem: 0x8004B4FC (wrapper de 0x8004B604: StopCard B0:4C + 0x8004B87C) - o BIOS do cartao nao existe no N64:
+ * o cartao e o hal_mcard (SRAM). Devolve 0 como a funcao original. */
+void ct_psyq_StopCARD(void) { g_ct_regs.r[2] = 0; }
+
+/* ---- servicos que dependem de hardware do PSX sem equivalente nativo: registram a chamada (uma vez por endereco) ---- */
+static void ct_hw_note(uint32_t addr, const char *what) {
+    static uint32_t seen[64]; static int n;
+    for (int i = 0; i < n; i++) if (seen[i] == addr) return;
+    if (n < 64) seen[n++] = addr;
+    debugf("[PSXHW] 0x%08lX (%s) chamado ra=0x%08lX a0=0x%08lX: sem equivalente nativo\n", (unsigned long)addr, what,
+           (unsigned long)g_ct_regs.r[31], (unsigned long)g_ct_regs.r[4]);
+}
+/* origem: 0x8005757C RotTransPers3 (RTPT do GTE sobre 3 vertices): o GTE nao existe aqui e os ctc2 de configuracao
+ * (0x800574CC..0x8005756C) tambem nao guardam estado; so as telas do cartao/campo do overlay chamam. Falha visivel no log. */
+void ct_psyq_gte_rtpt_unsupported(void) { ct_hw_note(0x8005757CU, "libgte RotTransPers3/RTPT"); }
+
+#define CDHW(addr, name, ret) void ct_psyq_cdhw_##addr(void) { ct_hw_note(0x##addr##U, name); g_ct_regs.r[2] = (ret); }
+/* libcd por registradores do controlador de CD (CdControlB / CdReady / CdSync / CdGetSector / CdDiskReady): o motor de
+ * leitura assincrona do SLUS (0x8003C0C8..0x8003E64C) nao tem controlador; todo o carregamento passa por cd_load (DFS).
+ * Devolve 0 (falha) para o motor nao seguir com dados que nao existem. */
+CDHW(80050D5C, "libcd CdDiskReady", 0)
+CDHW(80050DCC, "libcd CdSync", 0)
+CDHW(80050E2C, "libcd CdReady", 0)
+CDHW(800510FC, "libcd CdControlB", 0)
+CDHW(8005126C, "libcd CdGetSector (DMA3)", 0)
+CDHW(800513DC, "libcd CdGetDiskType/Status", 0)
+CDHW(800515EC, "libapi ResetCallback/CdInit", 0)
+
+#define DEADFN(addr, name) void ct_psyq_##name##_##addr(void) { ct_hw_note(0x##addr##U, #name " (codigo morto)"); g_ct_regs.r[2] = 0; }
+DEADFN(8004B51C, dead) DEADFN(8004B52C, dead) DEADFN(8004B5BC, dead)
+DEADFN(8004E4DC, movie) DEADFN(8004E6DC, movie) DEADFN(8004E7EC, movie) DEADFN(8004E95C, movie) DEADFN(8004E9EC, movie)
+DEADFN(8004EADC, movie) DEADFN(8004EBBC, movie) DEADFN(80057E34, movie) DEADFN(80057EB0, movie) DEADFN(80057F78, movie)
+DEADFN(8005839C, movie) DEADFN(800586EC, movie) DEADFN(800587DC, movie)

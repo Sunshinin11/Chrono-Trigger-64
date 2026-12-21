@@ -39,7 +39,7 @@ ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 uint8_t    g_ct_scratch[0x400];
 
-static uint32_t s_heap_ptr = 0x80160000U;
+uint32_t s_heap_ptr = 0x80160000U;
 static uint32_t s_frame_t0 = 0;
 static uint32_t s_draw_us  = 0;
 static uint16_t s_cur_tpage = 0;
@@ -551,35 +551,6 @@ void ct_psyq_8004AB4C(void) {
             }
 }
 
-/* origem: 0x8004A52C (SLUS/PsyQ) origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 - chamada direta */
-void ct_psyq_8004A52C(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    { /* origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 */
-            uint32_t b = ct_rd32(0x800597C4U);
-            ct_wr16(b + 384U, (uint16_t)(r[4] & 0x7FFFU));
-            ct_wr16(b + 386U, (uint16_t)(r[5] & 0x7FFFU));
-            }
-}
-
-/* origem: 0x8004A8CC (SLUS/PsyQ) origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C - chamada direta */
-void ct_psyq_8004A8CC(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    { /* origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C */
-            uint32_t b = ct_rd32(0x800597C4U);
-            ct_wr16(b + 388U, (uint16_t)r[4]);
-            ct_wr16(b + 390U, (uint16_t)r[5]);
-            ct_wr16(0x8005976CU, (uint16_t)r[4]);
-            ct_wr16(0x8005976EU, (uint16_t)r[5]);
-            }
-}
-
-/* origem: 0x8004A8FC (SLUS/PsyQ)  - chamada direta */
-void ct_psyq_8004A8FC(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    /* origem: 0x8004A8FC (SLUS) - monta pacote de comando do GPU (area de desenho) e envia por 0x8004894C:
-                           * hardware do PSX; o N64 recebe as areas por PutDispEnv/SetDrawEnv na HAL grafica. Sem efeito em RAM do jogo. */
-}
-
 /* origem: 0x8005124C (SLUS/PsyQ) origem: 0x8005124C (SLUS) - espera do GPU (0x80050564) e retorna 1 - chamada direta */
 void ct_psyq_8005124C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
@@ -594,14 +565,14 @@ void ct_psyq_80050FC8(void) {
             r[2] = 1U;
 }
 
-/* origem: 0x8004B4CC (SLUS/PsyQ) origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS - chamada direta */
+/* origem: 0x8004B4CC (SLUS) InitCARD(val) da libcard: inicia o driver de cartao do BIOS (B0:4A StartCard.. A0:70 _bu_init); o cartao e o hal_mcard (SRAM), nao ha driver de BIOS. NAO e init do CD (rotulo anterior estava errado) */
 void ct_psyq_8004B4CC(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
-    /* origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS */
+    /* origem: 0x8004B4CC (SLUS) InitCARD: driver de cartao do BIOS inexistente aqui (hal_mcard) */
             r[2] = 0U;
 }
 
-/* origem: 0x8004B958 (SLUS/PsyQ) origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) - chamada direta */
+/* origem: 0x8004B958 (SLUS) MemCardInit da libmcrd (confirmado no disassembly: zera o estado do cartao em 0x800A9A80, instala o tratador da IRQ7 do controle/cartao com InterruptCallback(7, 0x8004D0C4); a funcao seguinte 0x8004B9C8 espera o estado livre e remove a IRQ7 = MemCardEnd, e 0x8004BA08 = MemCardExist). Aqui so os campos de estado; a IRQ7 nao existe no N64 */
 void ct_psyq_8004B958(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) */
@@ -893,9 +864,6 @@ void ct_native_call(uint32_t addr) {
         }
 
         /* ---- PsyQ que antes caia em ct_unresolved_call (so log): agora traduzidos (agente 1) ---- */
-        case 0x8004A52CU: ct_psyq_8004A52C(); break;
-        case 0x8004A8CCU: ct_psyq_8004A8CC(); break;
-        case 0x8004A8FCU: ct_psyq_8004A8FC(); break;
         case 0x8005124CU: ct_psyq_8005124C(); break;
         case 0x80050FC8U: ct_psyq_80050FC8(); break;
         case 0x8004B4CCU: ct_psyq_8004B4CC(); break;

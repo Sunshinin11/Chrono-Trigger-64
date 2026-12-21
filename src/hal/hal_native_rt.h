@@ -157,9 +157,6 @@ static inline void ct_swr(uint32_t addr, uint32_t val) {
 void ct_native_call(uint32_t addr);
 void ct_psyq_8003FE10(void);
 void ct_psyq_800492EC(void);
-void ct_psyq_8004A52C(void);
-void ct_psyq_8004A8CC(void);
-void ct_psyq_8004A8FC(void);
 void ct_psyq_8004AAFC(void);
 void ct_psyq_8004AB0C(void);
 void ct_psyq_8004AB1C(void);
