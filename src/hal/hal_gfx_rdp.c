@@ -1,6 +1,12 @@
 #ifndef CT_TEX_GENERIC
 #define CT_TEX_GENERIC 0   /* 1 = usa rdpq_tex_upload da libdragon (referencia para comparar pixels) */
 #endif
+#ifndef CT_REPEAT
+#define CT_REPEAT 1        /* 0 = sem fusao por repeticao (referencia para paridade) */
+#endif
+#ifndef CT_RECT_FLOAT
+#define CT_RECT_FLOAT 0   /* 1 = retangulo pela libdragon (float/divisao), so para A/B de medicao */
+#endif
 #include "hal.h"
 #include "../ct_state.h"
 #include <libdragon.h>
@@ -38,6 +44,7 @@ typedef struct {
     uint8_t  pc[4][3];
     uint8_t  tex;                 /* POLY_FT4 texturizado (girado) */
     uint8_t  pu[4], pv[4];
+    uint8_t  rw, rh;              /* sprite de textura repetida: tamanho do bloco-base (0 = nao e repeticao); w,h = area total */
 } hal_prim_t;
 
 hal_diag_t g_hal_diag;
@@ -69,14 +76,25 @@ static uint32_t  s_pool_off;
 typedef struct { uint64_t key; uint32_t gen; uint32_t frame; } tc_entry_t;
 static uint32_t s_tc_frame = 1;
 #ifdef CT_DIAG_RDP
-static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr, g_tpal, g_npal, g_ttile, g_ntile, g_tpoly, g_npoly;
+static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr, g_tpal, g_npal, g_tsp, g_nsp, g_nmerge, g_ttile, g_ntile, g_tpoly, g_npoly;
 #define DIAG_NF g_nfill++
 #define DIAG_NP g_npal++
+#define DIAG_NPOLY g_npoly++
+#define DIAG_QS g_nqsort++
+#define DIAG_NTILE g_ntile++
+static uint32_t g_nreuse, g_nqsort, s_seen_key[512], s_seen_frame[512];
+#define g_nsp_inc() (g_nsp++)
+#define g_nmerge_inc() (g_nmerge++)
 #define DIAG_T(v) uint32_t v = TICKS_READ()
 #define DIAG_ACC(acc, v) (acc += TICKS_READ() - (v))
 #else
 #define DIAG_NF (void)0
 #define DIAG_NP (void)0
+#define DIAG_NPOLY (void)0
+#define DIAG_QS (void)0
+#define DIAG_NTILE (void)0
+#define g_nsp_inc() ((void)0)
+#define g_nmerge_inc() ((void)0)
 #define DIAG_T(v) (void)0
 #define DIAG_ACC(acc, v) (void)0
 #endif
@@ -85,7 +103,16 @@ static tc_entry_t s_tc2[64];             /* nivel 2: pedacos grandes (ate 2 KiB)
 static uint8_t   *s_tc2_buf;
 static uint8_t   *s_tc_buf;               /* TC_ENTRIES * TC_SLOT, memoria uncached */
 static uint32_t   s_page_gen[32] = {1};   /* geracao por pagina de textura (64 hw x 256 linhas) */
-static uint16_t  s_dirty_gen = 1; /* muda a cada LoadImage: invalida cache de paleta */
+static uint16_t  s_dirty_gen = 1; /* muda a cada LoadImage/MoveImage (so para o cache de configuracao de textura) */
+
+/* Objetos de paleta nativos: CLUT do PSX (BGR555) convertida UMA vez para RGBA5551 do RDP (formato do TLUT) e mantida entre
+ * quadros. Invalidada por escrita: cada LoadImage/MoveImage incrementa a geracao das linhas de VRAM que toca (s_row_gen);
+ * o objeto guarda a geracao da linha da CLUT. A leitura de volta (StoreImage) continua na imagem s_vram. */
+#define PAL_ENTRIES 128
+typedef struct { uint32_t key; uint32_t rowgen; uint32_t frame; uint8_t stp; } pal_obj_t;
+static pal_obj_t s_pal[PAL_ENTRIES];
+static uint16_t *s_pal_buf;               /* PAL_ENTRIES * 256 halfwords, memoria uncached */
+static uint32_t  s_row_gen[512];
 
 static void *pool_alloc(uint32_t n) {
     n = (n + 15U) & ~15U;
@@ -95,7 +122,34 @@ static void *pool_alloc(uint32_t n) {
     return p;
 }
 
+static inline void bump_rows(int y, int h) { for (int r = y; r < y + h && r < 512; r++) s_row_gen[r]++; }
+
+/* Devolve a paleta pronta para o TLUT. sel: -1 = toda, 0/1 = so as cores com bit STP igual a sel (as outras ficam transparentes).
+ * *stp (opcional) = alguma cor (alem da 0) tem o bit STP. Objeto persistente; se o slot esta em uso neste quadro por outra
+ * paleta (o RDP ainda pode le-lo), usa o anel do quadro sem registrar. */
+static const uint16_t *pal_get(int cx, int cy, int mode, int sel, int *stp) {
+    int ncol = mode ? 256 : 16;
+    uint32_t key = 0x80000000u | ((uint32_t)(sel + 1) << 28) | ((uint32_t)cy << 12) | ((uint32_t)cx << 1) | (uint32_t)mode;
+    pal_obj_t *e = &s_pal[(key * 2654435761u) >> 25];
+    uint16_t *dst;
+    if (s_pal_buf && e->key == key && e->rowgen == s_row_gen[cy]) { e->frame = s_tc_frame; if (stp) *stp = e->stp; return s_pal_buf + (e - s_pal) * 256; }
+    int reg = s_pal_buf && e->frame != s_tc_frame;
+    dst = reg ? s_pal_buf + (e - s_pal) * 256 : (uint16_t *)pool_alloc(ncol * 2);
+    if (!dst) return NULL;
+    const uint16_t *src = s_vram + cy * 1024 + cx;
+    int has = 0;
+    for (int k = 0; k < ncol; k++) {
+        uint16_t c = src[k];
+        if (k && (c & 0x8000)) has = 1;
+        dst[k] = (sel >= 0 && ((c >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(c);
+    }
+    if (reg) { e->key = key; e->rowgen = s_row_gen[cy]; e->frame = s_tc_frame; e->stp = (uint8_t)has; }
+    if (stp) *stp = has;
+    return dst;
+}
+
 static void bump_pages(int x, int y, int w, int h) {
+    bump_rows(y, h);
     for (int py = y / 256; py <= (y + h - 1) / 256 && py < 2; py++)
         for (int px = x / 64; px <= (x + w - 1) / 64 && px < 16; px++) s_page_gen[py * 16 + px]++;
 }
@@ -117,6 +171,8 @@ void hal_gfx_init(void) {
     if (!s_pool) s_pool = (uint8_t *)malloc_uncached_aligned(16, POOL_SIZE);
     if (!s_tc_buf) s_tc_buf = (uint8_t *)malloc_uncached_aligned(16, TC_ENTRIES * TC_SLOT);
     if (!s_tc2_buf) s_tc2_buf = (uint8_t *)malloc_uncached_aligned(16, 64 * 2048);
+    if (!s_pal_buf) s_pal_buf = (uint16_t *)malloc_uncached_aligned(16, PAL_ENTRIES * 512);
+    memset(s_pal, 0, sizeof(s_pal));
     for (int i = 0; i < 32; i++) s_page_gen[i] = 1;
     memset(&g_hal_diag, 0, sizeof(g_hal_diag));
     s_prim_count = 0;
@@ -135,13 +191,15 @@ void hal_gfx_suspend(void) {
     if (s_pool)    { free_uncached(s_pool);    s_pool = NULL; }
     if (s_tc_buf)  { free_uncached(s_tc_buf);  s_tc_buf = NULL; }
     if (s_tc2_buf) { free_uncached(s_tc2_buf); s_tc2_buf = NULL; }
+    if (s_pal_buf) { free_uncached(s_pal_buf); s_pal_buf = NULL; }
 }
 
 void hal_gfx_resume(void) {
     s_pool = (uint8_t *)malloc_uncached_aligned(16, POOL_SIZE);
     s_tc_buf = (uint8_t *)malloc_uncached_aligned(16, TC_ENTRIES * TC_SLOT);
     s_tc2_buf = (uint8_t *)malloc_uncached_aligned(16, 64 * 2048);
-    memset(s_tc, 0, sizeof(s_tc)); memset(s_tc2, 0, sizeof(s_tc2));
+    s_pal_buf = (uint16_t *)malloc_uncached_aligned(16, PAL_ENTRIES * 512);
+    memset(s_tc, 0, sizeof(s_tc)); memset(s_tc2, 0, sizeof(s_tc2)); memset(s_pal, 0, sizeof(s_pal));
     s_dirty_gen++;
 }
 
@@ -182,26 +240,51 @@ void hal_gfx_begin_frame(void) {
     g_hal_diag.uploads_per_frame = 0;
 }
 
+/* profundidade da busca de fusao: cai para 2 quando nao ha fusoes ha 48 sprites (cena de tiles/campo) e volta a 16 ao achar uma; a cada 8 chamadas ainda varre tudo para detectar o retorno. Fusao e so otimizacao. */
+static int s_scan_miss;
 void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
                        int16_t w, int16_t h, uint16_t tpage, uint16_t clut,
                        uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order) {
     if (s_prim_count >= MAX_HAL_PRIMS || w <= 0 || h <= 0) return;
+    DIAG_T(t_sp); g_nsp_inc();
 #ifdef CT_DIAG_MERGE
-    { extern uint32_t g_ct_dbg_frames; static int n; if (g_ct_dbg_frames == 1100 && n++ < 14) debugf("[SP] x=%d y=%d u=%d v=%d w=%d h=%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d\n", x, y, u, v, w, h, tpage, clut, r, g, b, semi_trans); }
+    { extern uint32_t g_ct_dbg_frames; static int n; if (g_ct_dbg_frames == 1100 && n++ >= 300 && n < 340) debugf("[SP] x=%d y=%d u=%d v=%d w=%d h=%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d\n", x, y, u, v, w, h, tpage, clut, r, g, b, semi_trans); }
+#endif
+    /* Repeticao: blocos identicos (mesmo u,v,tamanho 8/16/32) lado a lado ou empilhados viram UMA primitiva com a textura em
+     * wrap no TMEM (o RDP repete o bloco; o jogo desenha janelas/fundos assim, bloco a bloco). So olha o ultimo prim (nada entre). */
+    int rep_ok = (CT_REPEAT && (w == 8 || w == 16 || w == 32) && (h == 8 || h == 16 || h == 32));
+    if (rep_ok && s_prim_count > 0) {
+        hal_prim_t *q = &s_prims[s_prim_count - 1];
+        if (q->type == PRIM_SPRT && q->rw == w && q->rh == h && q->u == u && q->v == v && q->tpage == tpage && q->clut == clut &&
+            q->semi_trans == (uint8_t)semi_trans && q->r == r && q->g == g && q->b == b) {
+            if (q->h == h && q->y == y && q->w < 320 && (q->x + q->w == x || x + w == q->x)) {
+                if (x < q->x) q->x = x;
+                q->w += w; g_nmerge_inc(); s_scan_miss = 0; DIAG_ACC(g_tsp, t_sp); return;
+            }
+            if (q->w == w && q->x == x && q->h < 224 && (q->y + q->h == y || y + h == q->y)) {
+                if (y < q->y) q->y = y;
+                q->h += h; g_nmerge_inc(); s_scan_miss = 0; DIAG_ACC(g_tsp, t_sp); return;
+            }
+        }
+    }
+    #ifdef CT_MERGE_FULL
+    int depth = 16, found = 0;
+#else
+    int depth = (s_scan_miss >= 48 && (s_prim_count & 7)) ? 2 : 16, found = 0;
 #endif
     {
         /* funde sprites vizinhos da mesma textura (o jogo desenha imagens grandes em blocos de 8x8).
          * Procura nos ultimos prims; so funde se nenhum prim entre o candidato e o novo cobre a area (ordem preservada). */
-        int lo = s_prim_count - 16; if (lo < 0) lo = 0;
+        int lo = s_prim_count - depth; if (lo < 0) lo = 0;
         for (int j = s_prim_count - 1; j >= lo; j--) {
             hal_prim_t *q = &s_prims[j];
             int hit = 0;
-            if (q->type == PRIM_SPRT && q->tpage == tpage && q->clut == clut && q->semi_trans == (uint8_t)semi_trans &&
+            if (q->type == PRIM_SPRT && q->tpage == tpage && q->clut == clut && q->semi_trans == (uint8_t)semi_trans && (q->rw == 0 || (q->w == q->rw && q->h == q->rh)) &&
                 q->r == r && q->g == g && q->b == b) {
                 if (q->h == h && q->y == y && q->x + q->w == x && q->v == v && q->u + q->w == u && q->u + q->w + w <= 256) {
-                    hit = 1; q->w += w;
+                    hit = 1; q->w += w; q->rw = q->rh = 0;
                 } else if (q->w == w && q->x == x && q->y + q->h == y && q->u == u && q->v + q->h == v && q->v + q->h + h <= 256) {
-                    hit = 2; q->h += h;
+                    hit = 2; q->h += h; q->rw = q->rh = 0;
                 }
             }
             if (hit) {
@@ -213,12 +296,15 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
                     if (m->type == PRIM_POLY) { ok = 0; break; }
                     if (m->x < x + w && m->x + mw > x && m->y < y + h && m->y + mh > y) ok = 0;
                 }
-                if (ok) return;
+                if (ok) { g_nmerge_inc(); s_scan_miss = 0; DIAG_ACC(g_tsp, t_sp); return; }
                 if (hit == 1) q->w -= w; else q->h -= h;
+                q->rw = (uint8_t)q->w; q->rh = (uint8_t)q->h; if (!CT_REPEAT || !(q->w == 8 || q->w == 16 || q->w == 32) || !(q->h == 8 || q->h == 16 || q->h == 32)) q->rw = q->rh = 0;
                 break;
             }
         }
     }
+    if (s_scan_miss < 1000) s_scan_miss++;
+    (void)found;
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_SPRT;
     p->x = x; p->y = y; p->w = w; p->h = h;
@@ -227,9 +313,11 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
     p->clut = clut;
     p->r = r; p->g = g; p->b = b;
     p->semi_trans = (uint8_t)semi_trans;
+    p->rw = rep_ok ? (uint8_t)w : 0; p->rh = rep_ok ? (uint8_t)h : 0;
     p->z_order = (int16_t)z_order;
     p->seq = (uint16_t)s_prim_count;
     s_prim_count++;
+    DIAG_ACC(g_tsp, t_sp);
 }
 
 void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
@@ -352,7 +440,7 @@ void hal_gfx_end_frame(void) {
     if (s_prim_count > 1) {
         int sorted = 1;
         for (int i = 1; i < s_prim_count; i++) if (cmp_prim_z(&s_prims[i - 1], &s_prims[i]) > 0) { sorted = 0; break; }
-        if (!sorted) qsort(s_prims, (size_t)s_prim_count, sizeof(hal_prim_t), cmp_prim_z);
+        if (!sorted) { DIAG_QS; } if (!sorted) qsort(s_prims, (size_t)s_prim_count, sizeof(hal_prim_t), cmp_prim_z);
 #ifdef CT_DIAG_MERGE
         { extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames == 1100) { int cs=0,cp=0,ct=0; for (int i = 0; i < s_prim_count; i++) { if (s_prims[i].type==PRIM_SPRT) cs++; else if (s_prims[i].type==PRIM_POLY) cp++; else ct++; }
             debugf("[MG] before: sprt=%d poly=%d tile=%d\n", cs, cp, ct);
@@ -362,6 +450,27 @@ void hal_gfx_end_frame(void) {
         { extern uint32_t g_ct_dbg_frames; if (g_ct_dbg_frames == 1100) debugf("[MG] after: %d\n", s_prim_count); }
 #endif
     }
+#if CT_REPEAT
+    if (s_prim_count > 1) {
+        /* linhas de repeticao vizinhas (mesmo bloco, mesmo x e largura) viram uma area unica */
+        int o = 0;
+        for (int i = 0; i < s_prim_count; i++) {
+            const hal_prim_t *pp = &s_prims[i];
+            if (o > 0 && pp->type == PRIM_SPRT && pp->rw) {
+                hal_prim_t *q = &s_prims[o - 1];
+                if (q->type == PRIM_SPRT && q->rw == pp->rw && q->rh == pp->rh && q->u == pp->u && q->v == pp->v && q->tpage == pp->tpage &&
+                    q->clut == pp->clut && q->semi_trans == pp->semi_trans && q->r == pp->r && q->g == pp->g && q->b == pp->b &&
+                    q->x == pp->x && q->w == pp->w && q->h + pp->h <= 224 && (q->y + q->h == pp->y || pp->y + pp->h == q->y)) {
+                    if (pp->y < q->y) q->y = pp->y;
+                    q->h += pp->h; g_nmerge_inc(); continue;
+                }
+            }
+            if (o != i) s_prims[o] = s_prims[i];
+            o++;
+        }
+        s_prim_count = o;
+    }
+#endif
     rdpq_attach(s_cur_disp, NULL);
 
     if (!s_disp_mask) {
@@ -376,7 +485,7 @@ void hal_gfx_end_frame(void) {
 #endif
     rdpq_clear(RGBA32(s_clear_r, s_clear_g, s_clear_b, 255));
 
-    int cur_clut_idx = -1; uint16_t cur_clut_gen = 0;
+    int cur_clut_idx = -1;
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
     int cur_blend = 0;
     int cur_mod = 0; uint32_t cur_modrgb = 0xFFFFFFFFu;
@@ -403,17 +512,15 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_alphacompare(1);
             cur_mode = -1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1;
             int has_stp = 0;
-            if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
+            if (p->semi_trans) pal_get(cx, cy, mode, -1, &has_stp);
             int npass = has_stp ? 2 : 1;
             for (int pass = 0; pass < npass; pass++) {
                 int sel = has_stp ? pass : -1;
                 int want = (has_stp ? (pass == 1) : p->semi_trans) ? 1 + ((p->tpage >> 5) & 3) : 0;
                 set_blend(want); cur_blend = want;
-                uint16_t *pal = (uint16_t *)pool_alloc(ncol * 2);
+                const uint16_t *pal = pal_get(cx, cy, mode, sel, NULL);
                 if (!pal) continue;
-                const uint16_t *src = s_vram + cy * 1024 + cx;
-                for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
-                rdpq_tex_upload_tlut(pal, 0, ncol); cfg_mode = -1;
+                rdpq_tex_upload_tlut((uint16_t *)pal, 0, ncol); cfg_mode = -1;
                 int maxw = mode ? 64 : 128;
                 for (int ty = 0; ty < H; ty += 32) {
                     int th = (H - ty) < 32 ? (H - ty) : 32;
@@ -452,6 +559,7 @@ void hal_gfx_end_frame(void) {
             continue;
         }
         if (p->type == PRIM_POLY) {
+            DIAG_T(t_poly);
             if (cur_mode != 2) {
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
@@ -468,9 +576,11 @@ void hal_gfx_end_frame(void) {
             }
             rdpq_triangle(&TRIFMT_SHADE, v[0], v[1], v[2]);
             if (p->nv == 4) rdpq_triangle(&TRIFMT_SHADE, v[1], v[2], v[3]);
+            DIAG_ACC(g_tpoly, t_poly); DIAG_NPOLY;
             continue;
         }
         if (p->type == PRIM_TILE) {
+            DIAG_T(t_tile); DIAG_NTILE;
             if (p->semi_trans) {
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -478,6 +588,7 @@ void hal_gfx_end_frame(void) {
                 { int rr = p->r * cm, gg = p->g * cm, bb = p->b * cm; rdpq_set_prim_color(RGBA32(rr > 255 ? 255 : rr, gg > 255 ? 255 : gg, bb > 255 ? 255 : bb, 255)); }
                 cur_mode = -1; cur_blend = 0;
                 rdpq_fill_rectangle(p->x * HAL_XSCALE, p->y, (p->x + p->w) * HAL_XSCALE, p->y + p->h);
+                DIAG_ACC(g_ttile, t_tile);
                 continue;
             }
             if (cur_mode != 0) {
@@ -487,6 +598,7 @@ void hal_gfx_end_frame(void) {
                 rdpq_set_fill_color(RGBA32(p->r, p->g, p->b, 255));
             }
             rdpq_fill_rectangle(p->x * HAL_XSCALE, p->y, (p->x + p->w) * HAL_XSCALE, p->y + p->h);
+            DIAG_ACC(g_ttile, t_tile);
             continue;
         }
         if (!s_vram || !s_pool) { continue; }
@@ -506,7 +618,7 @@ void hal_gfx_end_frame(void) {
             cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1;
         }
         int has_stp = 0;
-        if (p->semi_trans) { const uint16_t *sp = s_vram + cy * 1024 + cx; for (int k = 1; k < ncol; k++) if (sp[k] & 0x8000) { has_stp = 1; break; } }
+        if (p->semi_trans) pal_get(cx, cy, mode, -1, &has_stp);
         { int want_mod = (p->r != 128 || p->g != 128 || p->b != 128);
           if (want_mod != cur_mod) {
               rdpq_mode_combiner(want_mod ? RDPQ_COMBINER1((TEX0, 0, PRIM, 0), (TEX0, 0, PRIM, 0)) : RDPQ_COMBINER_TEX);
@@ -526,30 +638,22 @@ void hal_gfx_end_frame(void) {
         { int want = (has_stp && pass == 1) ? 1 + ((p->tpage >> 5) & 3) : 0;
           if (want != cur_blend) { set_blend(want); cur_blend = want; } }
         int key = (cy << 12) | (cx << 1) | mode | ((sel + 1) << 28);
-        if (key != cur_clut_idx || cur_clut_gen != s_dirty_gen) {
+        if (key != cur_clut_idx) {
             DIAG_T(t_p); DIAG_NP;
-            /* cache de paletas convertidas, valido ate o proximo LoadImage/StoreImage (s_dirty_gen) ou quadro */
-            static struct { int key; uint32_t gen, frame; uint16_t *pal; } pc[16];
-            int slot = (int)(((uint32_t)key * 2654435761u) >> 28);
-            uint16_t *pal;
-            if (pc[slot].pal && pc[slot].key == key && pc[slot].gen == s_dirty_gen && pc[slot].frame == s_tc_frame) pal = pc[slot].pal;
-            else {
-                pal = (uint16_t *)pool_alloc(ncol * 2);
-                if (!pal) continue;
-                const uint16_t *src = s_vram + cy * 1024 + cx;
-                for (int k = 0; k < ncol; k++) pal[k] = (sel >= 0 && ((src[k] >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(src[k]);
-                pc[slot].key = key; pc[slot].gen = s_dirty_gen; pc[slot].frame = s_tc_frame; pc[slot].pal = pal;
-            }
-            rdpq_tex_upload_tlut(pal, 0, ncol); cfg_mode = -1;
-            cur_clut_idx = key; cur_clut_gen = s_dirty_gen;
+            const uint16_t *pal = pal_get(cx, cy, mode, sel, NULL);
+            if (!pal) continue;
+            rdpq_tex_upload_tlut((uint16_t *)pal, 0, ncol); cfg_mode = -1;
+            cur_clut_idx = key;
             DIAG_ACC(g_tpal, t_p);
         }
 
         int maxw = mode ? 64 : 128;
-        for (int ty = 0; ty < p->h; ty += 32) {
-            int th = (p->h - ty) < 32 ? (p->h - ty) : 32;
-            for (int tx = 0; tx < p->w; tx += maxw) {
-                int tw = (p->w - tx) < maxw ? (p->w - tx) : maxw;
+        const int rep = (p->rw && (p->w > p->rw || p->h > p->rh));   /* bloco-base so uma vez; o RDP repete (wrap) pela area toda */
+        const int pw = rep ? p->rw : p->w, ph = rep ? p->rh : p->h;
+        for (int ty = 0; ty < ph; ty += 32) {
+            int th = (ph - ty) < 32 ? (ph - ty) : 32;
+            for (int tx = 0; tx < pw; tx += maxw) {
+                int tw = (pw - tx) < maxw ? (pw - tx) : maxw;
                 int su = p->u + tx, sv = p->v + ty;
                 if (su >= 256 || sv >= 256) continue;
                 if (su + tw > 256) tw = 256 - su;
@@ -619,10 +723,18 @@ void hal_gfx_end_frame(void) {
                 }
                 DIAG_ACC(g_tfill, t_a);
                 DIAG_T(t_b);
-                if (need_fill || buf != last_buf || tw != last_tw || th != last_th || mode != last_mode) {
+                if (need_fill || rep || buf != last_buf || tw != last_tw || th != last_th || mode != last_mode) {
                     DIAG_T(t_u);
+#ifdef CT_DIAG_RDP
+                    { uint32_t k = ((uint32_t)(uintptr_t)buf * 31u) ^ ((uint32_t)tw << 20) ^ ((uint32_t)th << 12) ^ (uint32_t)mode; uint32_t h = (k * 2654435761u) >> 23;
+                      if (s_seen_frame[h] == s_tc_frame && s_seen_key[h] == k) { g_nreuse++; } s_seen_frame[h] = s_tc_frame; s_seen_key[h] = k; }
+#endif
                     int bw = mode ? tw : (tw >> 1);
-                    if (!CT_TEX_GENERIC && bw == stride && stride <= 80 && stride * th <= 2048) {
+                    if (rep) {
+                        surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
+                        rdpq_texparms_t tp = { .s = { .repeats = REPEAT_INFINITE }, .t = { .repeats = REPEAT_INFINITE } };
+                        rdpq_tex_upload(TILE0, &surf, &tp); cfg_mode = -1;
+                    } else if (!CT_TEX_GENERIC && bw == stride && stride <= 80 && stride * th <= 2048) {
                         /* caminho enxuto = o mesmo que texload_block_{4,8}bpp da libdragon, sem a camada generica */
                         uint32_t nt = (uint32_t)tw * th;
                         rdpq_set_texture_image_raw(0, PhysicalAddr(buf), FMT_RGBA16, mode ? (tw >> 1) : (tw >> 2), th);
@@ -640,9 +752,32 @@ void hal_gfx_end_frame(void) {
 #ifdef CT_DIAG_RDP
                     g_tup += TICKS_READ() - t_u; g_nup++;
 #endif
-                    last_buf = need_fill ? NULL : buf; last_tw = tw; last_th = th; last_mode = mode;
+                    last_buf = (need_fill || rep) ? NULL : buf; last_tw = tw; last_th = th; last_mode = mode;
                 }
-                rdpq_texture_rectangle_scaled(TILE0, (p->x + tx) * HAL_XSCALE, p->y + ty, (p->x + tx + tw) * HAL_XSCALE, p->y + ty + th, 0, 0, tw, th);
+                if (rep) {
+                    /* area inteira numa so chamada: S/T andam 1 texel por pixel (x escalado), o wrap do tile repete o bloco */
+                    int32_t bw4 = (int32_t)(p->rw * HAL_XSCALE * 4);
+                    int32_t fx0 = (int32_t)(p->x * HAL_XSCALE * 4), fx1 = (int32_t)((p->x + p->w) * HAL_XSCALE * 4);
+                    int32_t fy0 = p->y * 4, fy1 = (p->y + p->h) * 4;
+                    int32_t dsdx = ((p->rw * 32) << 7) / bw4;
+                    int32_t bias = (dsdx * bw4 < p->rw * 1024) ? 3 : 0;   /* compensa a truncacao de dsdx (<= 3/32 texel em ate 320 px) */
+                    if (fx0 >= 0 && fy0 >= 0 && fx1 > fx0 && fy1 > fy0 && fx1 < 4095 && fy1 < 4095)
+                        __rdpq_texture_rectangle_raw_fx(TILE0, (uint16_t)fx0, (uint16_t)fy0, (uint16_t)fx1, (uint16_t)fy1, (uint16_t)bias, 0, (int16_t)dsdx, 1024);
+                    else   /* parte fora da tela: bloco a bloco pelo caminho com recorte da libdragon */
+                        for (int by = 0; by < p->h; by += p->rh)
+                            for (int bx = 0; bx < p->w; bx += p->rw)
+                                rdpq_texture_rectangle_scaled(TILE0, (p->x + bx) * HAL_XSCALE, p->y + by, (p->x + bx + p->rw) * HAL_XSCALE, p->y + by + p->rh, 0, 0, p->rw, p->rh);
+                }
+                else
+                {   /* retangulo texturizado em ponto fixo (10.2): mesmos inteiros que rdpq_texture_rectangle_scaled gera, sem float/divisao por retangulo */
+                    int32_t fx0 = (int32_t)((p->x + tx) * HAL_XSCALE * 4), fx1 = (int32_t)((p->x + tx + tw) * HAL_XSCALE * 4);
+                    int32_t fy0 = (p->y + ty) * 4, fy1 = (p->y + ty + th) * 4;
+                    if (!CT_RECT_FLOAT && fx0 >= 0 && fy0 >= 0 && fx1 > fx0 && fy1 > fy0 && fx1 < 4095 && fy1 < 4095)
+                        __rdpq_texture_rectangle_raw_fx(TILE0, (uint16_t)fx0, (uint16_t)fy0, (uint16_t)fx1, (uint16_t)fy1, 0, 0,
+                                                        (int16_t)(((tw * 32) << 7) / (fx1 - fx0)), 1024);
+                    else
+                        rdpq_texture_rectangle_scaled(TILE0, (p->x + tx) * HAL_XSCALE, p->y + ty, (p->x + tx + tw) * HAL_XSCALE, p->y + ty + th, 0, 0, tw, th);
+                }
                 DIAG_ACC(g_trect, t_b);
 #ifdef CT_DIAG_RDP
                 g_ntr++;
@@ -667,13 +802,19 @@ void hal_gfx_end_frame(void) {
     }
 
 #ifdef CT_DIAG_RDP
-    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu pal=%lu us npal=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr, (unsigned long)(g_tpal/47), (unsigned long)g_npal); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = g_tpal = g_npal = 0;
+    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu pal=%lu us npal=%lu sp=%lu us nsp=%lu nmerge=%lu tile=%lu us n=%lu poly=%lu us n=%lu reuse=%lu qsort=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr, (unsigned long)(g_tpal/47), (unsigned long)g_npal, (unsigned long)(g_tsp/47), (unsigned long)g_nsp, (unsigned long)g_nmerge, (unsigned long)(g_ttile/47), (unsigned long)g_ntile, (unsigned long)(g_tpoly/47), (unsigned long)g_npoly, (unsigned long)g_nreuse, (unsigned long)g_nqsort); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = g_tpal = g_npal = g_tsp = g_nsp = g_nmerge = g_ttile = g_ntile = g_tpoly = g_npoly = g_nreuse = g_nqsort = 0;
 #else
     rspq_wait();
 #endif
     s_last_draw_us = get_ticks_us() - s_draw_t0;
     rdpq_detach_show();
     g_hal_diag.prims_per_frame = (uint32_t)s_prim_count;
+#ifdef CT_DEV_FREEZE
+    {   /* so medicao de paridade: em quadros fixos do jogo, segura a imagem 20 s para capturar o MESMO quadro em duas builds */
+        static const uint32_t pts[] = { CT_DEV_FREEZE }; static unsigned k;
+        if (k < sizeof(pts) / sizeof(pts[0]) && g_hal_diag.frames >= pts[k]) { k++; uint32_t t = get_ticks_ms(); while (get_ticks_ms() - t < 20000) { } }
+    }
+#endif
 }
 
 uint32_t hal_gfx_last_draw_us(void) {
