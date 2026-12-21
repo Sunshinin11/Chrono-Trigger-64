@@ -43,6 +43,15 @@ typedef struct {
 } voice_t;
 
 static voice_t s_v[SPU_NVOICES];
+#ifdef CT_DIAG_SPU
+/* medicao por componente (us acumulados): so diagnostico, desligado por padrao */
+static uint32_t d_dec, d_fill, d_res, d_clip, d_prep, d_wr, d_bufs, d_act, d_dn, d_calls, d_frames;
+#define DT(v) uint32_t v = TICKS_READ()
+#define DA(acc, v) ((acc) += TICKS_READ() - (v))
+#else
+#define DT(v) (void)0
+#define DA(acc, v) (void)0
+#endif
 
 static inline uint16_t vreg(int v, int off) { return s_reg[(v * 16 + off) / 2]; }
 
@@ -151,7 +160,9 @@ static void voice_fill(int vi, int16_t *out, int wlen) {
         }
         if (v->bpos >= 28) {
             if (v->ended) { v->on = 0; v->level = 0; continue; }
-#ifdef CT_DIAG_RDP
+#if defined(CT_DIAG_SPU)
+            { DT(_d0); decode_block(v); DA(d_dec, _d0); d_dn++; }
+#elif defined(CT_DIAG_RDP)
             { uint32_t _d0 = TICKS_READ(); decode_block(v); g_dec_ticks += TICKS_READ() - _d0; g_dec_n++; }
 #else
             decode_block(v);
@@ -320,6 +331,7 @@ static void spu_mix(int16_t *buf, int nframes) {
     float mvl = (float)(int16_t)(mlr << 1) / 32768.0f, mvr = (float)(int16_t)(mrr << 1) / 32768.0f;
     if (mvl < 0) mvl = -mvl;
     if (mvr < 0) mvr = -mvr;
+    DT(tp0);
     uint32_t now = get_ticks_us();
     int gl[SPU_NVOICES], gr[SPU_NVOICES], act[SPU_NVOICES], nact = 0;
     for (int i = 0; i < SPU_NVOICES; i++) {
@@ -333,6 +345,9 @@ static void spu_mix(int16_t *buf, int nframes) {
         gl[nact] = (int)(l * mvl * 32768.0f); gr[nact] = (int)(r * mvr * 32768.0f);
         act[nact++] = i;
     }
+#ifdef CT_DIAG_SPU
+    d_act += nact; DA(d_prep, tp0);
+#endif
     for (int off = 0; off < nframes; off += MIX_CHUNK) {
         int n = nframes - off; if (n > MIX_CHUNK) n = MIX_CHUNK;
         memset(s_acc, 0, (size_t)n * 2 * sizeof(int32_t));
@@ -345,7 +360,8 @@ static void spu_mix(int16_t *buf, int nframes) {
             uint32_t total = v->frac + step16 * (uint32_t)n;
             int adv = (int)(total >> 16);
             s_src[0] = v->s0; s_src[1] = v->s1;
-            if (adv > 0) voice_fill(vi, s_src + 2, adv);
+            { DT(tf0); if (adv > 0) voice_fill(vi, s_src + 2, adv); DA(d_fill, tf0); }
+            DT(tr0);
             uint32_t pos = v->frac; int g_l = gl[a], g_r = gr[a];
             int32_t *acc = s_acc;
             for (int k = 0; k < n; k++) {
@@ -356,9 +372,12 @@ static void spu_mix(int16_t *buf, int nframes) {
                 pos += step16;
             }
             v->s0 = s_src[adv]; v->s1 = s_src[adv + 1]; v->frac = total & 0xFFFF;
+            DA(d_res, tr0);
         }
+        DT(tc0);
         int16_t *o = buf + off * 2;
         for (int k = 0; k < n * 2; k++) { int32_t x = s_acc[k]; o[k] = (int16_t)(x > 32767 ? 32767 : (x < -32768 ? -32768 : x)); }
+        DA(d_clip, tc0);
     }
 }
 
@@ -374,11 +393,30 @@ void ct_spu_update(void) {
 #ifdef CT_DIAG_RDP
     uint32_t t0 = TICKS_READ();
 #endif
+#ifdef CT_DIAG_SPU
+    DT(tu0); d_calls++;
+#endif
     while (fill-- > 0) {
+#ifdef CT_DIAG_SPU
+        DT(tw0);
+#endif
         int16_t *buf = audio_write_begin();
         spu_mix(buf, audio_get_buffer_length());
         audio_write_end();
+#ifdef CT_DIAG_SPU
+        d_bufs++; (void)tw0;
+#endif
     }
+#ifdef CT_DIAG_SPU
+    DA(d_wr, tu0);
+    if (++d_frames % 120 == 0) {
+        debugf("[SPU] /chamada(%lu ch,%lu buf, buflen=%d) total=%lu us | prep=%lu fill(env+dec)=%lu (dec=%lu, %lu blocos) resample+mix=%lu clip=%lu | vozes ativas/buf=%lu\n",
+            (unsigned long)d_calls, (unsigned long)d_bufs, audio_get_buffer_length(), (unsigned long)(d_wr / 47 / d_calls),
+            (unsigned long)(d_prep / 47 / d_calls), (unsigned long)(d_fill / 47 / d_calls), (unsigned long)(d_dec / 47 / d_calls), (unsigned long)(d_dn / d_calls),
+            (unsigned long)(d_res / 47 / d_calls), (unsigned long)(d_clip / 47 / d_calls), (unsigned long)(d_bufs ? d_act / d_bufs : 0));
+        d_dec = d_fill = d_res = d_clip = d_prep = d_wr = d_bufs = d_act = d_dn = d_calls = 0;
+    }
+#endif
 #ifdef CT_DIAG_RDP
     { static uint32_t k, acc; acc += TICKS_READ() - t0; if ((++k % 60) == 0) { debugf("[MIX] %lu us/frame (cpu mixer)\n", (unsigned long)(acc / 60 / 47)); acc = 0; } }
 #endif
