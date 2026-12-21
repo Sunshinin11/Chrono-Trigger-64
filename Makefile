@@ -109,7 +109,11 @@ NOVL_PARTS_movie    =
 NOVL_PARTS_mc_read  =
 NOVL_PARTS_mc_write =
 NOVL_PARTS_mc_systm =
-NOVL_NAMES = kok minigame menu movie mc_read kaz mc_write mc_systm
+NOVL_PARTS_warp     = 0 1
+NOVL_PARTS_omake    = 0 1
+NOVL_PARTS_staff    = 0 1
+NOVL_PARTS_sysdemo  =
+NOVL_NAMES = kok minigame menu movie mc_read kaz mc_write mc_systm warp omake staff sysdemo
 NDSO_BUILD := $(BUILD_DIR)/ndso
 NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 

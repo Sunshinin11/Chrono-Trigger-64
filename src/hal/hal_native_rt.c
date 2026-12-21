@@ -20,10 +20,12 @@ static void *s_ovl_handle;
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
                                         "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
-                                        "rom:/novl/mc_write.dso", "rom:/novl/mc_systm.dso" };
+                                        "rom:/novl/mc_write.dso", "rom:/novl/mc_systm.dso",
+                                        "rom:/novl/warp.dso", "rom:/novl/omake.dso", "rom:/novl/staff.dso", "rom:/novl/sysdemo.dso" };
     static const char *const sym[] = { NULL, "kok_dispatch", "minigame_dispatch", "movie_dispatch",
                                        "mc_read_dispatch", "menu_dispatch", "kaz_dispatch",
-                                       "mc_write_dispatch", "mc_systm_dispatch" };
+                                       "mc_write_dispatch", "mc_systm_dispatch",
+                                       "warp_dispatch", "omake_dispatch", "staff_dispatch", "sysdemo_dispatch" };
     uint8_t id = g_ct_pending_ovl;
     g_ct_ovl_dispatch = NULL;
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
@@ -665,6 +667,10 @@ void ct_native_call(uint32_t addr) {
                 else if (strstr(path, "MC_SYSTM")) g_ct_pending_ovl = CT_OVL_MC_SYSTM;
                 else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
                 else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
+                else if (strstr(path, "WARP.BIN")) g_ct_pending_ovl = CT_OVL_WARP;
+                else if (strstr(path, "OMAKE.BIN")) g_ct_pending_ovl = CT_OVL_OMAKE;
+                else if (strstr(path, "STAFF.BIN")) g_ct_pending_ovl = CT_OVL_STAFF;
+                else if (strstr(path, "sysdemo.bin") || strstr(path, "SYSDEMO.BIN")) g_ct_pending_ovl = CT_OVL_SYSDEMO;
             }
             if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
             r[2] = dst_addr;
@@ -912,6 +918,9 @@ void ct_native_call(uint32_t addr) {
 /* Entrada de desenvolvimento (so com -DCT_BOOT_FIELD): na primeira passada pelo despachante de
  * modos do SLUS, troca o modo para "campo" (1) e a localizacao para o quarto do Crono (0x0002).
  * Nao existe na build final: ali o jogo segue a sequencia real (logo, video, titulo, New Game). */
+#ifndef CT_BOOT_MODE
+#define CT_BOOT_MODE 1       /* -DCT_BOOT_MODE=N (dev) escolhe o modo do despachante do SLUS ao pular a FMV (1 = campo) */
+#endif
 #ifndef CT_BOOT_MAP
 #define CT_BOOT_MAP 0x0002   /* -DCT_BOOT_MAP=0xNNNN escolhe outro mapa (dev) */
 #endif
@@ -925,7 +934,7 @@ void ct_dev_log_mode(void) {   /* a cada passagem do despachante de modos do SLU
 void ct_dev_enter_field(void) {
     /* Dev-only: FMV (modo 255) ainda nao existe no N64; pula para o campo apos o init normal. */
     if (ct_rd32(g_ct_regs.r[28]) != 255U) return;
-    ct_wr32(g_ct_regs.r[28], 1U);
+    ct_wr32(g_ct_regs.r[28], CT_BOOT_MODE);
     ct_wr16(0x8002E100U, (uint16_t)CT_BOOT_MAP);
     debugf("[DEV] CT_BOOT_FIELD: FMV pulada, entrando no campo (modo 1, mapa 0x%04X)\n", (unsigned)CT_BOOT_MAP);
 }
