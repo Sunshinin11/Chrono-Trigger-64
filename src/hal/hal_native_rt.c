@@ -486,8 +486,8 @@ void ct_native_call(uint32_t addr) {
             break;
 
         case 0x800518ACU: /* VSyncCallback(fn) */
+            r[2] = s_vsync_cb;   /* devolve o callback anterior (o MC_READ o restaura ao sair) */
             s_vsync_cb = r[4];
-            r[2] = 0;
             break;
 
         case 0x8005160CU: /* VSync(mode) */
