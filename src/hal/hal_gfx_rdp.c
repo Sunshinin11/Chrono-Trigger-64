@@ -233,9 +233,9 @@ void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_TILE;
     p->x = x; p->y = y; p->w = w; p->h = h;
-    p->u = 0; p->v = 0; p->tpage = 0; p->clut = 0;
+    p->u = 0; p->v = 0; p->tpage = (uint16_t)((unsigned)semi_trans >> 8); p->clut = 0;
     p->r = r; p->g = g; p->b = b;
-    p->semi_trans = (uint8_t)semi_trans;
+    p->semi_trans = (uint8_t)(semi_trans & 1);
     p->z_order = (int16_t)z_order;
     p->seq = (uint16_t)s_prim_count;
     s_prim_count++;
@@ -292,6 +292,16 @@ static void set_blend(int sel) {
     rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, FOG_ALPHA, MEMORY_RGB, INV_MUX_ALPHA)));
 }
 
+/* Sem textura (poly/tile): ABR1 (B+F) ~ 0.75B + 0.25*(4F); ABR2 (B-F) ~ 0.75B; ABR3 (B+0.25F) ~ 0.875B + 0.125*(2F).
+ * Devolve o multiplicador a aplicar na cor da primitiva (0 = preto). */
+static int set_blend_flat(int sel) {
+    if (sel <= 1) { set_blend(sel); return 1; }
+    int abr = sel - 1;
+    uint8_t a = (abr == 3) ? 32 : 64;
+    rdpq_set_fog_color(RGBA32(0, 0, 0, a));
+    rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, FOG_ALPHA, MEMORY_RGB, INV_MUX_ALPHA)));
+    return abr == 1 ? 4 : abr == 2 ? 0 : 2;
+}
 
 /* Funde sprites adjacentes da mesma textura (imagens grandes desenhadas em blocos de 8x8). Preserva a ordem:
  * so funde se nenhum prim entre os dois cobre a area do que seria absorvido. */
@@ -439,12 +449,14 @@ void hal_gfx_end_frame(void) {
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
                 cur_mode = 2; cur_blend = 0;
             }
+            int cmul = 1;
             { int want = p->semi_trans ? 1 + ((p->tpage >> 5) & 3) : 0;
-              if (want != cur_blend) { set_blend(want); cur_blend = want; } }
+              if (want || cur_blend) { cmul = set_blend_flat(want); cur_blend = want ? -1 : 0; } }
             float v[4][6];
             for (int k = 0; k < p->nv; k++) {
                 v[k][0] = p->px[k] * HAL_XSCALE; v[k][1] = (float)p->py[k];
-                v[k][2] = p->pc[k][0] / 255.0f; v[k][3] = p->pc[k][1] / 255.0f; v[k][4] = p->pc[k][2] / 255.0f; v[k][5] = 1.0f;
+                for (int c = 0; c < 3; c++) { float f = p->pc[k][c] * cmul / 255.0f; v[k][2 + c] = f > 1.0f ? 1.0f : f; }
+                v[k][5] = 1.0f;
             }
             rdpq_triangle(&TRIFMT_SHADE, v[0], v[1], v[2]);
             if (p->nv == 4) rdpq_triangle(&TRIFMT_SHADE, v[1], v[2], v[3]);
@@ -454,8 +466,8 @@ void hal_gfx_end_frame(void) {
             if (p->semi_trans) {
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-                rdpq_set_prim_color(RGBA32(p->r, p->g, p->b, 255));
-                set_blend(1 + 0);
+                int cm = set_blend_flat(1 + ((p->tpage >> 5) & 3));
+                { int rr = p->r * cm, gg = p->g * cm, bb = p->b * cm; rdpq_set_prim_color(RGBA32(rr > 255 ? 255 : rr, gg > 255 ? 255 : gg, bb > 255 ? 255 : bb, 255)); }
                 cur_mode = -1; cur_blend = 0;
                 rdpq_fill_rectangle(p->x * HAL_XSCALE, p->y, (p->x + p->w) * HAL_XSCALE, p->y + p->h);
                 continue;

@@ -168,7 +168,7 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                 uint32_t wh = ct_rd32(cur + 12);
                 int16_t w = (int16_t)(wh & 0xFFFF);
                 int16_t h = (int16_t)(wh >> 16);
-                hal_gfx_draw_tile(x, y, w, h, r, g, b, semi, z);
+                hal_gfx_draw_tile(x, y, w, h, r, g, b, semi ? (1 | (int)(s_cur_tpage << 8)) : 0, z);
             } else if ((code & 0xFC) == 0x2C) {
                 /* POLY_FT4 */
                 uint32_t xy0 = ct_rd32(cur + 8);
