@@ -1,6 +1,7 @@
 #include <math.h>
 #include "hal_native_rt.h"
 #include "hal_psyq_direct.h"
+#include "hal_mcard.h"
 #include "../psx_lz16.h"
 #include <libdragon.h>
 #include <string.h>
@@ -11,18 +12,18 @@ ct_state_t g_ct;
 uint32_t   g_ct_dbg_frames;
 uint8_t    g_ct_active_ovl = CT_OVL_NONE;
 uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
-#define MCLOG(n) do { extern uint32_t g_ct_dbg_frames; static int mcn_; if (g_ct_dbg_frames > 1200 && mcn_ < 150) { mcn_++; debugf("[MC] %s a0=%u ra=%08X F=%lu chan=%u state=%u\n", n, (unsigned)r[4], (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA0U), (unsigned)ct_rd32(0x800ACEA4U)); } } while (0)
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
-static uint32_t s_mc_cmd;
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
-                                        "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso" };
+                                        "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
+                                        "rom:/novl/mc_write.dso", "rom:/novl/mc_systm.dso" };
     static const char *const sym[] = { NULL, "kok_dispatch", "minigame_dispatch", "movie_dispatch",
-                                       "mc_read_dispatch", "menu_dispatch", "kaz_dispatch" };
+                                       "mc_read_dispatch", "menu_dispatch", "kaz_dispatch",
+                                       "mc_write_dispatch", "mc_systm_dispatch" };
     uint8_t id = g_ct_pending_ovl;
     g_ct_ovl_dispatch = NULL;
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
@@ -541,46 +542,6 @@ void ct_psyq_80053434(void) {
             }
 }
 
-/* origem: 0x8004CF00 (SLUS/PsyQ) MemCardExist - chamada direta */
-void ct_psyq_8004CF00(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    MCLOG("Exist"); s_mc_cmd = 1; r[2] = 1;
-}
-
-/* origem: 0x8004CFFC (SLUS/PsyQ) MemCardAccept - chamada direta */
-void ct_psyq_8004CFFC(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    MCLOG("Accept"); s_mc_cmd = 2; r[2] = 1;
-}
-
-/* origem: 0x8004C09C (SLUS/PsyQ)  - chamada direta */
-void ct_psyq_8004C09C(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    MCLOG("FileOp"); s_mc_cmd = 3; r[2] = 1;
-}
-
-/* origem: 0x8004BD8C (SLUS/PsyQ) Close/Stop - chamada direta */
-void ct_psyq_8004BD8C(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    r[2] = 1;
-}
-
-/* origem: 0x8004CDE4 (SLUS/PsyQ) MemCardSync(mode, &cmds, &rslt) - chamada direta */
-void ct_psyq_8004CDE4(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    {                                                   /* MemCardSync(mode, &cmds, &rslt) */
-            uint32_t cmd = s_mc_cmd ? s_mc_cmd : 1U;
-            { static int mcn; if (cmd != 1U || mcn < 3) { mcn++; debugf("[MC] sync cmd=%u ra=%08X F=%lu state=%u\n", (unsigned)cmd, (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA4U)); } }
-            if (r[5]) ct_wr32(r[5], cmd);
-            static int s_mc_new = 0;
-            if (r[6]) { static int s_first_poll = 1; if (r[4] == 1U && s_first_poll) { s_first_poll = 0; ct_wr32(r[6], 3U); } else ct_wr32(r[6], (cmd == 3U) ? 5U : 0U); }
-            (void)s_mc_new;
-            if (cmd == 1U && r[4] == 1U) s_mc_new = 0;
-            s_mc_cmd = 0;
-            r[2] = 1;
-            }
-}
-
 /* origem: 0x8004AB4C (SLUS/PsyQ) BIOS A0:2A memcpy(dst, src, n) - chamada direta */
 void ct_psyq_8004AB4C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
@@ -729,6 +690,8 @@ void ct_native_call(uint32_t addr) {
                 else if (strstr(path, "MOVIE.BIN")) g_ct_pending_ovl = CT_OVL_MOVIE;
                 else if (strstr(path, "KOK.BIN")) g_ct_pending_ovl = CT_OVL_KOK;
                 else if (strstr(path, "MC_READ")) g_ct_pending_ovl = CT_OVL_MC_READ;
+                else if (strstr(path, "MC_WRITE")) g_ct_pending_ovl = CT_OVL_MC_WRITE;
+                else if (strstr(path, "MC_SYSTM")) g_ct_pending_ovl = CT_OVL_MC_SYSTM;
                 else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
                 else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
             }
@@ -899,11 +862,19 @@ void ct_native_call(uint32_t addr) {
         }
         case 0x8005627CU: ct_psyq_OpenTIM(); break;
         case 0x8005628CU: ct_psyq_ReadTIM_8005628C(); break;
-        case 0x8004CF00U: ct_psyq_8004CF00(); break;
-        case 0x8004CFFCU: ct_psyq_8004CFFC(); break;
-        case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U: ct_psyq_8004C09C(); break;
-        case 0x8004BD8CU: case 0x8004BA08U: ct_psyq_8004BD8C(); break;
-        case 0x8004CDE4U: ct_psyq_8004CDE4(); break;
+        /* libmcrd (cartao de memoria) nativa em SRAM: hal_mcard.c */
+        case 0x8004BA08U: ct_mc_Exist(); break;
+        case 0x8004BD8CU: ct_mc_Accept(); break;
+        case 0x8004C734U: ct_mc_ReadFile(); break;
+        case 0x8004C954U: ct_mc_WriteFile(); break;
+        case 0x8004C268U: ct_mc_ReadData(); break;
+        case 0x8004C4D0U: ct_mc_WriteData(); break;
+        case 0x8004C09CU: ct_mc_Open(); break;
+        case 0x8004C224U: ct_mc_Close(); break;
+        case 0x8004CB74U: ct_mc_GetDirentry(); break;
+        case 0x8004CF00U: ct_mc_CreateFile(); break;
+        case 0x8004CFFCU: ct_mc_Format(); break;
+        case 0x8004CDE4U: ct_mc_Sync(); break;
         case 0x8004AB4CU: ct_psyq_8004AB4C(); break;
         case 0x80056CFCU: /* bzero(p, n) */
             if (r[4] && r[5] && ct_ptr(r[4])) memset(ct_ptr(r[4]), 0, r[5]);
@@ -1019,6 +990,9 @@ void ct_native_init(void) {
 
 void ct_native_boot_kok_field(void) {
     ct_native_init();
+#ifdef CT_DEV_MCTEST
+    { extern void ct_mc_selftest(void); ct_mc_selftest(); }
+#endif
     g_ct_pending_ovl = CT_OVL_KOK;
     debugf("[NATIVE] Booting SLUS -> KOK.BIN field natively (no psx_ram/psx_vram/DSO)\n");
     slus_fn_80035E98();

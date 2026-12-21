@@ -96,6 +96,7 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/hal/hal_gfx_rdp.o \
 	$(NATIVE_BUILD)/hal/hal_native_rt.o \
 	$(NATIVE_BUILD)/hal/hal_psyq_direct.o \
+	$(NATIVE_BUILD)/hal/hal_mcard.o \
 	$(NATIVE_BUILD)/slus_native.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 
@@ -106,7 +107,9 @@ NOVL_PARTS_menu     = 0 1 2 3 4 5 6 7
 NOVL_PARTS_kaz       = 0 1 2 3 4 5 6 7
 NOVL_PARTS_movie    =
 NOVL_PARTS_mc_read  =
-NOVL_NAMES = kok minigame menu movie mc_read kaz
+NOVL_PARTS_mc_write =
+NOVL_PARTS_mc_systm =
+NOVL_NAMES = kok minigame menu movie mc_read kaz mc_write mc_systm
 NDSO_BUILD := $(BUILD_DIR)/ndso
 NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 

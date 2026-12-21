@@ -24,6 +24,8 @@ OVERLAYS = [
     ("minigame", "build/extracted/GAME2/MINIGAME.BIN", True,  4, "CT_OVL_MINIGAME"),
     ("movie",    "build/extracted/GAME2/MOVIE.BIN",    False, 1, "CT_OVL_MOVIE"),
     ("mc_read",  "build/extracted/GAME2/MC_READ.BIN",  False, 1, "CT_OVL_MC_READ"),
+    ("mc_write", "build/extracted/GAME2/MC_WRITE.BIN", False, 1, "CT_OVL_MC_WRITE"),
+    ("mc_systm", "build/extracted/GAME2/MC_SYSTM.BIN", False, 1, "CT_OVL_MC_SYSTM"),
     ("menu",     "build/extracted/GAME1/MENU.BIN",     True,  8, "CT_OVL_MENU"),
     ("kaz",      "build/extracted/GAME1/KAZ.BIN",      True,  8, "CT_OVL_KAZ"),
 ]
@@ -33,6 +35,8 @@ SCAN_OVERLAYS = [
     ("build/extracted/GAME1/BTL.BIN", True), ("build/extracted/GAME1/MENU.BIN", True),
     ("build/extracted/GAME2/MINIGAME.BIN", True), ("build/extracted/GAME2/MOVIE.BIN", False),
     ("build/extracted/GAME2/MC_READ.BIN", False),
+    ("build/extracted/GAME2/MC_WRITE.BIN", False),
+    ("build/extracted/GAME2/MC_SYSTM.BIN", False),
 ]
 
 # Hardware/BIOS layer replaced by hal_psyq.c: everything above the lifted game core
@@ -234,6 +238,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         f"#define NATIVE_{name.upper()}_H",
         '#include "hal/hal_native_rt.h"',
         '#include "hal/hal_psyq_direct.h"',
+        '#include "hal/hal_mcard.h"',
         "",
     ]
     for f_start, _ in funcs:
