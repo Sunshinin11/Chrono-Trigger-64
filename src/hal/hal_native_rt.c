@@ -1053,11 +1053,19 @@ void ct_native_boot_kok_field(void) {
 static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
 static uint64_t s_fp_child[160]; static int s_fp_depth; static uint32_t s_fp_stk[160];
 #ifdef CT_DIAG_STK
-uint32_t g_stk_lo = 0x8002EA00u, g_stk_hi = 0x8002EA60u;
+#ifndef CT_WATCH_LO
+#define CT_WATCH_LO 0x8002EA00u
+#define CT_WATCH_HI 0x8002EA60u
+#endif
+uint32_t g_stk_lo = CT_WATCH_LO, g_stk_hi = CT_WATCH_HI;
 static int s_inv;
 void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     extern uint32_t g_ct_dbg_frames; static int n;
+    #ifdef CT_WATCH_ONLY
+    if (!(addr >= g_stk_lo && addr < g_stk_hi)) return;
+#else
     if (!(addr >= 0x8002EA00U && addr < 0x8002EB00U && s_inv == 1 && g_ct_dbg_frames >= 317)) return;
+#endif
     { uint32_t pc = ct_rd16(0x1F8003D0U); debugf("[SNES] pc=%04X bank=%02X P=%02X code:", (unsigned)pc, (unsigned)ct_rd8(0x1F8003D2U), (unsigned)ct_rd8(0x1F8003D3U)); for (int i = -8; i < 12; i++) debugf(" %02X", (unsigned)ct_rd8(0x8002E020U + pc + i)); debugf("\n"); }
     if (n++ >= 3000) return;
     if (0) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X v0=%08lX 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4ED0U), (unsigned)ct_rd16(0x800F4ED2U), (unsigned long)ct_rd32(addr), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
