@@ -983,6 +983,7 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
 }
 #endif
 #ifdef CT_DIAG_STK
+static int s_inv;   /* chamadas de CT_DIAG_SNAP_ADDR desde CT_DIAG_SNAP_FRAME */
 #ifndef CT_DIAG_SNAP_ADDR
 #define CT_DIAG_SNAP_ADDR 0x800A2074U
 #endif
