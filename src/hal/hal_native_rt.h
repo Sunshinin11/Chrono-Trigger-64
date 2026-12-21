@@ -154,6 +154,11 @@ static inline void ct_swr(uint32_t addr, uint32_t val) {
 
 /* Native PSX Hardware / Kernel Call Handlers */
 void ct_native_call(uint32_t addr);
+void ct_psyq_ClearOTag(void);
+void ct_psyq_AddPrim(void);
+void ct_psyq_SetDrawArea(void);
+void ct_psyq_GetTPage(void);
+void ct_psyq_SetSemiTrans(void);
 void ct_unresolved_call(uint32_t addr);
 void ct_cmp_trace(uint32_t a0, uint32_t a1);
 void ct_endclamp(uint32_t a0, uint32_t a1);

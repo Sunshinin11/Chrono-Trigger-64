@@ -97,3 +97,4 @@ Testing and measurements use [ares-64](https://github.com/AXDOOMER/ares-64).
 
 See [docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md) for the full breakdown, PSX system call map, and 8 MB RAM layout.
 - Unresolved PsyQ targets (9) now have native implementations in `ct_native_call`, each with its SLUS origin address: GPU display range/offset (0x8004A52C, 0x8004A8CC), CD queue state (0x8004B958), SPU CD/EXT volume and mix bits (0x80057B0C, 0x80057BCC → SPUCNT/regs); GPU/CD controller hardware init (0x8004A8FC, 0x8005124C, 0x80050FC8, 0x8004B4CC) is replaced at the call site (DFS/RDP HAL), not silently ignored.
+- Direct PsyQ calls (no address dispatch), batch 1: ClearOTag, AddPrim, SetDrawArea, GetTPage, SetSemiTrans are now `ct_psyq_*` functions emitted by `mips2native.py` (table `DIRECT_PSYQ`); origin address in each comment. `wram_hash` parity vs. previous build: identical at frames 60–300 (short idle run; field-run parity pending).

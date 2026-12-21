@@ -142,7 +142,7 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                   (unsigned)(ct_rd32(cur+12)&0xFF),(unsigned)((ct_rd32(cur+12)>>8)&0xFF),(unsigned)(ct_rd32(cur+20)&0xFF),(unsigned)((ct_rd32(cur+20)>>8)&0xFF),(unsigned)(ct_rd32(cur+28)&0xFF),(unsigned)((ct_rd32(cur+28)>>8)&0xFF),(unsigned)(ct_rd32(cur+36)&0xFF),(unsigned)((ct_rd32(cur+36)>>8)&0xFF)); } }
 #endif
 #ifdef CT_DIAG_STK
-            if (code == 0x2F && g_stk_lo == 0xFFFFFFFFu) { g_stk_lo = (cur & 0x1FFFFFFFu) | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
+            if (code == 0x2F && 0) { g_stk_lo = (cur & 0x1FFFFFFFu) | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -322,6 +322,64 @@ void ct_unresolved_call(uint32_t addr) {
                (unsigned long)g_ct_regs.r[4], (unsigned long)g_ct_regs.r[5], (unsigned long)g_ct_regs.r[6],
                (unsigned long)g_ct_regs.r[29]);
     }
+}
+
+/* origem: 0x800534EC (SLUS PsyQ) ClearOTag(ot, n) - chamada direta (sem despacho por endereco) */
+void ct_psyq_ClearOTag(void) {
+    uint32_t *r = g_ct_regs.r;
+ /* ClearOTag(ot, n) */
+            uint32_t ot = r[4];
+            uint32_t n = r[5];
+            if (r[4] != 0 && n > 0 && n < 8192) {
+                for (uint32_t i = 0; i < n; i++) {
+                    uint32_t next = (i + 1 < n) ? ((ot + (i + 1) * 4) & 0x00FFFFFFU) : 0x00FFFFFFU;
+                    ct_wr32(ot + i * 4, next);
+                }
+            }
+            r[2] = ot;
+}
+
+/* origem: 0x80055F0C (SLUS PsyQ) AddPrim(ot_entry, prim) - chamada direta (sem despacho por endereco) */
+void ct_psyq_AddPrim(void) {
+    uint32_t *r = g_ct_regs.r;
+ /* AddPrim(ot_entry, prim) */
+            uint32_t ot_entry = r[4];
+            uint32_t prim = r[5];
+            uint32_t old_next = ct_rd32(ot_entry) & 0x00FFFFFFU;
+            uint32_t prim_hdr = ct_rd32(prim) & 0xFF000000U;
+            ct_wr32(prim, prim_hdr | old_next);
+            ct_wr32(ot_entry, prim & 0x00FFFFFFU);
+            r[2] = 0;
+}
+
+/* origem: 0x80053F14 (SLUS PsyQ) SetDrawArea(prim, rect) - chamada direta (sem despacho por endereco) */
+void ct_psyq_SetDrawArea(void) {
+    uint32_t *r = g_ct_regs.r;
+ /* SetDrawArea(prim, rect) */
+            uint32_t p = r[4], rc = r[5];
+            int16_t x = (int16_t)ct_rd16(rc + 0), y = (int16_t)ct_rd16(rc + 2);
+            int16_t w = (int16_t)ct_rd16(rc + 4), h = (int16_t)ct_rd16(rc + 6);
+            ct_wr8(p + 3, 2);
+            ct_wr32(p + 4, 0xE3000000U | (((uint32_t)y & 0x3FFU) << 10) | ((uint32_t)x & 0x3FFU));
+            ct_wr32(p + 8, 0xE4000000U | (((uint32_t)(y + h - 1) & 0x3FFU) << 10) | ((uint32_t)(x + w - 1) & 0x3FFU));
+            r[2] = 0;
+}
+
+/* origem: 0x80055EAC (SLUS PsyQ) GetTPage - chamada direta (sem despacho por endereco) */
+void ct_psyq_GetTPage(void) {
+    uint32_t *r = g_ct_regs.r;
+ /* GetTPage */
+            uint32_t tp = r[4] & 3U, abr = r[5] & 3U, x = r[6], y = r[7];
+            r[2] = ((tp << 7) | (abr << 5) | ((y & 0x100U) >> 4) | ((x >> 6) & 0xFU)) & 0xFFFFU;
+}
+
+/* origem: 0x80055FDC (SLUS PsyQ) SetSemiTrans - chamada direta (sem despacho por endereco) */
+void ct_psyq_SetSemiTrans(void) {
+    uint32_t *r = g_ct_regs.r;
+ /* SetSemiTrans */
+            uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
+            if (r[5]) c |= 2; else c &= (uint8_t)~2;
+            ct_wr8(r[4] + 7, c);
 }
 
 #ifdef CT_DIAG_CALLS
@@ -604,18 +662,7 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
-        case 0x800534ECU: { /* ClearOTag(ot, n) */
-            uint32_t ot = r[4];
-            uint32_t n = r[5];
-            if (r[4] != 0 && n > 0 && n < 8192) {
-                for (uint32_t i = 0; i < n; i++) {
-                    uint32_t next = (i + 1 < n) ? ((ot + (i + 1) * 4) & 0x00FFFFFFU) : 0x00FFFFFFU;
-                    ct_wr32(ot + i * 4, next);
-                }
-            }
-            r[2] = ot;
-            break;
-        }
+        case 0x800534ECU: ct_psyq_ClearOTag(); break;
         case 0x80055F8CU: /* setaddr(prim, addr): so o encadeamento (24 bits baixos) */
             ct_wr32(r[4], (ct_rd32(r[4]) & 0xFF000000U) | (r[5] & 0x00FFFFFFU));
             break;
@@ -634,26 +681,8 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
         }
-        case 0x80055F0CU: { /* AddPrim(ot_entry, prim) */
-            uint32_t ot_entry = r[4];
-            uint32_t prim = r[5];
-            uint32_t old_next = ct_rd32(ot_entry) & 0x00FFFFFFU;
-            uint32_t prim_hdr = ct_rd32(prim) & 0xFF000000U;
-            ct_wr32(prim, prim_hdr | old_next);
-            ct_wr32(ot_entry, prim & 0x00FFFFFFU);
-            r[2] = 0;
-            break;
-        }
-        case 0x80053F14U: { /* SetDrawArea(prim, rect) */
-            uint32_t p = r[4], rc = r[5];
-            int16_t x = (int16_t)ct_rd16(rc + 0), y = (int16_t)ct_rd16(rc + 2);
-            int16_t w = (int16_t)ct_rd16(rc + 4), h = (int16_t)ct_rd16(rc + 6);
-            ct_wr8(p + 3, 2);
-            ct_wr32(p + 4, 0xE3000000U | (((uint32_t)y & 0x3FFU) << 10) | ((uint32_t)x & 0x3FFU));
-            ct_wr32(p + 8, 0xE4000000U | (((uint32_t)(y + h - 1) & 0x3FFU) << 10) | ((uint32_t)(x + w - 1) & 0x3FFU));
-            r[2] = 0;
-            break;
-        }
+        case 0x80055F0CU: ct_psyq_AddPrim(); break;
+        case 0x80053F14U: ct_psyq_SetDrawArea(); break;
         case 0x80055DACU: case 0x80055E6CU: { /* SetDefDrawEnv / SetDefDispEnv */
             uint32_t env = r[4];
             ct_wr16(env + 0, (uint16_t)r[5]);
@@ -675,20 +704,11 @@ void ct_native_call(uint32_t addr) {
             r[2] = env;
             break;
         }
-        case 0x80055EACU: { /* GetTPage */
-            uint32_t tp = r[4] & 3U, abr = r[5] & 3U, x = r[6], y = r[7];
-            r[2] = ((tp << 7) | (abr << 5) | ((y & 0x100U) >> 4) | ((x >> 6) & 0xFU)) & 0xFFFFU;
-            break;
-        }
+        case 0x80055EACU: ct_psyq_GetTPage(); break;
         case 0x80055EECU: /* GetClut */
             r[2] = ((r[5] << 6) | ((r[4] >> 4) & 0x3FU)) & 0xFFFFU;
             break;
-        case 0x80055FDCU: { /* SetSemiTrans */
-            uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
-            if (r[5]) c |= 2; else c &= (uint8_t)~2;
-            ct_wr8(r[4] + 7, c);
-            break;
-        }
+        case 0x80055FDCU: ct_psyq_SetSemiTrans(); break;
         case 0x8005600CU: { /* SetShadeTex */
             uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
             if (r[5]) c |= 1; else c &= (uint8_t)~1;
@@ -961,10 +981,10 @@ void ct_native_boot_kok_field(void) {
 static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
 static uint64_t s_fp_child[160]; static int s_fp_depth; static uint32_t s_fp_stk[160];
 #ifdef CT_DIAG_STK
-uint32_t g_stk_lo = 0xFFFFFFFFu, g_stk_hi = 0xFFFFFFFFu;
+uint32_t g_stk_lo = 0x8002EA00u, g_stk_hi = 0x8002EA08u;
 void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     extern uint32_t g_ct_dbg_frames; static int n;
-    if (g_ct_dbg_frames < 470 || n++ >= 30) return;
+    if (n++ >= 40) return;
     if (tag[2] == '8' && v == 0x2FU) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4EC8U), (unsigned)ct_rd16(0x800F4ECAU), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
     debugf("[STK] %s F=%lu a=%08lX v=%08lX:", tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
     for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
