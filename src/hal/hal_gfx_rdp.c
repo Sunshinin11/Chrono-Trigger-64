@@ -250,9 +250,9 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
 #ifdef CT_DIAG_MERGE
     { extern uint32_t g_ct_dbg_frames; static int n; if (g_ct_dbg_frames == 1100 && n++ >= 300 && n < 340) debugf("[SP] x=%d y=%d u=%d v=%d w=%d h=%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d\n", x, y, u, v, w, h, tpage, clut, r, g, b, semi_trans); }
 #endif
-    /* Repeticao: blocos identicos (mesmo u,v,tamanho 8/16/32) lado a lado ou empilhados viram UMA primitiva com a textura em
+    /* So em telas de 320 px (escala x = 1,0): com 1,25 o passo S truncado (819/1024) acumula e muda 1 texel por bloco (176 px diferentes medidos no campo), entao la nao funde. Repeticao: blocos identicos (mesmo u,v,tamanho 8/16/32) lado a lado ou empilhados viram UMA primitiva com a textura em
      * wrap no TMEM (o RDP repete o bloco; o jogo desenha janelas/fundos assim, bloco a bloco). So olha o ultimo prim (nada entre). */
-    int rep_ok = (CT_REPEAT && (w == 8 || w == 16 || w == 32) && (h == 8 || h == 16 || h == 32));
+    int rep_ok = (CT_REPEAT && s_xscale == 1.0f && (w == 8 || w == 16 || w == 32) && (h == 8 || h == 16 || h == 32));
     if (rep_ok && s_prim_count > 0) {
         hal_prim_t *q = &s_prims[s_prim_count - 1];
         if (q->type == PRIM_SPRT && q->rw == w && q->rh == h && q->u == u && q->v == v && q->tpage == tpage && q->clut == clut &&
