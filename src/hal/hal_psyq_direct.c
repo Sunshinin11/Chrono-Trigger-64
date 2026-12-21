@@ -124,22 +124,24 @@ void ct_psyq_ReadTIM_8005628C(void) {
     r[2] = p;
 }
 
-/* origem: 0x80056F5C ReadTIM(tim, out) (variante sem estado) */
+/* origem: 0x80056F5C (SLUS) ReadTIM(tim, out): TIM_IMAGE do PsyQ = { u32 mode; RECT prect (+4); u32 *paddr (+0xC); RECT crect (+0x10); u32 *caddr (+0x18) },
+ * com os retangulos embutidos (conferido pelo disassembly de 0x80056F5C e pelo chamador 0x80036F8C). Sem CLUT (mode bit 3 = 0) so a parte da imagem. */
 void ct_psyq_ReadTIM_80056F5C(void) {
     uint32_t *r = g_ct_regs.r;
-    uint32_t a0 = r[4], a1 = r[5];
+    uint32_t a0 = r[4], o = r[5];
     uint32_t mode = ct_rd32(a0);
-    ct_wr32(a1, mode);
-    uint32_t cur = a0 + 4U;
+    ct_wr32(o, mode);
+    uint32_t img;
     if (mode & 8U) {
-        uint32_t csz = ct_rd32(cur);
-        ct_wr32(a1 + 8, cur + 4U);
-        ct_wr32(a1 + 4, cur + 12U);
-        cur += csz;
-    } else { ct_wr32(a1 + 8, 0); ct_wr32(a1 + 4, 0); }
-    ct_wr32(a1 + 16, cur + 4U);
-    ct_wr32(a1 + 12, cur + 12U);
-    r[2] = mode;
+        a0 += 4U;
+        img = a0 + (ct_rd32(a0) & ~3U) + 4U;
+        a0 += 4U; ct_wr16(o + 0x10, (uint16_t)ct_rd16(a0)); ct_wr16(o + 0x12, (uint16_t)ct_rd16(a0 + 2U));
+        a0 += 4U; ct_wr16(o + 0x14, (uint16_t)ct_rd16(a0)); ct_wr16(o + 0x16, (uint16_t)ct_rd16(a0 + 2U));
+        a0 += 4U; ct_wr32(o + 0x18, a0);
+    } else img = a0 + 8U;
+    ct_wr16(o + 4, (uint16_t)ct_rd16(img)); ct_wr16(o + 6, (uint16_t)ct_rd16(img + 2U));
+    img += 4U; ct_wr16(o + 8, (uint16_t)ct_rd16(img)); ct_wr16(o + 10, (uint16_t)ct_rd16(img + 2U));
+    img += 4U; ct_wr32(o + 12, img);
 }
 
 /* ---- libc/BIOS (tabelas A0/B0 do PSX): o SLUS chama stubs "li t2,0xA0/0xB0; jr t2; li t1,N" ---- */

@@ -17,6 +17,9 @@ static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_
 /* dev (so medicao): roteiro de botoes, 1 caractere por janela de 120 quadros apos CT_DEV_AUTOPAD:
  * S start, X cross, O circle, T triangle, Q square, U/D/L/R direcoes, '.' nada */
 uint32_t g_ct_dbg_sig;
+#ifndef CT_DEV_PADHOLD
+#define CT_DEV_PADHOLD 20   /* quadros com o botao apertado */
+#endif
 /* por evento: aperta o botao 20 quadros; o proximo passo so vem quando a cena mudou
  * (assinatura da Ordering Table) e passaram >=60 quadros, ou apos 900 quadros (limite) */
 static uint32_t padseq_psx(void) {
@@ -31,7 +34,7 @@ static uint32_t padseq_psx(void) {
     if (!t0) { t0 = f; sig0 = g_ct_dbg_sig; }
     if (idx >= n) goto out;
     uint32_t dt = f - t0;
-    if (dt >= 20) pressed = 0; else pressed = 1;
+    if (dt >= CT_DEV_PADHOLD) pressed = 0; else pressed = 1;
     if (dt >= 60 && ((g_ct_dbg_sig != sig0 && dt >= 90) || dt >= 400 || (seq[idx] == '.' && dt >= 120))) { idx++; t0 = f; sig0 = g_ct_dbg_sig; pressed = 1; debugf("[PADSEQ] passo %lu F=%lu\n", (unsigned long)idx, (unsigned long)f); }
 out:;
     char c = idx < n ? seq[idx] : '.';
@@ -85,7 +88,15 @@ uint16_t hal_pad_read_snes(void) {
     if (held.r) snes |= 0x0010;
     if (held.c_up || held.c_left) snes |= 0x0040;
 #ifdef CT_DEV_AUTOPAD
+#ifdef CT_DEV_PADSEQ
+    { uint32_t m = padseq_psx();   /* so medicao: o roteiro vale tambem na mascara SNES que o jogo le */
+      static const struct { uint32_t psx; uint16_t snes; } mp[] = { {PSX_PAD_START,0x1000},{PSX_PAD_CROSS,0x0080},{PSX_PAD_CIRCLE,0x8000},{PSX_PAD_TRIANGLE,0x0040},
+          {PSX_PAD_SQUARE,0x4000},{PSX_PAD_UP,0x0800},{PSX_PAD_DOWN,0x0400},{PSX_PAD_LEFT,0x0200},{PSX_PAD_RIGHT,0x0100} };
+      for (unsigned i = 0; i < sizeof mp / sizeof mp[0]; i++) if (m & mp[i].psx) snes |= mp[i].snes;
+    }
+#else
     if (autopad_on()) snes |= (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120) ? 0x1000 : 0x0080;
+#endif
 #endif
     return snes;
 }
