@@ -12,6 +12,19 @@ extern uint32_t g_ct_dbg_frames;
 static int autopad_on(void) { return g_ct_dbg_frames > CT_DEV_AUTOPAD && ((g_ct_dbg_frames - CT_DEV_AUTOPAD) % 120) < 20; }
 /* 1o toque so Start; depois so Cross (confirma) */
 static uint32_t autopad_psx(void) { return autopad_on() ? (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120 ? PSX_PAD_START : g_ct_dbg_frames - CT_DEV_AUTOPAD < 240 ? 0 : PSX_PAD_CROSS) : 0; }
+#ifdef CT_DEV_PADSEQ
+/* dev (so medicao): roteiro de botoes, 1 caractere por janela de 120 quadros apos CT_DEV_AUTOPAD:
+ * S start, X cross, O circle, T triangle, Q square, U/D/L/R direcoes, '.' nada */
+static uint32_t padseq_psx(void) {
+    static const char seq[] = CT_DEV_PADSEQ;
+    if (!autopad_on()) return 0;
+    uint32_t w = (g_ct_dbg_frames - CT_DEV_AUTOPAD) / 120, n = sizeof seq - 1;
+    char c = w < n ? seq[w] : seq[n - 1];
+    switch (c) { case 'S': return PSX_PAD_START; case 'X': return PSX_PAD_CROSS; case 'O': return PSX_PAD_CIRCLE; case 'T': return PSX_PAD_TRIANGLE;
+                 case 'Q': return PSX_PAD_SQUARE; case 'U': return PSX_PAD_UP; case 'D': return PSX_PAD_DOWN; case 'L': return PSX_PAD_LEFT; case 'R': return PSX_PAD_RIGHT; default: return 0; }
+}
+#define autopad_psx padseq_psx
+#endif
 #endif
 uint32_t hal_pad_read(int port) {
     if (port != 0) return 0;
