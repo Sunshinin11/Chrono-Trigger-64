@@ -5,7 +5,6 @@
 80055FDC ct_psyq_SetSemiTrans
 8003FE10 ct_psyq_8003FE10
 8004AAFC ct_psyq_8004AAFC
-8004AB3C ct_psyq_8004AB3C
 8004AB5C ct_psyq_8004AB5C
 8004AB1C ct_psyq_8004AB1C
 8004AB0C ct_psyq_8004AB0C
@@ -109,3 +108,5 @@
 8005839C ct_psyq_movie_8005839C
 800586EC ct_psyq_movie_800586EC
 800587DC ct_psyq_movie_800587DC
+8004AB3C ct_psyq_bcopy
+8004AB2C ct_psyq_strstr

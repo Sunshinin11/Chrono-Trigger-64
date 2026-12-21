@@ -223,3 +223,25 @@ DEADFN(8004B51C, dead) DEADFN(8004B52C, dead) DEADFN(8004B5BC, dead)
 DEADFN(8004E4DC, movie) DEADFN(8004E6DC, movie) DEADFN(8004E7EC, movie) DEADFN(8004E95C, movie) DEADFN(8004E9EC, movie)
 DEADFN(8004EADC, movie) DEADFN(8004EBBC, movie) DEADFN(80057E34, movie) DEADFN(80057EB0, movie) DEADFN(80057F78, movie)
 DEADFN(8005839C, movie) DEADFN(800586EC, movie) DEADFN(800587DC, movie)
+
+/* origem: 0x8004AB3C (stub A0:27 bcopy): bcopy(src, dst, n), RAM com sobreposicao. Antes estava mapeado como memcpy(dst, src, n):
+ * Fundamento: o stub e A0:27 da tabela do BIOS do PSX, onde bcopy recebe (src, dst, len). Os chamadores do KOK (0x800FCFD4,
+ * 0x800FD0B4) nao decidem sozinhos (nao ha prova por teste diferencial; o Unicorn do tools/difftest precisa de snapshot). */
+void ct_psyq_bcopy(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t s = r[4], d = r[5], n = r[6];
+    if (d <= s) { for (uint32_t i = 0; i < n; i++) ct_wr8(d + i, (uint8_t)ct_rd8(s + i)); }
+    else { for (uint32_t i = n; i-- > 0;) ct_wr8(d + i, (uint8_t)ct_rd8(s + i)); }
+    r[2] = d;
+}
+
+/* origem: 0x8004AB2C (stub A0:24 strstr): ponteiro da primeira ocorrencia de a1 em a0, ou 0 */
+void ct_psyq_strstr(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t h = r[4], nd = r[5];
+    r[2] = 0;
+    if (!ct_rd8(nd)) { r[2] = h; return; }
+    for (; ct_rd8(h); h++) {
+        uint32_t i = 0;
+        while (ct_rd8(nd + i) && ct_rd8(h + i) == ct_rd8(nd + i)) i++;
+        if (!ct_rd8(nd + i)) { r[2] = h; return; }
+    }
+}

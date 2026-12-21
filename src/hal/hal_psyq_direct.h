@@ -34,6 +34,8 @@ void ct_psyq_malloc_bios(void);
 void ct_psyq_free_bios(void);
 void ct_psyq_sprintf_entry(void);
 void ct_psyq_StopCARD(void);
+void ct_psyq_bcopy(void);
+void ct_psyq_strstr(void);
 void ct_psyq_gte_rtpt_unsupported(void);
 /* libcd por hardware (controlador de CD): o CD do N64 vem do DFS (cd_load); estas entradas registram a chamada e falham */
 void ct_psyq_cdhw_80050D5C(void); void ct_psyq_cdhw_80050DCC(void); void ct_psyq_cdhw_80050E2C(void);
