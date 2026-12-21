@@ -1069,6 +1069,9 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     { uint32_t pc = ct_rd16(0x1F8003D0U); debugf("[SNES] pc=%04X bank=%02X P=%02X code:", (unsigned)pc, (unsigned)ct_rd8(0x1F8003D2U), (unsigned)ct_rd8(0x1F8003D3U)); for (int i = -8; i < 12; i++) debugf(" %02X", (unsigned)ct_rd8(0x8002E020U + pc + i)); debugf("\n"); }
     if (n++ >= 3000) return;
     if (0) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X v0=%08lX 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4ED0U), (unsigned)ct_rd16(0x800F4ED2U), (unsigned long)ct_rd32(addr), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
+#ifdef CT_WATCH_ONLY
+    { uint32_t *q = g_ct_regs.r; debugf("[REG] a2(dst)=%08lX a3(in)=%08lX t3(start)=%08lX t4(end)=%08lX t2=%08lX t1=%08lX t0=%08lX v0=%08lX\n", (unsigned long)q[6], (unsigned long)q[7], (unsigned long)q[11], (unsigned long)q[12], (unsigned long)q[10], (unsigned long)q[9], (unsigned long)q[8], (unsigned long)q[2]); }
+#endif
     debugf("[STK] inv=%d %s F=%lu a=%08lX v=%08lX:", s_inv, tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
     for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
     debugf("\n");
@@ -1098,6 +1101,9 @@ static void snap_dump(const char *tag) {
 #endif
 ct_prof_guard_t ct_prof_enter(uint32_t addr) {
 #ifdef CT_DIAG_STK
+#ifdef CT_WATCH_ONLY
+    if (addr == 0x8004703CU) { uint32_t *q = g_ct_regs.r; debugf("[LZ] a0=%08lX a1=%08lX ra=%08lX hdr=%08lX in=%08lX %08lX %08lX\n", (unsigned long)q[4], (unsigned long)q[5], (unsigned long)q[31], (unsigned long)(ct_rd16(q[4]) + (ct_rd16(q[4] + 2U) << 16)), (unsigned long)ct_rd32(q[4] + 4U), (unsigned long)ct_rd32(q[4] + 8U), (unsigned long)ct_rd32(q[4] + 12U)); }
+#endif
     { extern uint32_t g_ct_dbg_frames;
       if (addr == CT_DIAG_SNAP_ADDR && g_ct_dbg_frames >= CT_DIAG_SNAP_FRAME) { s_inv++; if (s_snap_state == 0 && s_inv - 1 == s_snap_skip) { snap_dump("PRE"); s_snap_state = 1; } } }
 #endif
