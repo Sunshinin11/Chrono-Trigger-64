@@ -25,7 +25,7 @@ static void osd(void *ctx, int frame_idx, float time_sec, fmv_control_t *ctrl) {
     if (frame_idx == 0) s_armed = 0;
     joypad_buttons_t h = joypad_get_buttons_held(JOYPAD_PORT_1);
     if (time_sec > 3.0f && !h.start) s_armed = 1;
-    if (s_armed && b.start) ctrl->stop(ctrl);
+    (void)b; /* pular a abertura desativado: algo no emulador cortava o filme em ~3 s */
 #ifdef CT_DEV_FMV_SECS
     if (time_sec > CT_DEV_FMV_SECS) ctrl->stop(ctrl);   /* so para testes: corta o filme para ver o que vem depois */
 #endif
