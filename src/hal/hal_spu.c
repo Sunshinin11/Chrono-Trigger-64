@@ -8,6 +8,7 @@
  * vozes, decodifica o ADPCM no momento da reproducao, aplica o envelope ADSR e toca no AI do N64.
  * Reverb, ruido, modulacao de frequencia e entrada de CD/XA ainda nao existem (ver README).
  */
+#include <mixer.h>
 #include <libdragon.h>
 #include <string.h>
 #include "hal_native_rt.h"
@@ -59,9 +60,27 @@ static inline uint16_t vreg(int v, int off) { return s_reg[(v * 16 + off) / 2]; 
 static const int8_t F0[5] = {0, 60, 115, 98, 122};
 static const int8_t F1[5] = {0, 0, -52, -55, -60};
 
+/* cache de blocos ADPCM ja decodificados: chave = endereco do bloco + historico de entrada (h1,h2),
+   entao o resultado e identico ao decodificar de novo. Invalidado por escrita na RAM do SPU. */
+#define BC_N 2048
+typedef struct { uint32_t addr; int16_t ih1, ih2, oh1, oh2; int16_t blk[28]; } bcache_t;
+static bcache_t s_bc[BC_N];
+static void bc_invalidate(uint32_t a, uint32_t len) {
+    if (len >= 16U * BC_N) { for (int i = 0; i < BC_N; i++) s_bc[i].addr = 0xFFFFFFFFU; return; }
+    uint32_t b0 = (a & ~15U), b1 = a + len;
+    for (uint32_t x = b0; x < b1; x += 16) { bcache_t *c = &s_bc[(x >> 4) & (BC_N - 1)]; if (c->addr == (x & (SPU_RAM_SIZE - 1))) c->addr = 0xFFFFFFFFU; }
+}
+
 static void decode_block(voice_t *v) {
     const uint8_t *b = &g_spu_ram[v->addr & (SPU_RAM_SIZE - 1)];
     int shift = b[0] & 0x0F, filter = (b[0] >> 4) & 7, flags = b[1];
+    bcache_t *bc = &s_bc[((v->addr & (SPU_RAM_SIZE - 1)) >> 4) & (BC_N - 1)];
+    int hit = (bc->addr == (v->addr & (SPU_RAM_SIZE - 1)) && bc->ih1 == v->h1 && bc->ih2 == v->h2);
+    if (hit) {
+        memcpy(v->blk, bc->blk, sizeof(v->blk)); v->h1 = bc->oh1; v->h2 = bc->oh2;
+        if (flags & 4) v->rep = v->addr;
+        goto done;
+    }
     if (shift > 12) shift = 9;
     if (filter > 4) filter = 4;
     if (flags & 4) v->rep = v->addr;                       /* inicio de loop */
@@ -82,8 +101,11 @@ static void decode_block(voice_t *v) {
             h2 = h1; h1 = s1;
             blk[i] = (int16_t)s0; blk[i + 1] = (int16_t)s1;
         }
+        bc->addr = v->addr & (SPU_RAM_SIZE - 1); bc->ih1 = v->h1; bc->ih2 = v->h2;
+        bc->oh1 = (int16_t)h1; bc->oh2 = (int16_t)h2; memcpy(bc->blk, blk, sizeof(bc->blk));
         v->h1 = (int16_t)h1; v->h2 = (int16_t)h2;
     }
+done:
     v->bpos = 0;
     if (flags & 1) {                                       /* fim de bloco de loop */
         s_endx |= 1U << (int)(v - s_v);
@@ -181,8 +203,12 @@ static void voice_fill(int vi, int16_t *out, int wlen) {
     }
 }
 
+static uint32_t s_own;                                  /* canais do mixer que o SPU esta usando */
 static void voice_keyon(int vi) {
     voice_t *v = &s_v[vi];
+#ifdef CT_SPU_RSPMIX
+    if (s_own & (1U << vi)) { mixer_ch_stop(vi); s_own &= ~(1U << vi); }
+#endif
     memset(v, 0, sizeof(*v));
     v->on = 1; v->addr = (uint32_t)vreg(vi, 6) * 8U; v->rep = v->addr; v->bpos = 28;
     s_endx &= ~(1U << vi);
@@ -205,6 +231,7 @@ static void dma_spu(void) {
     { static int n; if (n++ < 400 && words != 256) debugf("[SPUD] dma %s madr=%08lX words=%lu taddr=%05lX\n", (s_chcr & 1U) ? "w" : "r", (unsigned long)s_madr, (unsigned long)words, (unsigned long)s_taddr); }
 #endif
     if (s_chcr & 1U) {                                     /* RAM -> SPU */
+        bc_invalidate(s_taddr, words * 4U);
         for (uint32_t i = 0; i < words; i++) {
             uint32_t w = ct_rd32(s_madr + i * 4U);
             uint32_t a = (s_taddr + i * 4U) & (SPU_RAM_SIZE - 1);
@@ -244,7 +271,7 @@ static void io_wr16(uint32_t addr, uint16_t v) {
     s_reg[o / 2] = v;
     switch (o) {
         case 0x1A6: s_taddr = ((uint32_t)v * 8U) & (SPU_RAM_SIZE - 1); break;
-        case 0x1A8: g_spu_ram[s_taddr] = (uint8_t)v; g_spu_ram[(s_taddr + 1) & (SPU_RAM_SIZE - 1)] = (uint8_t)(v >> 8);
+        case 0x1A8: bc_invalidate(s_taddr, 2); g_spu_ram[s_taddr] = (uint8_t)v; g_spu_ram[(s_taddr + 1) & (SPU_RAM_SIZE - 1)] = (uint8_t)(v >> 8);
                     s_taddr = (s_taddr + 2) & (SPU_RAM_SIZE - 1); s_reg[0x1A6 / 2] = (uint16_t)(s_taddr >> 3); break;
         case 0x188: for (int i = 0; i < 16; i++) if (v & (1U << i)) voice_keyon(i); break;
         case 0x18A: for (int i = 0; i < 8; i++)  if (v & (1U << i)) voice_keyon(16 + i); break;
@@ -287,6 +314,7 @@ void ct_io_wr(uint32_t addr, uint32_t v, int bytes) {
 
 /* ---------------- ligacao com o mixer ---------------- */
 void ct_spu_init(void) {
+    for (int i = 0; i < BC_N; i++) s_bc[i].addr = 0xFFFFFFFFU;
     memset(s_reg, 0, sizeof(s_reg)); memset(s_v, 0, sizeof(s_v)); s_endx = 0;
     s_audio_ready = 1;
 }
@@ -364,12 +392,27 @@ static void spu_mix(int16_t *buf, int nframes) {
             DT(tr0);
             uint32_t pos = v->frac; int g_l = gl[a], g_r = gr[a];
             int32_t *acc = s_acc;
-            for (int k = 0; k < n; k++) {
-                int idx = (int)(pos >> 16); int f = (int)(pos & 0xFFFF);
-                int s0 = s_src[idx], s1 = s_src[idx + 1];
-                int sm = s0 + (((s1 - s0) * f) >> 16);
-                acc[0] += (sm * g_l) >> 15; acc[1] += (sm * g_r) >> 15; acc += 2;
-                pos += step16;
+            if (step16 == 0x10000U && pos == 0) {              /* pitch 0x1000 sem fracao: sem interpolacao */
+                for (int k = 0; k < n; k++) { int sm = s_src[k]; acc[0] += (sm * g_l) >> 15; acc[1] += (sm * g_r) >> 15; acc += 2; }
+                pos = (uint32_t)n << 16;
+            } else {
+                const int16_t *sp = s_src;
+                int k = n;
+                while (k > 1) {                                /* desenrolado 2x, indices em ponteiro */
+                    int i0 = (int)(pos >> 16), f0 = (int)(pos & 0xFFFF); pos += step16;
+                    int i1 = (int)(pos >> 16), f1 = (int)(pos & 0xFFFF); pos += step16;
+                    int a0 = sp[i0], a1 = sp[i1];
+                    int m0 = a0 + (((sp[i0 + 1] - a0) * f0) >> 16);
+                    int m1 = a1 + (((sp[i1 + 1] - a1) * f1) >> 16);
+                    acc[0] += (m0 * g_l) >> 15; acc[1] += (m0 * g_r) >> 15;
+                    acc[2] += (m1 * g_l) >> 15; acc[3] += (m1 * g_r) >> 15;
+                    acc += 4; k -= 2;
+                }
+                if (k) {
+                    int i0 = (int)(pos >> 16), f0 = (int)(pos & 0xFFFF); pos += step16;
+                    int a0 = sp[i0]; int m0 = a0 + (((sp[i0 + 1] - a0) * f0) >> 16);
+                    acc[0] += (m0 * g_l) >> 15; acc[1] += (m0 * g_r) >> 15;
+                }
             }
             v->s0 = s_src[adv]; v->s1 = s_src[adv + 1]; v->frac = total & 0xFFFF;
             DA(d_res, tr0);
@@ -380,6 +423,63 @@ static void spu_mix(int16_t *buf, int nframes) {
         DA(d_clip, tc0);
     }
 }
+
+
+/* ---- mistura no RSP (mixer da libdragon): a CPU so decodifica ADPCM (cache) e aplica o envelope ADSR na taxa de origem;
+   reamostragem pelo pitch, volumes L/R e soma das 24 vozes rodam no RSP. ---- */
+#ifdef CT_SPU_RSPMIX
+static void wv_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
+    (void)wpos; (void)seeking;
+    int vi = (int)(intptr_t)ctx;
+    int16_t *p = samplebuffer_append(sbuf, wlen);
+    voice_fill(vi, p, wlen);
+}
+static waveform_t s_wv[SPU_NVOICES];
+#endif
+
+#ifdef CT_SPU_RSPMIX
+static void spu_mix_rsp(int16_t *buf, int nframes) {
+    uint16_t mlr = s_reg[0x180 / 2], mrr = s_reg[0x182 / 2];
+    if (!mlr && !mrr) { mlr = mrr = 0x3FFF; }
+    float mvl = (float)(int16_t)(mlr << 1) / 32768.0f, mvr = (float)(int16_t)(mrr << 1) / 32768.0f;
+    if (mvl < 0) mvl = -mvl;
+    if (mvr < 0) mvr = -mvr;
+    DT(tp0);
+    uint32_t now = get_ticks_us();
+    for (int i = 0; i < SPU_NVOICES; i++) {
+        voice_t *v = &s_v[i];
+        uint32_t bit = 1U << i;
+        if (!v->on || voice_muted(v, i)) {
+            if (s_own & bit) { mixer_ch_stop(i); s_own &= ~bit; }
+            if (v->on) spu_advance_muted(v, i, now);
+            continue;
+        }
+        uint16_t lr = vreg(i, 0), rr = vreg(i, 2);
+        float l = (float)(int16_t)(lr << 1) / 32768.0f, r = (float)(int16_t)(rr << 1) / 32768.0f;
+        if (l < 0) l = -l;
+        if (r < 0) r = -r;
+        uint32_t pit = vreg(i, 4); if (pit > 0x2000) pit = 0x2000; if (pit < 1) pit = 1;
+        if (!(s_own & bit)) {
+            s_wv[i].name = "spu"; s_wv[i].bits = 16; s_wv[i].channels = 1; s_wv[i].frequency = 44100.0f;
+            s_wv[i].len = WAVEFORM_UNKNOWN_LEN; s_wv[i].read = wv_read; s_wv[i].ctx = (void *)(intptr_t)i;
+            mixer_ch_set_limits(i, 16, 88200.0f, 0);
+            mixer_ch_play(i, &s_wv[i]);
+            s_own |= bit;
+        }
+        mixer_ch_set_freq(i, (float)pit * (44100.0f / 4096.0f));
+        mixer_ch_set_vol(i, l * mvl, r * mvr);
+#ifdef CT_DIAG_SPU
+        d_act++;
+#endif
+    }
+#ifdef CT_DIAG_SPU
+    DA(d_prep, tp0);
+    { DT(tm0); mixer_poll(buf, nframes); DA(d_res, tm0); }
+#else
+    mixer_poll(buf, nframes);
+#endif
+}
+#endif
 
 /* chamado uma vez por quadro (e a cada tick do AKAO): enche os buffers de audio livres */
 void ct_spu_update(void) {
@@ -401,7 +501,11 @@ void ct_spu_update(void) {
         DT(tw0);
 #endif
         int16_t *buf = audio_write_begin();
+#ifdef CT_SPU_RSPMIX
+        spu_mix_rsp(buf, audio_get_buffer_length());   /* experimental: no ares-64 media 16-30 ms/quadro, pior que a CPU; falta medir em hardware real */
+#else
         spu_mix(buf, audio_get_buffer_length());
+#endif
         audio_write_end();
 #ifdef CT_DIAG_SPU
         d_bufs++; (void)tw0;
