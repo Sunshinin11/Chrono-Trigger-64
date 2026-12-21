@@ -61,3 +61,19 @@ mudança de código ainda — isto é mapa para a tradução nativa, não a trad
 Nenhum item acima tem native code escrito ainda nesta auditoria — só mapeamento. Toda tradução
 precisa ser medida em `ares-64` (`wram_hash`/tempo por quadro) antes de promover para a main;
 build do toolchain MIPS e do `ares-test` headless em andamento (ver relatório da frente).
+
+## Achado de infraestrutura — imagem de disco PSX ausente na nuvem
+
+O clone deste repo na nuvem **não contém** `SLUS_013.63`/`KOK.BIN`/etc. (confirmado:
+`.gitignore` linha 1 — "Game data, disc images, ROMs... NEVER commit" — e busca em todo o
+filesystem não encontrou `.bin`/`.iso`/`.cue` do jogo). `tools/mips2native.py` e `mips2c.py`
+leem esses arquivos de `build/extracted/GAME1|GAME2/*.BIN` para gerar `build/generated/slus_aot.c`
+(alvo `aot` do Makefile) — sem eles, `make aot`/`make ct64.z64` não roda aqui, mesmo com o
+toolchain MIPS pronto. Isto é separado do bloqueio de toolchain (binutils/gcc/newlib, que não
+depende do disco) e não é algo que uma via alternativa de rede resolva — é um ativo protegido
+por direito autoral que nunca fez parte do que foi pedido para subir à nuvem. Registrado como
+evidência, não como bloqueio a contornar: build/medição de ROM completo (`wram_hash` real sobre
+jogo completo) só é possível nesta sessão de nuvem se o disco for enviado, ou segue dependente da
+máquina do usuário com `ares-64` local. Enquanto isso, o trabalho que NÃO depende do disco segue:
+toolchain, `ares-test`, auditoria estática, harness, e qualquer verificação de compilação
+isolada de arquivos HAL contra o toolchain MIPS (sintaxe/tipos, sem ROM completo).
