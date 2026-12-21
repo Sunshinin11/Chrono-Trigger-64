@@ -83,18 +83,25 @@ void ct_longjmp(uint32_t psx_addr, int val) {
 /* ---- copias em massa na ordem de bytes do PSX sobre a RAM em palavras nativas (ver hal_native_rt.h) ---- */
 void ct_ram_read(void *dst, uint32_t addr, uint32_t n) {
     uint8_t *d = (uint8_t *)dst;
+    if (n && (!CT_ISRAM(addr) || !CT_ISRAM(addr + n - 1U))) { while (n--) *d++ = (uint8_t)ct_rd8(addr++); return; }   /* scratchpad/IO */
     while (n && (addr & 3U)) { *d++ = *ct_rb(addr++); n--; }
     if (!((uintptr_t)d & 3U)) while (n >= 4) { *(uint32_t *)d = __builtin_bswap32(*ct_rw(addr)); d += 4; addr += 4; n -= 4; }
     while (n--) *d++ = *ct_rb(addr++);
 }
 void ct_ram_write(uint32_t addr, const void *src, uint32_t n) {
     const uint8_t *s = (const uint8_t *)src;
+    if (n && (!CT_ISRAM(addr) || !CT_ISRAM(addr + n - 1U))) { while (n--) ct_wr8(addr++, *s++); return; }   /* scratchpad/IO */
     while (n && (addr & 3U)) { *ct_rb(addr++) = *s++; n--; }
     if (!((uintptr_t)s & 3U)) while (n >= 4) { *ct_rw(addr) = __builtin_bswap32(*(const uint32_t *)s); s += 4; addr += 4; n -= 4; }
     while (n--) *ct_rb(addr++) = *s++;
 }
 void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n) {
     if (!n || dst == src) return;
+    if (!CT_ISRAM(dst) || !CT_ISRAM(src) || !CT_ISRAM(dst + n - 1U) || !CT_ISRAM(src + n - 1U)) {   /* scratchpad/IO: byte a byte, sentido seguro */
+        if (dst > src && dst < src + n) for (uint32_t i = n; i; i--) ct_wr8(dst + i - 1, (uint8_t)ct_rd8(src + i - 1));
+        else for (uint32_t i = 0; i < n; i++) ct_wr8(dst + i, (uint8_t)ct_rd8(src + i));
+        return;
+    }
     int back = dst > src && dst < src + n;
     if (!((dst | src | n) & 3U)) {
         if (!back) for (uint32_t i = 0; i < n; i += 4) *ct_rw(dst + i) = *ct_rw(src + i);
@@ -103,6 +110,7 @@ void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n) {
     else for (uint32_t i = n; i; i--) *ct_rb(dst + i - 1) = *ct_rb(src + i - 1);
 }
 void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n) {
+    if (!CT_ISRAM(dst) || !CT_ISRAM(dst + n - 1U)) { for (uint32_t i = 0; i < n; i++) ct_wr8(dst + i, c); return; }
     while (n && (dst & 3U)) { *ct_rb(dst++) = c; n--; }
     uint32_t w = (uint32_t)c * 0x01010101U;
     while (n >= 4) { *ct_rw(dst) = w; dst += 4; n -= 4; }
@@ -469,7 +477,7 @@ void ct_psyq_8004AAFC(void) {
 void ct_psyq_8004AB3C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* memcpy(dst, src, n) */
-            if (CT_ISRAM(r[4]) && CT_ISRAM(r[5])) ct_ram_move(r[4], r[5], r[6]);
+            if (r[6]) ct_ram_move(r[4], r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -478,7 +486,7 @@ void ct_psyq_8004AB3C(void) {
 void ct_psyq_8004AB5C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* memset(dst, c, n) */
-            if (CT_ISRAM(r[4]) && r[6] > 0) ct_ram_fill(r[4], (uint8_t)r[5], r[6]);
+            if (r[6] > 0) ct_ram_fill(r[4], (uint8_t)r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -487,7 +495,7 @@ void ct_psyq_8004AB5C(void) {
 void ct_psyq_8004AB1C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* strcpy */
-            if (CT_ISRAM(r[4]) && CT_ISRAM(r[5])) { uint32_t d = r[4], s = r[5]; uint8_t c; do { c = *ct_rb(s++); *ct_rb(d++) = c; } while (c); }
+            { uint32_t d = r[4], s = r[5]; uint8_t c; do { c = (uint8_t)ct_rd8(s++); ct_wr8(d++, c); } while (c); }
             r[2] = r[4];
             }
 }
@@ -497,7 +505,7 @@ void ct_psyq_8004AB0C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* strcmp */
             uint32_t a = r[4], b = r[5]; int32_t df = 0;
-            if (CT_ISRAM(a) && CT_ISRAM(b)) for (;;) { uint8_t x = *ct_rb(a++), y = *ct_rb(b++); df = (int32_t)x - (int32_t)y; if (df || !x) break; }
+            for (;;) { uint8_t x = (uint8_t)ct_rd8(a++), y = (uint8_t)ct_rd8(b++); df = (int32_t)x - (int32_t)y; if (df || !x) break; }
             r[2] = (uint32_t)df;
             }
 }
@@ -560,7 +568,7 @@ void ct_psyq_800533D4(void) {
     { /* StoreImage(rect, dst) */
             int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
             int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
-            if (CT_ISRAM(r[5]) && sw > 0 && sh > 0 && sw <= 1024) {
+            if (sw > 0 && sh > 0 && sw <= 1024) {
                 static uint8_t row[2048];
                 for (int y = 0; y < sh; y++) { hal_gfx_store_vram(sx, sy + y, sw, 1, row); ct_ram_write(r[5] + (uint32_t)y * (uint32_t)sw * 2U, row, (uint32_t)sw * 2U); }
             }
@@ -582,7 +590,7 @@ void ct_psyq_80053434(void) {
 void ct_psyq_8004AB4C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* BIOS A0:2A memcpy(dst, src, n) */
-            if (r[6] && CT_ISRAM(r[4]) && CT_ISRAM(r[5])) ct_ram_move(r[4], r[5], r[6]);
+            if (r[6]) ct_ram_move(r[4], r[5], r[6]);
             r[2] = r[4];
             }
 }
@@ -725,7 +733,7 @@ void ct_psyq_LoadImage(void) {
             debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], (unsigned long)ct_rd32(r[5]));
 #endif
             if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
-                if (CT_ISRAM(src)) ct_load_rows(vx, vy, vw, vh, src);
+                ct_load_rows(vx, vy, vw, vh, src);
             }
             r[2] = 0;
             return;
@@ -780,7 +788,7 @@ void ct_psyq_malloc(void) {
 /* bzero(p, n), origem 0x80056CFC (SLUS) */
 void ct_psyq_bzero(void) {
     uint32_t *r = g_ct_regs.r;
-    if (r[4] && r[5] && CT_ISRAM(r[4])) ct_ram_fill(r[4], 0, r[5]);
+    if (r[4] && r[5]) ct_ram_fill(r[4], 0, r[5]);
 }
 
 #ifdef CT_DIAG_SLOW
@@ -907,7 +915,7 @@ void ct_native_call(uint32_t addr) {
             int16_t x = (int16_t)r[7], y = (int16_t)ct_rd32(r[29] + 16);
             int32_t wpx = (int32_t)ct_rd32(r[29] + 20), h = (int16_t)ct_rd32(r[29] + 24);
             int32_t w = mode == 0 ? wpx / 4 : mode == 1 ? wpx / 2 : wpx;
-            if (CT_ISRAM(r[4]) && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) ct_load_rows(x, y, (int)w, (int)h, r[4]);
+            if (w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) ct_load_rows(x, y, (int)w, (int)h, r[4]);
             r[2] = 0;
             break;
         }
