@@ -35,10 +35,18 @@ mudança de código ainda — isto é mapa para a tradução nativa, não a trad
   `__builtin_bswap32`/swap de 16 bits (PSX é MIPS little-endian, N64 é big-endian), mais o teste
   de alinhamento. README (linha 43) já mediu o custo: ~21,5k leituras + ~11k escritas por quadro,
   ~4-5 ms/quadro estimados (ares-64, contador `CT_DIAG_MEMCOUNT`, não validado em hardware real).
-- Como TODO acesso de RAM do jogo recompilado fica dentro de KSEG0 (nunca toca scratchpad), o
-  branch+bswap é redundante em praticamente 100% dos casos — candidato natural a eliminar
-  resolvendo o endereço em tempo de geração (`tools/mips2native.py`) para indexação direta no
-  array, e não via chamada de função a cada acesso.
+- **Correção após ler o gerador (`tools/mips2native.py:178-189`)**: cada opcode `lb/lh/lw/sb/sh/sw`
+  do MIPS original vira, 1 para 1, uma chamada a `ct_rd*/ct_wr*` com `{R(rs)} + {simm}` — uma
+  expressão de registrador em tempo de execução, não um endereço conhecido em tempo de geração.
+  Não dá para "resolver o endereço no gerador" no caso geral. O branch KSEG0-vs-scratchpad em
+  `ct_ptr()` já é previsto (`__builtin_expect(..., 1)`) e `ct_rd*/ct_wr*` são `static inline`
+  (inlinam no ponto de chamada); o custo real e estrutural é o **byte-swap por acesso**
+  (`__builtin_bswap32`/swap de 16 bits), decorrente do PSX ser MIPS little-endian e o N64
+  big-endian — isso não é uma camada de emulação a remover, é a trava de formato entre as duas
+  arquiteturas. Qualquer ganho aqui exigiria uma representação diferente de RAM (ex.: sombra já
+  convertida para a ordem nativa) — mudança arquitetural maior, não um patch de uma linha, e só
+  pode ser proposta com medição real (`ares-test`/`wram_hash` + tempo por quadro), nunca a partir
+  de suposição.
 
 ## 4. SPU como dados, mistura na CPU
 
@@ -50,12 +58,13 @@ mudança de código ainda — isto é mapa para a tradução nativa, não a trad
 
 ## Ordem sugerida de ataque (native port, função a função, sem remake/emulação)
 
-1. RAM (item 3): menor risco, maior ganho medido — resolver endereços estáticos em
-   `mips2native.py` elimina o `ct_ptr`/bswap por acesso onde o endereço é conhecido em tempo de
-   geração.
-2. OT (item 2): decompor `render_otag_rdp` em desenho nativo por chamada, mantendo paridade visual
-   (requer `ares-64`/`wram_hash` para provar).
-3. VRAM (item 1): depende de 2, já que o parser de OT é quem decide quando ler `s_vram`.
+1. OT (item 2): decompor `render_otag_rdp` em desenho nativo por chamada, mantendo paridade visual
+   (requer `ares-64`/`wram_hash` para provar). Maior ganho estrutural plausível (interpretador de
+   pacotes -> chamadas diretas), sem depender de reprojetar o layout de RAM.
+2. VRAM (item 1): depende de 1, já que o parser de OT é quem decide quando ler `s_vram`.
+3. RAM (item 3): custo real é o byte-swap por acesso (ver acima), não o branch; qualquer proposta
+   de redesenho precisa de medição antes de qualquer linha de código ser escrita — maior risco de
+   virar "tiro no escuro" se atacado sem protótipo medido primeiro.
 4. SPU (item 4): é a Frente 3, mantido aqui só como referência cruzada.
 
 Nenhum item acima tem native code escrito ainda nesta auditoria — só mapeamento. Toda tradução
