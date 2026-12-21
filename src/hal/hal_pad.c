@@ -5,7 +5,8 @@
 /*
  * HAL replacement for PsyQ PadRead(0) (SLUS 0x800515B8).
  * Returns the libpad active-high mask for pad 1. The button mapping follows the oracle
- * runtime (A = confirm/Cross, B = cancel/Circle, C-up/C-left = Triangle, L/R = L1/R1).
+ * runtime (A = confirm/Cross, B = cancel/Circle, C-up/C-left = Triangle, C-right = Square, C-down = Select, L/R = L1/R1).
+ * O jogo converte esses bits PSX para a mascara SNES com a tabela de 0x800587EC (Cross->A, Circle->B, Triangle->X, Square->Y).
  */
 #ifdef CT_DEV_AUTOPAD
 extern uint32_t g_ct_dbg_frames;
@@ -29,6 +30,8 @@ static uint32_t padseq_psx(void) {
     if (f <= CT_DEV_AUTOPAD || f == last_f) goto out;
     last_f = f;
 #ifdef CT_DEV_PADDBG
+    { static uint32_t nm0 = 0xFFFFFFFFu; uint32_t nm = ct_rd32(0x8002EF00U) ^ (ct_rd16(0x8002EF04U) << 3);
+      if (f > 400 && nm != nm0) { nm0 = nm; debugf("[NAME] F=%lu %02lX %02lX %02lX %02lX %02lX %02lX cur=%02lX\n", (unsigned long)f, (unsigned long)ct_rd8(0x8002EF00U), (unsigned long)ct_rd8(0x8002EF01U), (unsigned long)ct_rd8(0x8002EF02U), (unsigned long)ct_rd8(0x8002EF03U), (unsigned long)ct_rd8(0x8002EF04U), (unsigned long)ct_rd8(0x8002EF05U), (unsigned long)ct_rd8(0x8002EF06U)); } }
     if (f > 400 && (f % 100) == 0) { debugf("[PS] F=%lu st=%08lX sub=%08lX flag=%lu fade=%u cur=%u\n", (unsigned long)f, (unsigned long)ct_rd32(0x800ACE34U), (unsigned long)ct_rd32(0x800ACE98U), (unsigned long)ct_rd32(0x800AC980U), (unsigned)ct_rd16(0x800AC97CU), (unsigned)ct_rd16(0x800ACE5EU)); }
 #endif
     if (!t0) { t0 = f; sig0 = g_ct_dbg_sig; }
@@ -58,6 +61,7 @@ uint32_t hal_pad_read(int port) {
     if (in.btn.a)                           m |= PSX_PAD_CROSS;
     if (in.btn.b)                           m |= PSX_PAD_CIRCLE;
     if (in.btn.c_up || in.btn.c_left)       m |= PSX_PAD_TRIANGLE;
+    if (in.btn.c_right)                     m |= PSX_PAD_SQUARE;
     if (in.btn.c_down)                      m |= PSX_PAD_SELECT;
     if (in.btn.l)                           m |= PSX_PAD_L1;
     if (in.btn.r)                           m |= PSX_PAD_R1;
@@ -66,37 +70,4 @@ uint32_t hal_pad_read(int port) {
     m |= autopad_psx();
 #endif
     return m;
-}
-
-/*
- * Estado do controle no formato que o jogo (KOK) le na memoria: mascara do SNES.
- * Mesmo mapeamento do caminho AOT (get_n64_snes_pad).
- */
-uint16_t hal_pad_read_snes(void) {
-    joypad_poll();
-    joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
-    joypad_inputs_t inp = joypad_get_inputs(JOYPAD_PORT_1);
-    uint16_t snes = 0;
-    if (held.b)     snes |= 0x8000;
-    if (held.a)     snes |= 0x0080;
-    if (held.start) snes |= 0x1000;
-    if (held.d_up    || inp.stick_y >  28) snes |= 0x0800;
-    if (held.d_down  || inp.stick_y < -28) snes |= 0x0400;
-    if (held.d_left  || inp.stick_x < -28) snes |= 0x0200;
-    if (held.d_right || inp.stick_x >  28) snes |= 0x0100;
-    if (held.l) snes |= 0x0020;
-    if (held.r) snes |= 0x0010;
-    if (held.c_up || held.c_left) snes |= 0x0040;
-#ifdef CT_DEV_AUTOPAD
-#ifdef CT_DEV_PADSEQ
-    { uint32_t m = padseq_psx();   /* so medicao: o roteiro vale tambem na mascara SNES que o jogo le */
-      static const struct { uint32_t psx; uint16_t snes; } mp[] = { {PSX_PAD_START,0x1000},{PSX_PAD_CROSS,0x0080},{PSX_PAD_CIRCLE,0x8000},{PSX_PAD_TRIANGLE,0x0040},
-          {PSX_PAD_SQUARE,0x4000},{PSX_PAD_UP,0x0800},{PSX_PAD_DOWN,0x0400},{PSX_PAD_LEFT,0x0200},{PSX_PAD_RIGHT,0x0100} };
-      for (unsigned i = 0; i < sizeof mp / sizeof mp[0]; i++) if (m & mp[i].psx) snes |= mp[i].snes;
-    }
-#else
-    if (autopad_on()) snes |= (g_ct_dbg_frames - CT_DEV_AUTOPAD < 120) ? 0x1000 : 0x0080;
-#endif
-#endif
-    return snes;
 }

@@ -710,11 +710,10 @@ void ct_psyq_VSync(void) {
                 g_ct_regs = saved;
                 s_in_vsync_cb = 0;
             }
-            /* estado do controle na memoria do jogo (mascara SNES) */
-            uint16_t snes = hal_pad_read_snes();
-            ct_wr16(0x8002E0F0U, snes);
-            ct_wr8(0x8002E0F6U, (uint8_t)(snes >> 8));
-            ct_wr16(0x80032218U, snes);
+            /* Controle: NAO escreve a mascara SNES aqui. No original o VSync nao toca no controle; quem le e
+             * o laco do jogo (0x800389E4 -> PadRead 0x800515B8 -> tabela de bits em 0x800587EC -> mascara de 16 bits em
+             * 0x80032218/19, e o codigo do jogo calcula borda/repeticao a partir dai). Escrever 0x8002E0F0/F6 e
+             * 0x80032218 daqui sobrescrevia as variaveis de pad do proprio codigo do jogo (borda perdida/duplicada). */
             r[2] = vc;
             return;
         }

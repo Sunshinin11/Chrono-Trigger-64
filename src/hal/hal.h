@@ -82,7 +82,6 @@ int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32
 
 /* Pad HAL (replaces PSX PadRead) */
 uint32_t hal_pad_read(int port);
-uint16_t hal_pad_read_snes(void);
 
 /* Diagnostics */
 void hal_diag_update(uint32_t logic_us, uint32_t draw_us);
