@@ -183,6 +183,30 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         if c_start <= w < c_end and (w & 3) == 0:
             rdata_ptrs.add(w)
 
+    # Entradas de tabelas de salto que caem numa funcao sem nenhum 'jr' indireto so podem ser alvo de outra funcao:
+    # viram funcoes proprias (senao o salto cai em ct_native_call e fica UNRESOLVED).
+    def _has_indirect_jr(fs, fe):
+        for k in range((fs - base_addr) // 4, (fe - base_addr) // 4):
+            w = struct.unpack_from("<I", code, k * 4)[0]
+            if (w >> 26) == 0 and (w & 0x3F) == 0x08 and ((w >> 21) & 31) != 31:
+                return True
+        return False
+    jr_cache = {}
+    tbl_seeds = set()
+    for p_ in sorted(rdata_ptrs):
+        if p_ in func_set:
+            continue
+        for fs, fe in funcs:
+            if fs <= p_ < fe:
+                if fs not in jr_cache:
+                    jr_cache[fs] = _has_indirect_jr(fs, fe)
+                if not jr_cache[fs]:
+                    tbl_seeds.add(p_)
+                break
+    if tbl_seeds:
+        funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=cross_seeds | tbl_seeds)
+        func_set = {s for s, _ in funcs}
+
     def call_expr(tgt):
         if tgt in INLINED_SNES_HELPERS:
             return INLINED_SNES_HELPERS[tgt]
@@ -390,6 +414,10 @@ def _write_if_changed(path, text):
         wf.write(text)
 
 
+# Alvos de salto que caem no meio de uma funcao (descobertos via [UNRESOLVED] em execucao)
+MANUAL_SEEDS = {"menu": {0x800C23E8}}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="build/generated")
@@ -439,6 +467,7 @@ def main():
                 prev = struct.unpack_from("<I", code, v - 0x8009FC00 - 8)[0] if v - 0x8009FC00 >= 8 else 0
                 if ((ins >> 16) == 0x27BD and (ins & 0x8000)) or prev == 0x03E00008:   # prologo ou logo apos "jr ra"
                     seeds.add(v)
+        seeds |= MANUAL_SEEDS.get(name, set())
         mods[name] = emit_native_module(
             name, code, 0x8009FC00,
             os.path.join(args.out, f"{name}_native.c"), os.path.join(args.out, f"{name}_native.h"),

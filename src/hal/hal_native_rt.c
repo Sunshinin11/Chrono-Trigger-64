@@ -10,7 +10,7 @@ ct_state_t g_ct;
 uint32_t   g_ct_dbg_frames;
 uint8_t    g_ct_active_ovl = CT_OVL_NONE;
 uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
-#define MCLOG(n) do { extern uint32_t g_ct_dbg_frames; static int mcn_; if (g_ct_dbg_frames > 2200 && mcn_ < 120) { mcn_++; debugf("[MC] %s a0=%u ra=%08X F=%lu\n", n, (unsigned)r[4], (unsigned)r[31], (unsigned long)g_ct_dbg_frames); } } while (0)
+#define MCLOG(n) do { extern uint32_t g_ct_dbg_frames; static int mcn_; if (g_ct_dbg_frames > 1200 && mcn_ < 150) { mcn_++; debugf("[MC] %s a0=%u ra=%08X F=%lu chan=%u state=%u\n", n, (unsigned)r[4], (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA0U), (unsigned)ct_rd32(0x800ACEA4U)); } } while (0)
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
 static uint32_t s_mc_cmd;
@@ -763,12 +763,12 @@ void ct_native_call(uint32_t addr) {
         case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U:
             MCLOG("FileOp"); s_mc_cmd = 3; r[2] = 1; break;                                    /* Open/ReadFile/ReadData/... */
         case 0x8004BD8CU: case 0x8004BA08U: r[2] = 1; break;                  /* Close/Stop */
-        case 0x8004CDE4U: { MCLOG("Sync");                                                   /* MemCardSync(mode, &cmds, &rslt) */
+        case 0x8004CDE4U: {                                                   /* MemCardSync(mode, &cmds, &rslt) */
             uint32_t cmd = s_mc_cmd ? s_mc_cmd : 1U;
-            { static int mcn; if (mcn < 80) { mcn++; debugf("[MC] sync cmd=%u ra=%08X st=%08X cb=%08X\n", (unsigned)cmd, (unsigned)r[31], (unsigned)ct_rd32(0x800BCEA4U), (unsigned)ct_rd32(0x800BCE34U)); } }
+            { static int mcn; if (cmd != 1U || mcn < 3) { mcn++; debugf("[MC] sync cmd=%u ra=%08X F=%lu state=%u\n", (unsigned)cmd, (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA4U)); } }
             if (r[5]) ct_wr32(r[5], cmd);
             static int s_mc_new = 0;
-            if (r[6]) ct_wr32(r[6], 1U);   /* experimento: sem cartao */
+            if (r[6]) { static int s_first_poll = 1; if (r[4] == 1U && s_first_poll) { s_first_poll = 0; ct_wr32(r[6], 3U); } else ct_wr32(r[6], (cmd == 3U) ? 5U : 0U); }
             (void)s_mc_new;
             if (cmd == 1U && r[4] == 1U) s_mc_new = 0;
             s_mc_cmd = 0;
