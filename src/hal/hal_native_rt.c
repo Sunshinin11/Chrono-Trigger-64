@@ -622,6 +622,167 @@ void ct_psyq_8004B958(void) {
             }
 }
 
+/* cd_load(path, dst, nsect, off_sect), origem 0x8003B7E0/0x8003B7E8 (SLUS) */
+void ct_psyq_cd_load(void) {
+    uint32_t *r = g_ct_regs.r;
+    {
+            char path_buf[128]; ct_cstr(path_buf, r[4], sizeof path_buf); const char *path = path_buf;
+            uint32_t dst_addr = r[5];
+            if (dst_addr == 0) { dst_addr = s_heap_ptr; s_heap_ptr += 64 * 1024; }
+            uint32_t dst = dst_addr;
+            int32_t nsect = (int32_t)r[6];
+            int32_t off_sect = (int32_t)r[7];
+            int got = (path && CT_ISRAM(dst)) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
+            debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
+                   path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
+            if (path && got >= 0) {
+                if (strstr(path, "MINIGAME.BIN")) g_ct_pending_ovl = CT_OVL_MINIGAME;
+                else if (strstr(path, "MOVIE.BIN")) g_ct_pending_ovl = CT_OVL_MOVIE;
+                else if (strstr(path, "KOK.BIN")) g_ct_pending_ovl = CT_OVL_KOK;
+                else if (strstr(path, "MC_READ")) g_ct_pending_ovl = CT_OVL_MC_READ;
+                else if (strstr(path, "MC_WRITE")) g_ct_pending_ovl = CT_OVL_MC_WRITE;
+                else if (strstr(path, "MC_SYSTM")) g_ct_pending_ovl = CT_OVL_MC_SYSTM;
+                else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
+                else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
+                else if (strstr(path, "WARP.BIN")) g_ct_pending_ovl = CT_OVL_WARP;
+                else if (strstr(path, "OMAKE.BIN")) g_ct_pending_ovl = CT_OVL_OMAKE;
+                else if (strstr(path, "STAFF.BIN")) g_ct_pending_ovl = CT_OVL_STAFF;
+                else if (strstr(path, "sysdemo.bin") || strstr(path, "SYSDEMO.BIN")) g_ct_pending_ovl = CT_OVL_SYSDEMO;
+            }
+            if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
+            r[2] = dst_addr;
+            return;
+        }
+}
+
+/* VSync(mode), origem 0x8005160C/0x80051614 (SLUS): dono do ritmo de quadros */
+void ct_psyq_VSync(void) {
+    uint32_t *r = g_ct_regs.r;
+    {
+            int mode = (int)r[4];
+            if (mode == 1 || mode < 0) {   /* so consulta o contador de quadros */
+                r[2] = ct_rd32(0x8005B6A4U);
+                return;
+            }
+            (void)hal_vsync(mode);
+            {
+                uint32_t now = get_ticks_us();
+                uint32_t total = (s_frame_t0 != 0) ? (now - s_frame_t0) : 0;
+                uint32_t wait_us = hal_gfx_last_wait_us();
+                uint32_t active = (total > wait_us) ? (total - wait_us) : 0;
+                uint32_t logic = (active > s_draw_us) ? (active - s_draw_us) : active;
+                if (s_frame_t0 != 0) {
+                    hal_diag_update(logic, s_draw_us);
+                    if ((g_hal_diag.frames % 60) == 0) {
+                        g_hal_diag.wram_hash = fnv1a_wram();
+                        hal_diag_print();
+#ifdef CT_DIAG_MEMCOUNT
+                        { extern void ct_membench(void); static int mb; debugf("[MEMCOUNT] rd=%lu wr=%lu (acumulado)\n", (unsigned long)g_ct_n_rd, (unsigned long)g_ct_n_wr); g_ct_n_rd = g_ct_n_wr = 0; if (!mb++) ct_membench(); }
+#endif
+#ifdef CT_DIAG_CALLS
+                        if (g_hal_diag.frames % 600 == 0) { extern void ct_calls_dump(void); ct_calls_dump(); }
+#endif
+#ifdef CT_DIAG_UNRES
+                        if (g_hal_diag.frames % 600 == 0) { extern void ct_unres_dump(void); ct_unres_dump(); }
+#endif
+                    }
+                }
+                s_frame_t0 = get_ticks_us();
+                s_draw_us = 0;
+            }
+            /* contador de quadros do PsyQ (le-se com VSync(-1)) */
+            uint32_t vc = ct_rd32(0x8005B6A4U) + 1U;
+            ct_wr32(0x8005B6A4U, vc);
+            /* callback de VSync do jogo (equivale a interrupcao de vblank) */
+            if (s_vsync_cb && !s_in_vsync_cb) {
+                s_in_vsync_cb = 1;
+                ct_regs_t saved = g_ct_regs;
+                g_ct_regs.r[29] -= 256U;
+                ct_indirect_dispatch(s_vsync_cb);
+                g_ct_regs = saved;
+                s_in_vsync_cb = 0;
+            }
+            /* estado do controle na memoria do jogo (mascara SNES) */
+            uint16_t snes = hal_pad_read_snes();
+            ct_wr16(0x8002E0F0U, snes);
+            ct_wr8(0x8002E0F6U, (uint8_t)(snes >> 8));
+            ct_wr16(0x80032218U, snes);
+            r[2] = vc;
+            return;
+        }
+}
+
+/* LoadImage(rect, src), origem 0x80053374 (0x800557E4 = com espera) (SLUS) */
+void ct_psyq_LoadImage(void) {
+    uint32_t *r = g_ct_regs.r;
+    { /* LoadImage(rect_addr, src_addr); 0x800557E4 = variante com espera */
+            int16_t vx = (int16_t)ct_rd16(r[4] + 0);
+            int16_t vy = (int16_t)ct_rd16(r[4] + 2);
+            int16_t vw = (int16_t)ct_rd16(r[4] + 4);
+            int16_t vh = (int16_t)ct_rd16(r[4] + 6);
+            uint32_t src = r[5];
+#ifdef CT_DIAG_LOADIMG
+            debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], (unsigned long)ct_rd32(r[5]));
+#endif
+            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
+                if (CT_ISRAM(src)) ct_load_rows(vx, vy, vw, vh, src);
+            }
+            r[2] = 0;
+            return;
+        }
+}
+
+/* ClearImage(rect, r, g, b), origem 0x800532DC (SLUS) */
+void ct_psyq_ClearImage(void) {
+    uint32_t *r = g_ct_regs.r;
+    { /* ClearImage(rect, r, g, b): preenche o retangulo da VRAM */
+            int16_t vx = (int16_t)ct_rd16(r[4] + 0), vy = (int16_t)ct_rd16(r[4] + 2);
+            int16_t vw = (int16_t)ct_rd16(r[4] + 4), vh = (int16_t)ct_rd16(r[4] + 6);
+            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
+                static uint8_t row[2048];
+                uint16_t px = (uint16_t)(((r[5] & 0xFFU) >> 3) | (((r[6] & 0xFFU) >> 3) << 5) | (((r[7] & 0xFFU) >> 3) << 10));
+                for (int i = 0; i < vw; i++) { row[i * 2] = (uint8_t)(px & 0xFF); row[i * 2 + 1] = (uint8_t)(px >> 8); }
+                for (int y = 0; y < vh; y++) hal_gfx_load_vram(vx, vy + y, vw, 1, row);
+            }
+            r[2] = 0;
+            return;
+        }
+}
+
+/* DrawOTag(ot), origem 0x800536BC (SLUS) */
+void ct_psyq_DrawOTag(void) {
+    uint32_t *r = g_ct_regs.r;
+    { /* DrawOTag(ot) */
+            { extern uint32_t g_ct_dbg_frames; g_ct_dbg_frames++;
+#ifdef CT_DIAG_FNPROF
+              if ((g_ct_dbg_frames % 40) == 0) ct_prof_dump();
+#endif
+            }
+            static int s_ot = 0;
+            if (s_ot < 5) {
+                s_ot++;
+                debugf("[DRAW_OT #%d] ot=0x%08lX\n", s_ot, (unsigned long)r[4]);
+            }
+            ot_submit_and_draw(r[4]);
+            r[2] = 0;
+            return;
+        }
+}
+
+/* malloc(size), origem 0x80056D5C/0x80056D64 (SLUS): heap de incremento */
+void ct_psyq_malloc(void) {
+    uint32_t *r = g_ct_regs.r;
+    uint32_t sz = (r[4] + 15U) & ~15U;
+    r[2] = s_heap_ptr;
+    s_heap_ptr += sz;
+}
+
+/* bzero(p, n), origem 0x80056CFC (SLUS) */
+void ct_psyq_bzero(void) {
+    uint32_t *r = g_ct_regs.r;
+    if (r[4] && r[5] && CT_ISRAM(r[4])) ct_ram_fill(r[4], 0, r[5]);
+}
+
 #ifdef CT_DIAG_SLOW
 static void ct_native_call_impl(uint32_t addr);
 void ct_native_call(uint32_t addr) {
@@ -681,35 +842,7 @@ void ct_native_call(uint32_t addr) {
             ct_fmv_play(r[4] & 0xFFFFU);
             r[2] = 0;
             break;
-        case 0x8003B7E0U: /* cd_load(path, dst, nsect, off_sect) */
-        case 0x8003B7E8U: {
-            char path_buf[128]; ct_cstr(path_buf, r[4], sizeof path_buf); const char *path = path_buf;
-            uint32_t dst_addr = r[5];
-            if (dst_addr == 0) { dst_addr = s_heap_ptr; s_heap_ptr += 64 * 1024; }
-            uint32_t dst = dst_addr;
-            int32_t nsect = (int32_t)r[6];
-            int32_t off_sect = (int32_t)r[7];
-            int got = (path && CT_ISRAM(dst)) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
-            debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
-                   path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
-            if (path && got >= 0) {
-                if (strstr(path, "MINIGAME.BIN")) g_ct_pending_ovl = CT_OVL_MINIGAME;
-                else if (strstr(path, "MOVIE.BIN")) g_ct_pending_ovl = CT_OVL_MOVIE;
-                else if (strstr(path, "KOK.BIN")) g_ct_pending_ovl = CT_OVL_KOK;
-                else if (strstr(path, "MC_READ")) g_ct_pending_ovl = CT_OVL_MC_READ;
-                else if (strstr(path, "MC_WRITE")) g_ct_pending_ovl = CT_OVL_MC_WRITE;
-                else if (strstr(path, "MC_SYSTM")) g_ct_pending_ovl = CT_OVL_MC_SYSTM;
-                else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
-                else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
-                else if (strstr(path, "WARP.BIN")) g_ct_pending_ovl = CT_OVL_WARP;
-                else if (strstr(path, "OMAKE.BIN")) g_ct_pending_ovl = CT_OVL_OMAKE;
-                else if (strstr(path, "STAFF.BIN")) g_ct_pending_ovl = CT_OVL_STAFF;
-                else if (strstr(path, "sysdemo.bin") || strstr(path, "SYSDEMO.BIN")) g_ct_pending_ovl = CT_OVL_SYSDEMO;
-            }
-            if (path && strstr(path, "ROM.BIN")) s_kok_trace = 1;
-            r[2] = dst_addr;
-            break;
-        }
+        case 0x8003B7E0U: case 0x8003B7E8U: ct_psyq_cd_load(); break;
         case 0x8003BB2CU: /* cd_wait_idle */
         case 0x8003BB6CU:
         case 0x8003BB74U:
@@ -740,93 +873,15 @@ void ct_native_call(uint32_t addr) {
         case 0x8005181CU: /* ResetGraph */
         case 0x80053030U: ct_psyq_80053030(); break;
         case 0x800518ACU: ct_psyq_800518AC(); break;
-        case 0x8005160CU: /* VSync(mode) */
-        case 0x80051614U: {
-            int mode = (int)r[4];
-            if (mode == 1 || mode < 0) {   /* so consulta o contador de quadros */
-                r[2] = ct_rd32(0x8005B6A4U);
-                break;
-            }
-            (void)hal_vsync(mode);
-            {
-                uint32_t now = get_ticks_us();
-                uint32_t total = (s_frame_t0 != 0) ? (now - s_frame_t0) : 0;
-                uint32_t wait_us = hal_gfx_last_wait_us();
-                uint32_t active = (total > wait_us) ? (total - wait_us) : 0;
-                uint32_t logic = (active > s_draw_us) ? (active - s_draw_us) : active;
-                if (s_frame_t0 != 0) {
-                    hal_diag_update(logic, s_draw_us);
-                    if ((g_hal_diag.frames % 60) == 0) {
-                        g_hal_diag.wram_hash = fnv1a_wram();
-                        hal_diag_print();
-#ifdef CT_DIAG_MEMCOUNT
-                        { extern void ct_membench(void); static int mb; debugf("[MEMCOUNT] rd=%lu wr=%lu (acumulado)\n", (unsigned long)g_ct_n_rd, (unsigned long)g_ct_n_wr); g_ct_n_rd = g_ct_n_wr = 0; if (!mb++) ct_membench(); }
-#endif
-#ifdef CT_DIAG_CALLS
-                        if (g_hal_diag.frames % 600 == 0) { extern void ct_calls_dump(void); ct_calls_dump(); }
-#endif
-#ifdef CT_DIAG_UNRES
-                        if (g_hal_diag.frames % 600 == 0) { extern void ct_unres_dump(void); ct_unres_dump(); }
-#endif
-                    }
-                }
-                s_frame_t0 = get_ticks_us();
-                s_draw_us = 0;
-            }
-            /* contador de quadros do PsyQ (le-se com VSync(-1)) */
-            uint32_t vc = ct_rd32(0x8005B6A4U) + 1U;
-            ct_wr32(0x8005B6A4U, vc);
-            /* callback de VSync do jogo (equivale a interrupcao de vblank) */
-            if (s_vsync_cb && !s_in_vsync_cb) {
-                s_in_vsync_cb = 1;
-                ct_regs_t saved = g_ct_regs;
-                g_ct_regs.r[29] -= 256U;
-                ct_indirect_dispatch(s_vsync_cb);
-                g_ct_regs = saved;
-                s_in_vsync_cb = 0;
-            }
-            /* estado do controle na memoria do jogo (mascara SNES) */
-            uint16_t snes = hal_pad_read_snes();
-            ct_wr16(0x8002E0F0U, snes);
-            ct_wr8(0x8002E0F6U, (uint8_t)(snes >> 8));
-            ct_wr16(0x80032218U, snes);
-            r[2] = vc;
-            break;
-        }
-
+        case 0x8005160CU: case 0x80051614U: ct_psyq_VSync(); break;
         case 0x8005324CU: ct_psyq_8005324C(); break;
         case 0x800533D4U: case 0x800558D0U: ct_psyq_800533D4(); break;
-        case 0x80053374U: case 0x800557E4U: { /* LoadImage(rect_addr, src_addr); 0x800557E4 = variante com espera */
-            int16_t vx = (int16_t)ct_rd16(r[4] + 0);
-            int16_t vy = (int16_t)ct_rd16(r[4] + 2);
-            int16_t vw = (int16_t)ct_rd16(r[4] + 4);
-            int16_t vh = (int16_t)ct_rd16(r[4] + 6);
-            uint32_t src = r[5];
-#ifdef CT_DIAG_LOADIMG
-            debugf("[LI] x=%d y=%d w=%d h=%d src=%08lX ra=%08lX d=%08lX\n", vx, vy, vw, vh, (unsigned long)r[5], (unsigned long)r[31], (unsigned long)ct_rd32(r[5]));
-#endif
-            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
-                if (CT_ISRAM(src)) ct_load_rows(vx, vy, vw, vh, src);
-            }
-            r[2] = 0;
-            break;
-        }
+        case 0x80053374U: case 0x800557E4U: ct_psyq_LoadImage(); break;
         case 0x80053434U: ct_psyq_80053434(); break;
         case 0x800534ECU: ct_psyq_ClearOTag(); break;
         case 0x80055F8CU: ct_psyq_setaddr(); break;
         case 0x80055FBCU: ct_psyq_termPrim(); break;
-        case 0x800532DCU: { /* ClearImage(rect, r, g, b): preenche o retangulo da VRAM */
-            int16_t vx = (int16_t)ct_rd16(r[4] + 0), vy = (int16_t)ct_rd16(r[4] + 2);
-            int16_t vw = (int16_t)ct_rd16(r[4] + 4), vh = (int16_t)ct_rd16(r[4] + 6);
-            if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
-                static uint8_t row[2048];
-                uint16_t px = (uint16_t)(((r[5] & 0xFFU) >> 3) | (((r[6] & 0xFFU) >> 3) << 5) | (((r[7] & 0xFFU) >> 3) << 10));
-                for (int i = 0; i < vw; i++) { row[i * 2] = (uint8_t)(px & 0xFF); row[i * 2 + 1] = (uint8_t)(px >> 8); }
-                for (int y = 0; y < vh; y++) hal_gfx_load_vram(vx, vy + y, vw, 1, row);
-            }
-            r[2] = 0;
-            break;
-        }
+        case 0x800532DCU: ct_psyq_ClearImage(); break;
         case 0x80055F0CU: ct_psyq_AddPrim(); break;
         case 0x80053F14U: ct_psyq_SetDrawArea(); break;
         case 0x80055DACU: ct_psyq_SetDefDrawEnv(); break;
@@ -843,21 +898,7 @@ void ct_native_call(uint32_t addr) {
         case 0x8005704CU: ct_psyq_rsin(); break;
         case 0x8005711CU: ct_psyq_rcos(); break;
         case 0x80056F5CU: ct_psyq_ReadTIM_80056F5C(); break;
-        case 0x800536BCU: { /* DrawOTag(ot) */
-            { extern uint32_t g_ct_dbg_frames; g_ct_dbg_frames++;
-#ifdef CT_DIAG_FNPROF
-              if ((g_ct_dbg_frames % 40) == 0) ct_prof_dump();
-#endif
-            }
-            static int s_ot = 0;
-            if (s_ot < 5) {
-                s_ot++;
-                debugf("[DRAW_OT #%d] ot=0x%08lX\n", s_ot, (unsigned long)r[4]);
-            }
-            ot_submit_and_draw(r[4]);
-            r[2] = 0;
-            break;
-        }
+        case 0x800536BCU: ct_psyq_DrawOTag(); break;
 
         /* libmcrd (cartao de memoria): sem cartao. Cada comando conclui na hora com McErrCardNotExist (1);
          * a interface do jogo oferece seguir sem salvar. O save de verdade fica na SRAM (a fazer). */
@@ -886,21 +927,12 @@ void ct_native_call(uint32_t addr) {
         case 0x8004CFFCU: ct_mc_Format(); break;
         case 0x8004CDE4U: ct_mc_Sync(); break;
         case 0x8004AB4CU: ct_psyq_8004AB4C(); break;
-        case 0x80056CFCU: /* bzero(p, n) */
-            if (r[4] && r[5] && CT_ISRAM(r[4])) ct_ram_fill(r[4], 0, r[5]);
-            break;
-        case 0x80056E0CU: /* free(p): heap de incremento, nada a devolver */
-            break;
+        case 0x80056CFCU: ct_psyq_bzero(); break;
+        case 0x80056E0CU: ct_psyq_ret0(); break;   /* free(p): heap de incremento, nada a devolver */
         /* libgte: configuracao do GTE; o desenho 3D de menus ainda nao usa o GTE */
         case 0x8005754CU: case 0x8005756CU: case 0x800575FCU: case 0x800574CCU: case 0x800574FCU: case 0x8005752CU:
             break;
-        case 0x80056D5CU:
-        case 0x80056D64U: { /* malloc(size) */
-            uint32_t sz = (r[4] + 15U) & ~15U;
-            r[2] = s_heap_ptr;
-            s_heap_ptr += sz;
-            break;
-        }
+        case 0x80056D5CU: case 0x80056D64U: ct_psyq_malloc(); break;
 
         /* ---- PsyQ que antes caia em ct_unresolved_call (so log): agora traduzidos (agente 1) ---- */
         case 0x8005124CU: ct_psyq_8005124C(); break;

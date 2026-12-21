@@ -110,3 +110,15 @@
 800587DC ct_psyq_movie_800587DC
 8004AB3C ct_psyq_bcopy
 8004AB2C ct_psyq_strstr
+8003B7E0 ct_psyq_cd_load
+8003B7E8 ct_psyq_cd_load
+8005160C ct_psyq_VSync
+80051614 ct_psyq_VSync
+80053374 ct_psyq_LoadImage
+800557E4 ct_psyq_LoadImage
+800532DC ct_psyq_ClearImage
+800536BC ct_psyq_DrawOTag
+80056D5C ct_psyq_malloc
+80056D64 ct_psyq_malloc
+80056CFC ct_psyq_bzero
+80056E0C ct_psyq_ret0

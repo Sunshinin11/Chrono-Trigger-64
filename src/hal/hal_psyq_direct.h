@@ -6,6 +6,13 @@
 void ct_psyq_ret0(void);        /* servicos GPU sem efeito observavel no N64 (DrawSync etc.): devolvem 0 */
 void ct_psyq_ret1(void);        /* servicos que devolvem 1 (sucesso) */
 void ct_psyq_GetSp(void);
+void ct_psyq_cd_load(void);
+void ct_psyq_VSync(void);
+void ct_psyq_LoadImage(void);
+void ct_psyq_ClearImage(void);
+void ct_psyq_DrawOTag(void);
+void ct_psyq_malloc(void);
+void ct_psyq_bzero(void);
 void ct_psyq_PutDispEnv(void);
 void ct_psyq_PutDrawEnv(void);
 void ct_psyq_SetDefDrawEnv(void);
