@@ -122,12 +122,15 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #ifdef CT_DIAG_OT
             s_ot_nodes++; s_ot_codes[code]++;
 #endif
+#ifndef CT_DIAG_PRIM_MAX
+#define CT_DIAG_PRIM_MAX 90
+#endif
 #ifndef CT_DIAG_PRIM_FRAME
 #define CT_DIAG_PRIM_FRAME 1100
 #endif
 #ifdef CT_DIAG_PRIM
             { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
-              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < 90) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
+              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < CT_DIAG_PRIM_MAX) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
 #endif
 #ifdef CT_DIAG_QUAD
             if ((code & 0xFC) == 0x2C) { extern uint32_t g_ct_dbg_frames; static int qn;
@@ -137,6 +140,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                   (int16_t)v0, (int16_t)(v0>>16), (int16_t)v1, (int16_t)(v1>>16), (int16_t)v2, (int16_t)(v2>>16), (int16_t)v3, (int16_t)(v3>>16),
                   (unsigned long)(ct_rd32(cur+20)>>16), (unsigned long)(ct_rd32(cur+12)>>16),
                   (unsigned)(ct_rd32(cur+12)&0xFF),(unsigned)((ct_rd32(cur+12)>>8)&0xFF),(unsigned)(ct_rd32(cur+20)&0xFF),(unsigned)((ct_rd32(cur+20)>>8)&0xFF),(unsigned)(ct_rd32(cur+28)&0xFF),(unsigned)((ct_rd32(cur+28)>>8)&0xFF),(unsigned)(ct_rd32(cur+36)&0xFF),(unsigned)((ct_rd32(cur+36)>>8)&0xFF)); } }
+#endif
+#ifdef CT_DIAG_STK
+            if (code == 0x2F && g_stk_lo == 0xFFFFFFFFu) { g_stk_lo = cur & 0x1FFFFFFFu | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -236,6 +242,25 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 }
 
 static int s_kok_trace = 0;
+
+#ifdef CT_DIAG_MEMCOUNT
+uint32_t g_ct_n_rd, g_ct_n_wr;
+/* microbench da traducao de endereco: ct_rd32 (mascara+compara+bswap) x leitura direta de uint32 nativo */
+void ct_membench(void) {
+    enum { N = 2000000 };
+    volatile uint32_t sink = 0; uint32_t a = 0, b = 0, t0, t1, t2;
+    uint32_t sn_rd = g_ct_n_rd, sn_wr = g_ct_n_wr;
+    t0 = TICKS_READ();
+    for (uint32_t i = 0; i < N; i++) a += ct_rd32(0x80010000U + ((i & 0xFFFU) * 4U));
+    t1 = TICKS_READ();
+    const uint32_t *raw = (const uint32_t *)&g_ct_ram[0x10000];
+    for (uint32_t i = 0; i < N; i++) { g_ct_n_rd++; b += raw[i & 0xFFFU]; }
+    t2 = TICKS_READ();
+    g_ct_n_rd = sn_rd; g_ct_n_wr = sn_wr;
+    sink = a + b;
+    debugf("[MEMBENCH] ct_rd32=%.2f ns/acesso  direto=%.2f ns/acesso (%u ticks/%u)\n", (double)(t1 - t0) * 1000.0 / 46.875 / N, (double)(t2 - t1) * 1000.0 / 46.875 / N, (unsigned)(t1 - t0), (unsigned)(t2 - t1));
+}
+#endif
 
 #ifdef CT_DIAG_UNRES
 static struct { uint32_t addr, n, ra; } s_unres_tab[64];
@@ -509,6 +534,9 @@ void ct_native_call(uint32_t addr) {
                     if ((g_hal_diag.frames % 60) == 0) {
                         g_hal_diag.wram_hash = fnv1a_wram();
                         hal_diag_print();
+#ifdef CT_DIAG_MEMCOUNT
+                        { extern void ct_membench(void); static int mb; debugf("[MEMCOUNT] rd=%lu wr=%lu (acumulado)\n", (unsigned long)g_ct_n_rd, (unsigned long)g_ct_n_wr); g_ct_n_rd = g_ct_n_wr = 0; if (!mb++) ct_membench(); }
+#endif
 #ifdef CT_DIAG_CALLS
                         if (g_hal_diag.frames % 600 == 0) { extern void ct_calls_dump(void); ct_calls_dump(); }
 #endif
@@ -870,10 +898,20 @@ void ct_native_boot_kok_field(void) {
 
 #ifdef CT_DIAG_FNPROF
 static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
-static uint64_t s_fp_child[160]; static int s_fp_depth;
+static uint64_t s_fp_child[160]; static int s_fp_depth; static uint32_t s_fp_stk[160];
+#ifdef CT_DIAG_STK
+uint32_t g_stk_lo = 0xFFFFFFFFu, g_stk_hi = 0xFFFFFFFFu;
+void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
+    extern uint32_t g_ct_dbg_frames; static int n;
+    if (g_ct_dbg_frames < 470 || n++ >= 30) return;
+    debugf("[STK] %s F=%lu a=%08lX v=%08lX:", tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
+    for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
+    debugf("\n");
+}
+#endif
 ct_prof_guard_t ct_prof_enter(uint32_t addr) {
     if (s_fp_depth < 150) s_fp_depth++;
-    s_fp_child[s_fp_depth] = 0;
+    s_fp_child[s_fp_depth] = 0; s_fp_stk[s_fp_depth] = addr;
     ct_prof_guard_t g = { addr, TICKS_READ() };
     return g;
 }

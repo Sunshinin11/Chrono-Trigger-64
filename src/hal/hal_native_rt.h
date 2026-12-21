@@ -22,6 +22,14 @@ extern uint8_t g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 extern uint8_t g_ct_scratch[0x400];      /* 0x1F800000..0x1F8003FF (SNES regs + scratchpad) */
 #define CT_WRAM_PTR (&g_ct_ram[0x10000])
 
+#ifdef CT_DIAG_MEMCOUNT
+extern uint32_t g_ct_n_rd, g_ct_n_wr;
+#define CT_MC_RD() (g_ct_n_rd++)
+#define CT_MC_WR() (g_ct_n_wr++)
+#else
+#define CT_MC_RD() ((void)0)
+#define CT_MC_WR() ((void)0)
+#endif
 static inline uint8_t *ct_ptr(uint32_t addr) {
     if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) return &g_ct_ram[addr & 0x1FFFFFU];
     uint32_t o = addr - 0x1F800000U;
@@ -40,12 +48,14 @@ uint32_t ct_io_rd(uint32_t addr, int bytes);
 void     ct_io_wr(uint32_t addr, uint32_t v, int bytes);
 
 static inline uint32_t ct_rd8(uint32_t addr) {
+    CT_MC_RD();
     if (addr == 0x1F8003D3U) return g_ct.p;
     const uint8_t *p = ct_ptr(addr);
     return p ? p[0] : ct_io_rd(addr, 1);
 }
 
 static inline uint32_t ct_rd16(uint32_t addr) {
+    CT_MC_RD();
     const uint8_t *p = ct_ptr(addr);
     if (!p) return ct_io_rd(addr, 2);
     if (!(addr & 1U)) { uint16_t v = *(const uint16_t *)p; return (uint16_t)((v >> 8) | (v << 8)); }
@@ -53,19 +63,32 @@ static inline uint32_t ct_rd16(uint32_t addr) {
 }
 
 static inline uint32_t ct_rd32(uint32_t addr) {
+    CT_MC_RD();
     const uint8_t *p = ct_ptr(addr);
     if (!p) return ct_io_rd(addr, 4);
     if (!(addr & 3U)) return __builtin_bswap32(*(const uint32_t *)p);
     return ct_ld32_le(p);
 }
 
+#ifdef CT_DIAG_STK
+void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v);
+extern uint32_t g_stk_lo, g_stk_hi;
+#endif
 static inline void ct_wr8(uint32_t addr, uint8_t v) {
+    CT_MC_WR();
+#ifdef CT_DIAG_STK
+    if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr8", addr, v);
+#endif
     if (addr == 0x1F8003D3U) { g_ct.p = v; return; }
     uint8_t *p = ct_ptr(addr);
     if (p) p[0] = v; else ct_io_wr(addr, v, 1);
 }
 
 static inline void ct_wr16(uint32_t addr, uint16_t v) {
+#ifdef CT_DIAG_STK
+    if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr16", addr, v);
+#endif
+    CT_MC_WR();
     uint8_t *p = ct_ptr(addr);
     if (!p) { ct_io_wr(addr, v, 2); return; }
     if (!(addr & 1U)) { *(uint16_t *)p = (uint16_t)((v >> 8) | (v << 8)); return; }
@@ -73,6 +96,10 @@ static inline void ct_wr16(uint32_t addr, uint16_t v) {
 }
 
 static inline void ct_wr32(uint32_t addr, uint32_t v) {
+    CT_MC_WR();
+#ifdef CT_DIAG_STK
+    if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr32", addr, v);
+#endif
     uint8_t *p = ct_ptr(addr);
     if (!p) { ct_io_wr(addr, v, 4); return; }
     if (!(addr & 3U)) { *(uint32_t *)p = __builtin_bswap32(v); return; }
