@@ -75,7 +75,7 @@ EXPECTED_ROMFS_FILES = (
 
 
 def find_audioconv64():
-    n64_inst = os.environ.get("N64_INST", "C:/msys64/pyrite64-sdk")
+    n64_inst = os.environ.get("N64_INST", "/opt/libdragon")
     cand = os.path.join(n64_inst, "bin", "audioconv64.exe")
     if os.path.isfile(cand):
         return cand

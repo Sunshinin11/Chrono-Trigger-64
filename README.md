@@ -1,5 +1,7 @@
 # Chrono Trigger N64 (PSX / Final Fantasy Chronicles Port)
 
+[Português (Brasil)](README.pt-BR.md) | English
+
 Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chronicles*, `SLUS-01363` USA Rev 1), built via ahead-of-time (AOT) MIPS-to-C static recompilation and a native `libdragon` + RDP/RSP runtime targeting real N64 hardware.
 
 > **No game data in repository.** Disc images, BIOS dumps, extracted assets, generated AOT C files (`build/generated/`), FMVs, saves, and compiled ROMs (`.z64`) are strictly excluded via `.gitignore`. All game assets and AOT code are extracted and generated locally from the user's own legal copy of `SLUS-01363`.
@@ -11,7 +13,7 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 - **User-provided game disc**: legal copy of *Final Fantasy Chronicles: Chrono Trigger* (`SLUS-01363` USA Rev 1, `.bin` track 01) placed in `ROM/`
 - **Toolchain**:
   - `libdragon` (`preview` branch, commit `39d0d6096130836a65710da6730290701d060272`, `2026-09-15`), `LIBDRAGON_PREVIEW=2`
-  - `mips64-elf-gcc` 16.2.0 (`N64_INST`, default `C:/msys64/pyrite64-sdk`)
+  - `mips64-elf-gcc` 16.2.0 (`N64_INST`, default `/opt/libdragon`; override with the environment variable)
   - Python 3 (for local disc extraction, AOT translation, and ROM verification)
 
 ## Current State & Milestones
@@ -23,6 +25,7 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
 | **Marco 2.1 & 2.2** | Static AOT translator (`tools/mips2c.py`) for `SLUS` (317 funcs), `KOK` (1,250 funcs), `KAZ` (783 funcs), `MOVIE`, `MC_READ` with **0 unhandled opcodes**, plus SNES Bridge and PSX system stubs ([docs/MARCO2_1_AOT_REPORT.md](docs/MARCO2_1_AOT_REPORT.md)) | **Done** |
 | **Marco 2.3** | First real `KOK` field frame rendered natively via RDP Ordering Table (`render_otag_rdp`), boot breadcrumbs, watchdog, semi-transparent `TILE` fade, and Option A bypass | **Done** |
 | **Marco 2.4** | Playable field loop in Crono's Room (`map_id = 0x0002`), N64 controller → SNES pad latch, texture decode cache (`93.3%` hit rate), RDP mode batching, and `psx_rd8` inline fast-path: **86.30 ms → 36.99 ms/frame (27.0 fps)** with 0-pixel static parity ([docs/MARCO2_4_PROFILE.md](docs/MARCO2_4_PROFILE.md)) | **Done** |
+| **Marco 2.5 (native field, WIP)** | `ct64_native`: the field runs as native recompiled code (no PSX/SNES emulation at runtime). PsyQ calls are mapped natively (OT, `LoadImage`/`StoreImage`/`MoveImage`, pad), VRAM is kept as a data image and each sprite is converted to CI4/CI8 for the RDP, stretched 256→320 px. Crono's room draws completely (~50 ms/frame on ares-64), including flat/gouraud polygons (`POLY_F3/F4/G3/G4`) and per-pixel semi-transparency. **Not done yet:** dialogue text, colour modulation, 15bpp pages, audio, FMV, save | **In progress** |
 | **Phase 3** | Full battle (`BTL`) and instant pause menu (`MENU`) | Pending |
 | **Phase 4** | Audio: `libdragon` mixer, PSX/SNES music & SFX + reverb | Pending |
 | **Phase 5** | FMVs: offline encoder + real-time N64 MPEG-1/ADPCM decoder + Theater | Pending |
@@ -41,7 +44,18 @@ Native Nintendo 64 port of **Chrono Trigger** (PlayStation / *Final Fantasy Chro
    ```bash
    make N64_INST=/path/to/pyrite64-sdk
    ```
-   On Windows MSYS2 with the default SDK path (`C:/msys64/pyrite64-sdk`), `make` can be invoked directly.
+   `N64_INST` defaults to `/opt/libdragon`.
+
+### Development flags (all off by default)
+
+For the native field target (`make ct64_native.z64`):
+
+- `FIELD_ONLY=1` — leaves the minigame overlays out (replaced by empty generated stubs, see `tools/gen_field_stubs.py`) to free RAM for the VRAM image. Dev-only.
+- `EXTRA_CFLAGS="-DCT_AUDIO_OFF"` — makes the AKAO sequencer tick return early while audio is not implemented.
+- `EXTRA_CFLAGS="-DCT_BOOT_FIELD"` — skips the opening FMV and enters the field (map `0x0002`) after the normal init, until the FMV exists on N64.
+- `CT_DIAG_OT`, `CT_DIAG_UNRES`, `CT_DIAG_CALLS` — opt-in call/primitive diagnostics.
+
+Testing and measurements use [ares-64](https://github.com/AXDOOMER/ares-64).
 
 ## 60 MiB Working Ceiling Budget (4 MiB Untouchable Reserve until Phase 7)
 

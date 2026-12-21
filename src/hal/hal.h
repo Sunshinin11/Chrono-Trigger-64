@@ -5,22 +5,23 @@
 #include <stdbool.h>
 
 /* PSX Pad button bitmask (matches libpad PadRead format) */
-#define PSX_PAD_SELECT   0x0001
-#define PSX_PAD_L3       0x0002
-#define PSX_PAD_R3       0x0004
-#define PSX_PAD_START    0x0008
-#define PSX_PAD_UP       0x0010
-#define PSX_PAD_RIGHT    0x0020
-#define PSX_PAD_DOWN     0x0040
-#define PSX_PAD_LEFT     0x0080
-#define PSX_PAD_L2       0x0100
-#define PSX_PAD_R2       0x0200
-#define PSX_PAD_L1       0x0400
-#define PSX_PAD_R1       0x0800
-#define PSX_PAD_TRIANGLE 0x1000
-#define PSX_PAD_CIRCLE   0x2000
-#define PSX_PAD_CROSS    0x4000
-#define PSX_PAD_SQUARE   0x8000
+/* PSX libpad PadRead() bit layout (active-high), verified against the oracle's PadRead stub */
+#define PSX_PAD_L2       0x0001
+#define PSX_PAD_R2       0x0002
+#define PSX_PAD_L1       0x0004
+#define PSX_PAD_R1       0x0008
+#define PSX_PAD_TRIANGLE 0x0010
+#define PSX_PAD_CIRCLE   0x0020
+#define PSX_PAD_CROSS    0x0040
+#define PSX_PAD_SQUARE   0x0080
+#define PSX_PAD_SELECT   0x0100
+#define PSX_PAD_L3       0x0200
+#define PSX_PAD_R3       0x0400
+#define PSX_PAD_START    0x0800
+#define PSX_PAD_UP       0x1000
+#define PSX_PAD_RIGHT    0x2000
+#define PSX_PAD_DOWN     0x4000
+#define PSX_PAD_LEFT     0x8000
 
 /* Blend / ABR modes (PSX GPU) */
 #define HAL_BLEND_NONE   0
@@ -55,10 +56,10 @@ void hal_gfx_set_disp_mask(int enable);
 uint32_t hal_vsync(int mode);
 
 /* Upload CLUT (BGR555 -> N64 RGBA5551) */
-void hal_gfx_load_clut(int cx, int cy, int w, int h, const uint16_t *bgr555_le);
+void hal_gfx_store_vram(int x, int y, int w, int h, uint8_t *dst_le);
+void hal_gfx_move_vram(int sx, int sy, int w, int h, int dx, int dy);
+void hal_gfx_load_vram(int x, int y, int w, int h, const uint8_t *src_le);
 
-/* Upload texture page region (PSX 4bpp/8bpp VRAM rect -> native N64 CI4/CI8) */
-void hal_gfx_load_texpage(int vx, int vy, int w_halfwords, int h, const uint8_t *src);
 
 /* Submit primitives directly (replaces ClearOTagR + AddPrim + DrawOTag) */
 void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
@@ -68,12 +69,16 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
 void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
                        uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order);
 
+/* Poligonos sem textura (F3/F4/G3/G4): n = 3 ou 4 vertices, cores por vertice (flat repete a mesma cor) */
+void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tpage, int semi_trans, int z_order);
+
 /* CD / DFS HAL (replaces SLUS cd_load / cd_wait_idle) */
 int hal_cd_load(const char *psx_path, void *dst, uint32_t max_bytes);
 int hal_cd_load_sectors(const char *psx_path, void *dst, int32_t nsect, int32_t off_sect);
 
 /* Pad HAL (replaces PSX PadRead) */
 uint32_t hal_pad_read(int port);
+uint16_t hal_pad_read_snes(void);
 
 /* Diagnostics */
 void hal_diag_update(uint32_t logic_us, uint32_t draw_us);

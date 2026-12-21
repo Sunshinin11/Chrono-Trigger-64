@@ -16,32 +16,16 @@ typedef struct {
 extern ct_regs_t g_ct_regs;
 
 /* Native memory regions (zero psx_ram, zero ^3 XOR) */
-extern uint8_t g_ct_slus_bin[0x30000];   /* 0x80034500..0x800644FF (rodata/data from SLUS) */
-extern uint8_t g_ct_stack[0x10000];      /* 0x801F0000..0x801FFFFF (native stack) */
+/* Memoria PSX (KSEG0, 2 MiB) em um bloco unico: WRAM do SNES = 0x80010000..0x8002FFFF; pilha em 0x801F0000.. */
+#define CT_RAM_SIZE 0x200000U
+extern uint8_t g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 extern uint8_t g_ct_scratch[0x400];      /* 0x1F800000..0x1F8003FF (SNES regs + scratchpad) */
+#define CT_WRAM_PTR (&g_ct_ram[0x10000])
 
 static inline uint8_t *ct_ptr(uint32_t addr) {
-    if (addr >= 0x8009FC00U && addr < 0x801EFC00U) {
-        return &g_ct.ovl_data[addr - 0x8009FC00U];
-    }
-    if (addr >= 0x80060000U && addr < 0x8009FC00U) {
-        return &g_ct.slus_data[addr - 0x80060000U];
-    }
-    if (addr >= 0x80010000U && addr < 0x80030000U) {
-        return &g_ct.wram[addr - 0x80010000U];
-    }
-    if (addr >= 0x80030000U && addr < 0x80034500U) {
-        return &g_ct.slus_low[addr - 0x80030000U];
-    }
-    if (addr >= 0x80034500U && addr < 0x80060000U) {
-        return &g_ct_slus_bin[addr - 0x80034500U];
-    }
-    if (addr >= 0x801F0000U && addr < 0x80200000U) {
-        return &g_ct_stack[addr - 0x801F0000U];
-    }
-    if (addr >= 0x1F800000U && addr < 0x1F800400U) {
-        return &g_ct_scratch[addr & 0x3FFU];
-    }
+    if (__builtin_expect((addr & 0xFFE00000U) == 0x80000000U, 1)) return &g_ct_ram[addr & 0x1FFFFFU];
+    uint32_t o = addr - 0x1F800000U;
+    if (o < 0x400U) return &g_ct_scratch[o];
     return NULL;
 }
 
@@ -53,12 +37,16 @@ static inline uint32_t ct_rd8(uint32_t addr) {
 
 static inline uint32_t ct_rd16(uint32_t addr) {
     const uint8_t *p = ct_ptr(addr);
-    return p ? ct_ld16_le(p) : 0;
+    if (!p) return 0;
+    if (!(addr & 1U)) { uint16_t v = *(const uint16_t *)p; return (uint16_t)((v >> 8) | (v << 8)); }
+    return ct_ld16_le(p);
 }
 
 static inline uint32_t ct_rd32(uint32_t addr) {
     const uint8_t *p = ct_ptr(addr);
-    return p ? ct_ld32_le(p) : 0;
+    if (!p) return 0;
+    if (!(addr & 3U)) return __builtin_bswap32(*(const uint32_t *)p);
+    return ct_ld32_le(p);
 }
 
 static inline void ct_wr8(uint32_t addr, uint8_t v) {
@@ -69,12 +57,16 @@ static inline void ct_wr8(uint32_t addr, uint8_t v) {
 
 static inline void ct_wr16(uint32_t addr, uint16_t v) {
     uint8_t *p = ct_ptr(addr);
-    if (p) ct_st16_le(p, v);
+    if (!p) return;
+    if (!(addr & 1U)) { *(uint16_t *)p = (uint16_t)((v >> 8) | (v << 8)); return; }
+    ct_st16_le(p, v);
 }
 
 static inline void ct_wr32(uint32_t addr, uint32_t v) {
     uint8_t *p = ct_ptr(addr);
-    if (p) ct_st32_le(p, v);
+    if (!p) return;
+    if (!(addr & 3U)) { *(uint32_t *)p = __builtin_bswap32(v); return; }
+    ct_st32_le(p, v);
 }
 
 static inline uint32_t ct_lwl(uint32_t cur, uint32_t addr) {
@@ -128,6 +120,7 @@ void ct_native_call(uint32_t addr);
 void ct_unresolved_call(uint32_t addr);
 void ct_native_init(void);
 void ct_native_boot_kok_field(void);
+void ct_dev_enter_field(void);
 
 /* jmpbuf support for setjmp/longjmp in KOK */
 typedef struct {

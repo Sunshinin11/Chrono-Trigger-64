@@ -7,22 +7,22 @@ Every function in the native port must map 1:1 to a PSX address below (with `/* 
 
 | Module | Format | Base..End | Functions | Instructions | Role |
 |---|---|---|---:|---:|---|
-| `SLUS_013.63` | PSX-EXE | `0x80035E90..0x800587E8` | 928 | 34,129 | Core kernel, SNES bridge, CD/GPU/SPU/Pad wrappers, main loop |
+| `SLUS_013.63` | PSX-EXE | `0x80035E90..0x800587E8` | 765 | 34,138 | Core kernel, SNES bridge, CD/GPU/SPU/Pad wrappers, main loop |
 | `KOK.BIN` | LZ16 (524 KiB) | `0x800A0604..0x80110564` | 1248 | 114,619 | Field engine, maps, actors, event VM |
-| `KAZ.BIN` | Raw (698 KiB) | `0x800A1790..0x800B28F4` | 727 | 17,497 | World map (overworld) |
+| `KAZ.BIN` | LZ16 (445 KiB) | `0x8009FF18..0x800DA328` | 778 | 59,631 | World map (overworld) |
 | `BTL.BIN` | LZ16 (715 KiB) | `0x800A1474..0x8014C124` | 1987 | 174,621 | ATB battle engine |
-| `MENU.BIN` | Raw (634 KiB) | `0x800A0E40..0x800BA5AC` | 1042 | 26,075 | Pause, items, equip, techs, status, config |
-| `MINIGAME.BIN` | Raw (522 KiB) | `0x00000000..0x00000000` | 0 | 0 | Title screen, New Game/Continue, naming |
+| `MENU.BIN` | LZ16 (333 KiB) | `0x800A0488..0x800DD078` | 959 | 62,146 | Pause, items, equip, techs, status, config |
+| `MINIGAME.BIN` | LZ16 (371 KiB) | `0x8009FEB8..0x800D41C0` | 619 | 53,296 | Title screen, New Game/Continue, naming |
 | `MOVIE.BIN` | Raw (4 KiB) | `0x8009FDE4..0x800A0DC4` | 11 | 1,014 | FMV STR player |
 | `MC_READ.BIN` | Raw (57 KiB) | `0x800A1360..0x800ABA1C` | 188 | 10,516 | Memory Card load UI |
 | `MC_WRITE.BIN` | Raw (61 KiB) | `0x800A19C4..0x800AC870` | 188 | 11,070 | Memory Card save UI |
 | `MC_SYSTM.BIN` | Raw (45 KiB) | `0x800A1330..0x800A95D4` | 180 | 8,271 | Memory Card system check/format |
-| `K_NEW3.BIN` | Raw (180 KiB) | `0x00000000..0x00000000` | 0 | 0 | Opening / New Game / Chrono Trigger intro |
+| `K_NEW3.BIN` | Raw (180 KiB) | `0x00000000..0x00000000` | 0 | 0 | UNIDENTIFIED: not LZ16, header u32 0x7FFF1065, no code discovered (role unverified) |
 | `OMAKE.BIN` | Raw (252 KiB) | `0x800AE188..0x800C6864` | 471 | 24,853 | Extras (Theater, Art, Music, Dojo, Bestiary, etc.) |
 | `STAFF.BIN` | Raw (263 KiB) | `0x8009FD50..0x800A0DAC` | 22 | 1,047 | End credits / Staff roll |
 | `SYSDEMO.BIN` | Raw (49 KiB) | `0x800A17D0..0x800AB44C` | 176 | 9,817 | Attract / system demo |
 | `WARP.BIN` | Raw (188 KiB) | `0x8009FC20..0x800A8B80` | 96 | 9,176 | Time warp / gate sequence |
-| **TOTAL** | — | — | **7264** | **442,705** | Full game |
+| **TOTAL** | — | — | **7688** | **574,215** | Full game |
 
 ## 2. `KOK.BIN` Field Engine Entry & Reachability (`0x800BEA34`)
 

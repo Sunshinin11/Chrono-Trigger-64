@@ -491,10 +491,10 @@ def emit_overlay(name, bin_path, out_c, out_h, base_addr=0x8009FC00, extra_seeds
 
 def main():
     ap = argparse.ArgumentParser(description="Translate Chrono Trigger PSX overlays to C.")
-    ap.add_argument("--out", default=r"build\generated", help="Output directory")
+    ap.add_argument("--out", default="build/generated", help="Output directory")
     args = ap.parse_args()
 
-    with open(r"build\extracted\SLUS_013.63", "rb") as f:
+    with open("build/extracted/SLUS_013.63", "rb") as f:
         slus_core = f.read()[0x800 : 0x800 + 0x13B00]
 
     # Collect SLUS -> overlay JAL targets AND overlay -> SLUS JAL targets as seeds
@@ -509,10 +509,10 @@ def main():
 
     ovl_slus_seeds = {0x80035E98, 0x80035F54}
     for ovl_path in (
-        r"build\extracted\GAME1\KOK.BIN",
-        r"build\extracted\GAME1\KAZ.BIN",
-        r"build\extracted\GAME1\BTL.BIN",
-        r"build\extracted\GAME1\MENU.BIN",
+        "build/extracted/GAME1/KOK.BIN",
+        "build/extracted/GAME1/KAZ.BIN",
+        "build/extracted/GAME1/BTL.BIN",
+        "build/extracted/GAME1/MENU.BIN",
     ):
         with open(ovl_path, "rb") as f:
             ovl_code = lz16_decompress(f.read())
@@ -528,29 +528,29 @@ def main():
                 os.path.join(args.out, "slus_aot.c"), os.path.join(args.out, "slus_aot.h"),
                 base_addr=0x80034500, extra_seeds=ovl_slus_seeds)
 
-    kok_info = emit_overlay("kok", r"build\extracted\GAME1\KOK.BIN",
+    kok_info = emit_overlay("kok", "build/extracted/GAME1/KOK.BIN",
                  os.path.join(args.out, "kok_aot.c"), os.path.join(args.out, "kok_aot.h"),
                  extra_seeds=slus_ovl_seeds)
-    kaz_info = emit_overlay("kaz", r"build\extracted\GAME1\KAZ.BIN",
+    kaz_info = emit_overlay("kaz", "build/extracted/GAME1/KAZ.BIN",
                  os.path.join(args.out, "kaz_aot.c"), os.path.join(args.out, "kaz_aot.h"),
                  extra_seeds=slus_ovl_seeds)
-    btl_info = emit_overlay("btl", r"build\extracted\GAME1\BTL.BIN",
+    btl_info = emit_overlay("btl", "build/extracted/GAME1/BTL.BIN",
                  os.path.join(args.out, "btl_aot.c"), os.path.join(args.out, "btl_aot.h"),
                  extra_seeds=slus_ovl_seeds)
-    menu_info = emit_overlay("menu", r"build\extracted\GAME1\MENU.BIN",
+    menu_info = emit_overlay("menu", "build/extracted/GAME1/MENU.BIN",
                  os.path.join(args.out, "menu_aot.c"), os.path.join(args.out, "menu_aot.h"),
                  extra_seeds=slus_ovl_seeds)
-    minigame_info = emit_overlay("minigame", r"build\extracted\GAME2\MINIGAME.BIN",
+    minigame_info = emit_overlay("minigame", "build/extracted/GAME2/MINIGAME.BIN",
                  os.path.join(args.out, "minigame_aot.c"), os.path.join(args.out, "minigame_aot.h"),
                  extra_seeds=slus_ovl_seeds)
 
-    with open(r"build\extracted\GAME2\MOVIE.BIN", "rb") as f:
+    with open("build/extracted/GAME2/MOVIE.BIN", "rb") as f:
         movie_raw = f.read()
     movie_info = emit_binary("movie", movie_raw,
                  os.path.join(args.out, "movie_aot.c"), os.path.join(args.out, "movie_aot.h"),
                  base_addr=0x8009FC00)
 
-    with open(r"build\extracted\GAME2\MC_READ.BIN", "rb") as f:
+    with open("build/extracted/GAME2/MC_READ.BIN", "rb") as f:
         mc_read_raw = f.read()
     mcread_info = emit_binary("mc_read", mc_read_raw,
                  os.path.join(args.out, "mc_read_aot.c"), os.path.join(args.out, "mc_read_aot.h"),
@@ -628,7 +628,7 @@ def main():
         md.append(f"| `0x{addr:08X}` | {cnt} | {label} | {st} |")
 
     os.makedirs("docs", exist_ok=True)
-    with open(r"docs\MARCO2_1_AOT_REPORT.md", "w", encoding="utf-8") as rf:
+    with open("docs/MARCO2_1_AOT_REPORT.md", "w", encoding="utf-8") as rf:
         rf.write("\n".join(md) + "\n")
     print("Wrote docs/MARCO2_1_AOT_REPORT.md")
 

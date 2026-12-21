@@ -87,9 +87,9 @@ def extract_raw_str(f, files, iso_path, out_path, max_sectors=None):
 
 def main():
     ap = argparse.ArgumentParser(description="Extract Chrono Trigger PSX (SLUS-01363) assets locally.")
-    ap.add_argument("--bin", default=r"ROM\Final Fantasy Chronicles - Chrono Trigger (USA) (Rev 1).bin",
+    ap.add_argument("--bin", default="ROM/Final Fantasy Chronicles - Chrono Trigger (USA) (Rev 1).bin",
                     help="Path to Track 01 .bin disc image")
-    ap.add_argument("--out", default=r"build\extracted", help="Output directory for extracted assets")
+    ap.add_argument("--out", default="build/extracted", help="Output directory for extracted assets")
     args = ap.parse_args()
 
     if not os.path.isfile(args.bin):

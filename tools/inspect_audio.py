@@ -6,7 +6,8 @@ import subprocess
 VB_PATH = r"build\extracted\SND\CHRONO.VB"
 BGM_PATH = r"build\extracted\SND\CROBGM.BIN"
 OUT_DIR = r"build\extracted\SND\vag_test"
-AUDIOCONV = r"C:\msys64\pyrite64-sdk\bin\audioconv64.exe"
+import os
+AUDIOCONV = os.path.join(os.environ.get("N64_INST", "/opt/libdragon"), "bin", "audioconv64")
 
 # PSX SPU ADPCM filter coefficients
 K0 = [0.0, 60.0/64.0, 115.0/64.0, 98.0/64.0, 122.0/64.0]

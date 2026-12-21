@@ -28,3 +28,11 @@ out/
 *.sav
 *.ram
 __pycache__/
+
+# Dados extraidos do disco, saidas de teste e uploads (NUNCA commitar)
+ex/
+run/
+_upload/
+*.zst
+*.png
+*.exe

@@ -14,25 +14,39 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from mips2c import KNOWN_SLUS_STUBS, OVERRIDDEN_SLUS_FUNCS, discover_functions, lz16_decompress, s16
 
-# SNES bridge functions in SLUS that are inlined at call sites for 60 fps
-INLINED_SNES_HELPERS = {
-    0x8003A610: "ct_wr16(r[4], (uint16_t)(ct_rd8(r[5]) | (ct_rd8(r[5] + 1) << 8)));",
-    0x8003A6A4: "ct_wr8(r[5], (uint8_t)r[4]); ct_wr8(r[5] + 1, (uint8_t)(r[4] >> 8));",
-    0x8003A730: "{ uint16_t _v = (uint16_t)((ct_rd8(r[4]) | (ct_rd8(r[4] + 1) << 8)) + 1); ct_wr8(r[4], (uint8_t)_v); ct_wr8(r[4] + 1, (uint8_t)(_v >> 8)); }",
-    0x8003A778: "ct_snes_sec();",
-    0x8003A794: "ct_snes_clc();",
-    0x8003B150: "ct_snes_cmp8((uint8_t)ct_rd8(r[4]), (uint8_t)r[5]);",
-}
+# No call-site inlining: the lifted SNES-bridge helpers also leave results in v0/v1 that
+# callers may read, so inlining them is only valid after a per-helper equivalence proof.
+INLINED_SNES_HELPERS = {}
 
-NATIVE_HAL_TARGETS = set(KNOWN_SLUS_STUBS.keys()) | OVERRIDDEN_SLUS_FUNCS | {
-    0x80051614, 0x80053030, 0x80055DAC, 0x80055E6C, 0x80055EAC,
-    0x80055EEC, 0x80055F0C, 0x80055FDC, 0x8005600C, 0x8005607C,
-    0x800560BC, 0x800561DC, 0x80053E54, 0x800557E4, 0x800558D0,
-    # PSX SPU / AKAO audio driver (replaced by N64 mixer in Audio phase)
-    0x80040ED4, 0x8003FD90, 0x800410B4,
-    # Boot mode 255/253 (MOVIE/STAFF) & ROGO splash -> redirect to KOK field for 60fps proof
-    0x80036714, 0x80036460, 0x80039238,
-}
+# Overlay modules generated natively: (name, disc file, LZ16?, number of C parts, enum id)
+OVERLAYS = [
+    ("kok",      "build/extracted/GAME1/KOK.BIN",      True,  8, "CT_OVL_KOK"),
+    ("minigame", "build/extracted/GAME2/MINIGAME.BIN", True,  4, "CT_OVL_MINIGAME"),
+    ("movie",    "build/extracted/GAME2/MOVIE.BIN",    False, 1, "CT_OVL_MOVIE"),
+    ("mc_read",  "build/extracted/GAME2/MC_READ.BIN",  False, 1, "CT_OVL_MC_READ"),
+]
+# Every overlay on disc is scanned for JAL targets into SLUS, so the SLUS function set is complete.
+SCAN_OVERLAYS = [
+    ("build/extracted/GAME1/KOK.BIN", True), ("build/extracted/GAME1/KAZ.BIN", True),
+    ("build/extracted/GAME1/BTL.BIN", True), ("build/extracted/GAME1/MENU.BIN", True),
+    ("build/extracted/GAME2/MINIGAME.BIN", True), ("build/extracted/GAME2/MOVIE.BIN", False),
+    ("build/extracted/GAME2/MC_READ.BIN", False),
+]
+
+# Hardware/BIOS layer replaced by hal_psyq.c: everything above the lifted game core
+# (0x80047F30 and up = PsyQ libgpu/libcd/libspu/libpad/libc/BIOS) plus the CD/frame
+# functions the oracle runtime overrides. Lifted game code (0x80035E90..0x80047F2F) is never
+# a HAL target: it is called directly.
+HAL_RANGE_START = 0x80047F30
+HAL_OVERRIDES = {0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74, 0x8003FE08, 0x8003FE10}
+
+
+class _HalSet:
+    def __contains__(self, a):
+        return a >= HAL_RANGE_START or a in HAL_OVERRIDES
+
+
+NATIVE_HAL_TARGETS = _HalSet()
 
 
 def translate_insn_native(insn, pc):
@@ -140,7 +154,7 @@ def translate_insn_native(insn, pc):
     return f"/* unhandled OP 0x{op:02X} @ 0x{pc:08X} */", None
 
 
-def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None):
+def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None, parts=1):
     funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
     func_set = {s for s, _ in funcs}
 
@@ -192,7 +206,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     lines_c = [
         f"/* Auto-generated native C from {name.upper()} (zero psx_ram/psx_vram/DSO) */",
         f'#include "{os.path.basename(out_h)}"',
-        '#include "slus_native.h"' if name != "slus" else '#include "kok_native.h"',
+        '#include "slus_native.h"' if name != "slus" else "",
         "",
     ]
 
@@ -201,6 +215,10 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         lines_c.append(f"void {name}_fn_{f_start:08X}(void) {{")
         lines_c.append("    uint32_t * const r = g_ct_regs.r;")
         lines_c.append("    r[0] = 0;")
+        if name == "slus" and f_start == 0x80046754:
+            lines_c.append("#ifdef CT_AUDIO_OFF")
+            lines_c.append("    return; /* tick do sequenciador AKAO: audio so na fase 4 */")
+            lines_c.append("#endif")
 
         labels = {p for p in rdata_ptrs if f_start <= p < f_end}
         i_s = (f_start - base_addr) // 4
@@ -223,6 +241,11 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
             pc = base_addr + i * 4
             if pc in labels:
                 lines_c.append(f"L_{pc:08X}:;")
+                if pc == 0x80036280:
+                    # Cabeça do despachante de modos do SLUS. Entrada direta de desenvolvimento no campo.
+                    lines_c.append("#ifdef CT_BOOT_FIELD")
+                    lines_c.append("    ct_dev_enter_field();")
+                    lines_c.append("#endif")
             insn = struct.unpack_from("<I", code, i * 4)[0]
             stmt, ctrl = translate_insn_native(insn, pc)
 
@@ -296,13 +319,14 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     os.makedirs(os.path.dirname(out_c), exist_ok=True)
     write_if_changed(out_h, "\n".join(lines_h))
 
-    if name == "kok":
-        # Split KOK into 8 parallel compilation units so make -j8 compiles in ~5s
+    if parts > 1:
+        # Split into parallel compilation units
         hdr_lines = lines_c[:4]
-        fn_blocks = "\n".join(lines_c[4:]).split("/* KOK ")
-        fn_blocks = ["/* KOK " + b for b in fn_blocks if b.strip()]
-        chunk = (len(fn_blocks) + 7) // 8
-        for k in range(8):
+        tag = f"/* {name.upper()} "
+        fn_blocks = "\n".join(lines_c[4:]).split(tag)
+        fn_blocks = [tag + b for b in fn_blocks if b.strip()]
+        chunk = (len(fn_blocks) + parts - 1) // parts
+        for k in range(parts):
             part_path = out_c.replace(".c", f"_{k}.c")
             part_blocks = fn_blocks[k * chunk : (k + 1) * chunk]
             write_if_changed(part_path, "\n".join(hdr_lines) + "\n" + "\n".join(part_blocks))
@@ -311,79 +335,92 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     return funcs
 
 
+def _load(path, lz):
+    with open(path, "rb") as f:
+        raw = f.read()
+    return lz16_decompress(raw) if lz else raw
+
+
+def _scan_jal(code, base):
+    out = set()
+    for i in range(len(code) // 4):
+        insn = struct.unpack_from("<I", code, i * 4)[0]
+        if ((insn >> 26) & 0x3F) in (0x02, 0x03):
+            pc = base + i * 4
+            out.add((pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2))
+    return out
+
+
+def _write_if_changed(path, text):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as rf:
+            if rf.read() == text:
+                return
+    with open(path, "w", encoding="utf-8") as wf:
+        wf.write(text)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=r"build\generated")
+    ap.add_argument("--out", default="build/generated")
     args = ap.parse_args()
 
-    with open(r"build\extracted\SLUS_013.63", "rb") as f:
+    with open("build/extracted/SLUS_013.63", "rb") as f:
         slus_core = f.read()[0x800 : 0x800 + 0x13B00]
-    with open(r"build\extracted\GAME1\KOK.BIN", "rb") as f:
-        kok_code = lz16_decompress(f.read())
 
-    # Collect seeds
-    slus_seeds = {0x80035E98, 0x80035F54, 0x800363B8}
-    kok_seeds = {0x8010D894, 0x800BEA34}
-    for i in range(len(slus_core) // 4):
-        insn = struct.unpack_from("<I", slus_core, i * 4)[0]
-        if ((insn >> 26) & 0x3F) in (0x02, 0x03):
-            pc = 0x80034500 + i * 4
-            tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
-            if 0x8009FC00 <= tgt <= 0x80120000:
-                kok_seeds.add(tgt)
-    for i in range(len(kok_code) // 4):
-        insn = struct.unpack_from("<I", kok_code, i * 4)[0]
-        if ((insn >> 26) & 0x3F) in (0x02, 0x03):
-            pc = 0x8009FC00 + i * 4
-            tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
-            if 0x80035E90 <= tgt < 0x80048000:
-                slus_seeds.add(tgt)
+    # Seeds: SLUS -> overlay entry points, and every overlay -> SLUS target
+    ovl_seeds = {t for t in _scan_jal(slus_core, 0x80034500) if 0x8009FC00 <= t <= 0x80120000}
+    slus_seeds = {0x80035E98, 0x80035F54}
+    for path, lz in SCAN_OVERLAYS:
+        for t in _scan_jal(_load(path, lz), 0x8009FC00):
+            if 0x80035E90 <= t < HAL_RANGE_START:
+                slus_seeds.add(t)
 
     slus_funcs_list, _, _ = discover_functions(slus_core, 0x80034500, extra_seeds=slus_seeds)
-    kok_funcs_list, _, _ = discover_functions(kok_code, 0x8009FC00, extra_seeds=kok_seeds)
+    # Only SLUS addresses are globally unique; overlays all load at 0x8009FC00.
+    all_known = {s: "slus" for s, _ in slus_funcs_list}
 
-    all_known = {}
-    for s, _ in slus_funcs_list:
-        all_known[s] = "slus"
-    for s, _ in kok_funcs_list:
-        all_known[s] = "kok"
-
-    slus_funcs = emit_native_module(
+    mods = {}
+    mods["slus"] = emit_native_module(
         "slus", slus_core, 0x80034500,
-        os.path.join(args.out, "slus_native.c"),
-        os.path.join(args.out, "slus_native.h"),
-        all_known, extra_seeds=slus_seeds,
-    )
-    kok_funcs = emit_native_module(
-        "kok", kok_code, 0x8009FC00,
-        os.path.join(args.out, "kok_native.c"),
-        os.path.join(args.out, "kok_native.h"),
-        all_known, extra_seeds=kok_seeds,
-    )
+        os.path.join(args.out, "slus_native.c"), os.path.join(args.out, "slus_native.h"),
+        all_known, extra_seeds=slus_seeds)
 
-    # Emit indirect dispatch switch (replaces hash table for JALR)
-    disp_lines = [
-        "/* Auto-generated indirect JALR dispatch for native SLUS+KOK */",
-        '#include "slus_native.h"',
-        '#include "kok_native.h"',
-        "",
-        "void ct_indirect_dispatch(uint32_t addr) {",
-        "    switch (addr) {",
-    ]
-    for s, _ in slus_funcs:
-        if s not in NATIVE_HAL_TARGETS and s not in INLINED_SNES_HELPERS:
-            disp_lines.append(f"        case 0x{s:08X}U: slus_fn_{s:08X}(); return;")
-    for s, _ in kok_funcs:
-        disp_lines.append(f"        case 0x{s:08X}U: kok_fn_{s:08X}(); return;")
-    disp_lines += [
-        "        default: ct_unresolved_call(addr); return;",
-        "    }",
-        "}",
-    ]
-    with open(os.path.join(args.out, "ct_indirect_dispatch.c"), "w", encoding="utf-8") as f:
-        f.write("\n".join(disp_lines) + "\n")
+    for name, path, lz, parts, _enum in OVERLAYS:
+        code = _load(path, lz)
+        mods[name] = emit_native_module(
+            name, code, 0x8009FC00,
+            os.path.join(args.out, f"{name}_native.c"), os.path.join(args.out, f"{name}_native.h"),
+            all_known, extra_seeds=ovl_seeds, parts=parts)
 
-    print(f"Generated native C: SLUS={len(slus_funcs)} funcs, KOK={len(kok_funcs)} funcs")
+    # Indirect (JALR / cross-module) dispatch: SLUS by address, overlays by active overlay id.
+    L = ["/* Auto-generated indirect dispatch (no hash table, no address-space emulation) */",
+         '#include "slus_native.h"']
+    for name, *_ in OVERLAYS:
+        L.append(f'#include "{name}_native.h"')
+    L.append("")
+    for name, _p, _lz, _parts, enum in OVERLAYS:
+        L.append(f"static void dispatch_{name}(uint32_t addr) {{")
+        L.append("    switch (addr) {")
+        for s, _ in mods[name]:
+            L.append(f"        case 0x{s:08X}U: {name}_fn_{s:08X}(); return;")
+        L += ["        default: ct_unresolved_call(addr); return;", "    }", "}", ""]
+    L.append("void ct_indirect_dispatch(uint32_t addr) {")
+    L.append("    if (addr < 0x8009FC00U) {")
+    L.append("        switch (addr) {")
+    for s, _ in mods["slus"]:
+        if s not in NATIVE_HAL_TARGETS:
+            L.append(f"            case 0x{s:08X}U: slus_fn_{s:08X}(); return;")
+    L += ["            default: ct_unresolved_call(addr); return;", "        }", "    }",
+          "    switch (g_ct_active_ovl) {"]
+    for name, _p, _lz, _parts, enum in OVERLAYS:
+        L.append(f"        case {enum}: dispatch_{name}(addr); return;")
+    L += ["        default: ct_unresolved_call(addr); return;", "    }", "}"]
+    os.makedirs(args.out, exist_ok=True)
+    _write_if_changed(os.path.join(args.out, "ct_indirect_dispatch.c"), "\n".join(L) + "\n")
+
+    summary = ", ".join(f"{n}={len(f)}" for n, f in mods.items())
+    print(f"Generated native C: {summary} funcs")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from mips2c import KNOWN_SLUS_STUBS, discover_functions, lz16_decompress
 
 
 def load_slus_core():
-    path = r"build\extracted\SLUS_013.63"
+    path = "build/extracted/SLUS_013.63"
     with open(path, "rb") as f:
         raw = f.read()
     # PSX-EXE header is 0x800 bytes; text_start = 0x80034500
@@ -29,8 +29,9 @@ def load_overlay(path):
         raw = f.read()
     if len(raw) >= 4:
         out_size = struct.unpack_from("<I", raw, 0)[0]
-        # LZ16 compressed overlays have out_size > len(raw) and < 2 MiB
-        if len(raw) < out_size < 0x200000:
+        # LZ16 overlay: header u32 is the decompressed size and decoding must reproduce it
+        # exactly. Tiny headers (< 64 KiB) are code words of raw overlays, not sizes.
+        if 0x10000 <= out_size < 0x400000:
             try:
                 dec = lz16_decompress(raw)
                 if len(dec) == out_size:
@@ -93,20 +94,20 @@ def main():
                 slus_ovl_seeds.add(tgt)
 
     overlays = [
-        ("KOK.BIN", r"build\extracted\GAME1\KOK.BIN", "Field engine, maps, actors, event VM"),
-        ("KAZ.BIN", r"build\extracted\GAME1\KAZ.BIN", "World map (overworld)"),
-        ("BTL.BIN", r"build\extracted\GAME1\BTL.BIN", "ATB battle engine"),
-        ("MENU.BIN", r"build\extracted\GAME1\MENU.BIN", "Pause, items, equip, techs, status, config"),
-        ("MINIGAME.BIN", r"build\extracted\GAME2\MINIGAME.BIN", "Title screen, New Game/Continue, naming"),
-        ("MOVIE.BIN", r"build\extracted\GAME2\MOVIE.BIN", "FMV STR player"),
-        ("MC_READ.BIN", r"build\extracted\GAME2\MC_READ.BIN", "Memory Card load UI"),
-        ("MC_WRITE.BIN", r"build\extracted\GAME2\MC_WRITE.BIN", "Memory Card save UI"),
-        ("MC_SYSTM.BIN", r"build\extracted\GAME2\MC_SYSTM.BIN", "Memory Card system check/format"),
-        ("K_NEW3.BIN", r"build\extracted\GAME1\K_NEW3.BIN", "Opening / New Game / Chrono Trigger intro"),
-        ("OMAKE.BIN", r"build\extracted\GAME2\OMAKE.BIN", "Extras (Theater, Art, Music, Dojo, Bestiary, etc.)"),
-        ("STAFF.BIN", r"build\extracted\GAME2\STAFF.BIN", "End credits / Staff roll"),
-        ("SYSDEMO.BIN", r"build\extracted\GAME2\SYSDEMO.BIN", "Attract / system demo"),
-        ("WARP.BIN", r"build\extracted\GAME2\WARP.BIN", "Time warp / gate sequence"),
+        ("KOK.BIN", "build/extracted/GAME1/KOK.BIN", "Field engine, maps, actors, event VM"),
+        ("KAZ.BIN", "build/extracted/GAME1/KAZ.BIN", "World map (overworld)"),
+        ("BTL.BIN", "build/extracted/GAME1/BTL.BIN", "ATB battle engine"),
+        ("MENU.BIN", "build/extracted/GAME1/MENU.BIN", "Pause, items, equip, techs, status, config"),
+        ("MINIGAME.BIN", "build/extracted/GAME2/MINIGAME.BIN", "Title screen, New Game/Continue, naming"),
+        ("MOVIE.BIN", "build/extracted/GAME2/MOVIE.BIN", "FMV STR player"),
+        ("MC_READ.BIN", "build/extracted/GAME2/MC_READ.BIN", "Memory Card load UI"),
+        ("MC_WRITE.BIN", "build/extracted/GAME2/MC_WRITE.BIN", "Memory Card save UI"),
+        ("MC_SYSTM.BIN", "build/extracted/GAME2/MC_SYSTM.BIN", "Memory Card system check/format"),
+        ("K_NEW3.BIN", "build/extracted/GAME1/K_NEW3.BIN", "UNIDENTIFIED: not LZ16, header u32 0x7FFF1065, no code discovered (role unverified)"),
+        ("OMAKE.BIN", "build/extracted/GAME2/OMAKE.BIN", "Extras (Theater, Art, Music, Dojo, Bestiary, etc.)"),
+        ("STAFF.BIN", "build/extracted/GAME2/STAFF.BIN", "End credits / Staff roll"),
+        ("SYSDEMO.BIN", "build/extracted/GAME2/SYSDEMO.BIN", "Attract / system demo"),
+        ("WARP.BIN", "build/extracted/GAME2/WARP.BIN", "Time warp / gate sequence"),
     ]
 
     ovl_slus_seeds = set()
@@ -232,7 +233,7 @@ def main():
         lines.append(f"| `0x{addr:08X}` | {cnt} | {label} | — |")
 
     os.makedirs("docs", exist_ok=True)
-    out_path = r"docs\PORT_FUNCTION_INVENTORY.md"
+    out_path = "docs/PORT_FUNCTION_INVENTORY.md"
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print(f"Wrote {out_path}: {total_funcs} functions, {total_insns:,} insns across 15 modules.")
