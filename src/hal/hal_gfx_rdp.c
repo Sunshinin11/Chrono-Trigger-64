@@ -1,3 +1,6 @@
+#ifndef CT_TEX_GENERIC
+#define CT_TEX_GENERIC 0   /* 1 = usa rdpq_tex_upload da libdragon (referencia para comparar pixels) */
+#endif
 #include "hal.h"
 #include "../ct_state.h"
 #include <libdragon.h>
@@ -66,7 +69,7 @@ static uint32_t  s_pool_off;
 typedef struct { uint64_t key; uint32_t gen; uint32_t frame; } tc_entry_t;
 static uint32_t s_tc_frame = 1;
 #ifdef CT_DIAG_RDP
-static uint32_t g_nfill, g_tfill, g_trect;
+static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr;
 #define DIAG_NF g_nfill++
 #define DIAG_T(v) uint32_t v = TICKS_READ()
 #define DIAG_ACC(acc, v) (acc += TICKS_READ() - (v))
@@ -366,6 +369,9 @@ void hal_gfx_end_frame(void) {
         return;
     }
 
+#ifdef CT_DIAG_RDP
+    uint32_t t_loop0 = TICKS_READ();
+#endif
     rdpq_clear(RGBA32(s_clear_r, s_clear_g, s_clear_b, 255));
 
     int cur_clut_idx = -1; uint16_t cur_clut_gen = 0;
@@ -610,12 +616,30 @@ void hal_gfx_end_frame(void) {
                 DIAG_ACC(g_tfill, t_a);
                 DIAG_T(t_b);
                 if (need_fill || buf != last_buf || tw != last_tw || th != last_th || mode != last_mode) {
-                    surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
-                    rdpq_tex_upload(TILE0, &surf, NULL);
+                    DIAG_T(t_u);
+                    int bw = mode ? tw : (tw >> 1);
+                    if (!CT_TEX_GENERIC && bw == stride && stride <= 80 && stride * th <= 2048) {
+                        /* caminho enxuto = o mesmo que texload_block_{4,8}bpp da libdragon, sem a camada generica */
+                        uint32_t nt = (uint32_t)tw * th;
+                        rdpq_set_texture_image_raw(0, PhysicalAddr(buf), FMT_RGBA16, mode ? (tw >> 1) : (tw >> 2), th);
+                        rdpq_set_tile(TILE1, FMT_RGBA16, 0, 0, NULL);
+                        rdpq_set_tile(TILE0, mode ? FMT_CI8 : FMT_CI4, 0, stride, NULL);
+                        rdpq_load_block(TILE1, 0, 0, mode ? (nt >> 1) : (nt >> 2), stride);
+                        rdpq_set_tile_size_fx(TILE0, 0, 0, tw * 4, th * 4);
+                    } else {
+                        surface_t surf = surface_make(buf, mode ? FMT_CI8 : FMT_CI4, tw, th, stride);
+                        rdpq_tex_upload(TILE0, &surf, NULL);
+                    }
+#ifdef CT_DIAG_RDP
+                    g_tup += TICKS_READ() - t_u; g_nup++;
+#endif
                     last_buf = need_fill ? NULL : buf; last_tw = tw; last_th = th; last_mode = mode;
                 }
                 rdpq_texture_rectangle_scaled(TILE0, (p->x + tx) * HAL_XSCALE, p->y + ty, (p->x + tx + tw) * HAL_XSCALE, p->y + ty + th, 0, 0, tw, th);
                 DIAG_ACC(g_trect, t_b);
+#ifdef CT_DIAG_RDP
+                g_ntr++;
+#endif
             }
         }
         }
@@ -636,7 +660,7 @@ void hal_gfx_end_frame(void) {
     }
 
 #ifdef CT_DIAG_RDP
-    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] %lu us prims=%d fills=%lu tfill=%lu us trect=%lu us\n", (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47)); } g_nfill = g_tfill = g_trect = 0;
+    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = 0;
 #else
     rspq_wait();
 #endif
