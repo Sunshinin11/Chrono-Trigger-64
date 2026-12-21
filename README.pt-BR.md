@@ -79,3 +79,4 @@ Cutscenes: rode `python3 tools/convert_fmv.py` (precisa de `ffmpeg` e `audioconv
 ## Orçamento de ROM
 
 Veja o detalhamento (tabela de 60 MiB, mapa de chamadas do PSX e layout da RAM de 8 MB) em [docs/PHASE0_AUDIT.md](docs/PHASE0_AUDIT.md).
+- Os 9 destinos PsyQ não resolvidos agora têm implementação nativa em `ct_native_call`, cada um com o endereço de origem no SLUS: faixa/offset de exibição do GPU (0x8004A52C, 0x8004A8CC), estado da fila de CD (0x8004B958), volume e bits de mix CD/EXT do SPU (0x80057B0C, 0x80057BCC → SPUCNT/registradores); o init de hardware de GPU/CD (0x8004A8FC, 0x8005124C, 0x80050FC8, 0x8004B4CC) é substituído no ponto da chamada (DFS/RDP), não ignorado em silêncio.

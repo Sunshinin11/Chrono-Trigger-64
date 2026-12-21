@@ -142,7 +142,7 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                   (unsigned)(ct_rd32(cur+12)&0xFF),(unsigned)((ct_rd32(cur+12)>>8)&0xFF),(unsigned)(ct_rd32(cur+20)&0xFF),(unsigned)((ct_rd32(cur+20)>>8)&0xFF),(unsigned)(ct_rd32(cur+28)&0xFF),(unsigned)((ct_rd32(cur+28)>>8)&0xFF),(unsigned)(ct_rd32(cur+36)&0xFF),(unsigned)((ct_rd32(cur+36)>>8)&0xFF)); } }
 #endif
 #ifdef CT_DIAG_STK
-            if (code == 0x2F && g_stk_lo == 0xFFFFFFFFu) { g_stk_lo = cur & 0x1FFFFFFFu | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
+            if (code == 0x2F && g_stk_lo == 0xFFFFFFFFu) { g_stk_lo = (cur & 0x1FFFFFFFu) | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
 #endif
             uint8_t r = (uint8_t)(code_w & 0xFF);
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
@@ -826,6 +826,67 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
+        /* ---- PsyQ que antes caia em ct_unresolved_call (so log): agora traduzidos (agente 1) ---- */
+        case 0x8004A52CU: { /* origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 */
+            uint32_t b = ct_rd32(0x800597C4U);
+            ct_wr16(b + 384U, (uint16_t)(r[4] & 0x7FFFU));
+            ct_wr16(b + 386U, (uint16_t)(r[5] & 0x7FFFU));
+            break;
+        }
+        case 0x8004A8CCU: { /* origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C */
+            uint32_t b = ct_rd32(0x800597C4U);
+            ct_wr16(b + 388U, (uint16_t)r[4]);
+            ct_wr16(b + 390U, (uint16_t)r[5]);
+            ct_wr16(0x8005976CU, (uint16_t)r[4]);
+            ct_wr16(0x8005976EU, (uint16_t)r[5]);
+            break;
+        }
+        case 0x8004A8FCU: /* origem: 0x8004A8FC (SLUS) - monta pacote de comando do GPU (area de desenho) e envia por 0x8004894C:
+                           * hardware do PSX; o N64 recebe as areas por PutDispEnv/SetDrawEnv na HAL grafica. Sem efeito em RAM do jogo. */
+            break;
+        case 0x8005124CU: /* origem: 0x8005124C (SLUS) - espera do GPU (0x80050564) e retorna 1 */
+            r[2] = 1U;
+            break;
+        case 0x80050FC8U: /* origem: 0x80050FC8 (SLUS) - CdControl: comando no controlador de CD; o CD vem do DFS (hal_cd_dfs), retorno 1 = aceito */
+            r[2] = 1U;
+            break;
+        case 0x8004B4CCU: /* origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS */
+            r[2] = 0U;
+            break;
+        case 0x8004B958U: { /* origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) */
+            uint32_t s0 = 0x800A9A80U;
+            ct_wr32(s0 + 12U, 0); ct_wr32(s0 + 68U, 0);
+            ct_wr32(s0 + 0U, 0); ct_wr32(s0 + 4U, 0); ct_wr32(s0 + 8U, 0);
+            ct_wr32(s0 + 84U, 0);
+            ct_wr32(s0 + 20U, 0xFFFFFFFFU);
+            ct_wr32(s0 + 76U, 1); ct_wr32(s0 + 72U, 1);
+            ct_wr32(s0 + 80U, ct_rd32(s0 + 84U));
+            break;
+        }
+        case 0x80057B0CU: { /* origem: 0x80057B0C (SLUS) - SpuSetCommonAttr: CD/EXT mix e reverb -> bits do SPUCNT (0x1F801DAA) */
+            int a0 = (int8_t)r[4], a1 = (int8_t)r[5];
+            uint32_t bit = 0; int on = (int8_t)r[6];
+            if (a0 == 0) bit = (a1 == 0) ? 0x1U : (a1 == 1 ? 0x4U : 0U);       /* CDMIX / CDREV */
+            else if (a0 == 1) bit = (a1 == 0) ? 0x2U : (a1 == 1 ? 0x8U : 0U);  /* EXTMIX / EXTREV */
+            if (bit) {
+                uint32_t c = ct_io_rd(0x1F801DAAU, 2);
+                c = on ? (c | bit) : (c & ~bit);
+                ct_io_wr(0x1F801DAAU, c, 2);
+            }
+            break;
+        }
+        case 0x80057BCCU: { /* origem: 0x80057BCC (SLUS) - SpuSetCommonAttr: volume CD (a0=0) / EXT (a0=1), limite 127, v*258 */
+            int a0 = (int8_t)r[4]; int l = (int16_t)r[5], rr = (int16_t)r[6];
+            if (l > 127) l = 127;
+            if (rr > 127) rr = 127;
+            uint32_t base = (a0 == 0) ? 0x1F801DB0U : (a0 == 1 ? 0x1F801DB4U : 0U);
+            if (base) {
+                ct_io_wr(base, (uint16_t)(l * 258), 2);
+                ct_io_wr(base + 2U, (uint16_t)(rr * 258), 2);
+            }
+            break;
+        }
+
         default: {
             if (addr >= 0x8009FC00U && addr < 0x80150000U) {
                 static int s_ind_cnt = 0;
@@ -904,6 +965,7 @@ uint32_t g_stk_lo = 0xFFFFFFFFu, g_stk_hi = 0xFFFFFFFFu;
 void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     extern uint32_t g_ct_dbg_frames; static int n;
     if (g_ct_dbg_frames < 470 || n++ >= 30) return;
+    if (tag[2] == '8' && v == 0x2FU) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4EC8U), (unsigned)ct_rd16(0x800F4ECAU), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
     debugf("[STK] %s F=%lu a=%08lX v=%08lX:", tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
     for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
     debugf("\n");
