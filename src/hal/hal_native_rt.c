@@ -185,7 +185,7 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #endif
 #ifdef CT_DIAG_PRIM
             { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
-              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < CT_DIAG_PRIM_MAX) debugf("[PRIM] f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
+              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < CT_DIAG_PRIM_MAX) debugf("[PRIM] cur=%08lX f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", (unsigned long)cur, fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
 #endif
 #ifdef CT_DIAG_QUAD
             if ((code & 0xFC) == 0x2C) { extern uint32_t g_ct_dbg_frames; static int qn;
@@ -203,6 +203,10 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
             uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
             uint8_t b = (uint8_t)((code_w >> 16) & 0xFF);
             int semi = (code & 0x02) ? 1 : 0;
+            /* GP0 bit 0 de primitiva texturada (SPRT 0x64-67/0x74-77/0x7C-7F, POLY_FT4 0x2C-2F) = textura crua: o GPU NAO modula
+             * pela cor da primitiva (equivale a 0x80,0x80,0x80). A janela de mensagem do MC_READ desenha tiles 0x65 com cores
+             * 0x38..0x80 (uma rampa que no PSX nao aparece); modular aqui deixava a janela escura com blocos claros. */
+            if (((code & 0xFC) == 0x64 || (code & 0xFC) == 0x74 || (code & 0xFC) == 0x7C || (code & 0xFC) == 0x2C) && (code & 0x01)) { r = g = b = 0x80; }
 
             if ((code & 0xFC) == 0x64 || (code & 0xFC) == 0x74 || (code & 0xFC) == 0x7C) {
                 /* SPRT / SPRT_8 / SPRT_16 */
