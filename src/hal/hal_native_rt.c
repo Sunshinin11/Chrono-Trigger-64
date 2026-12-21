@@ -1,5 +1,6 @@
 #include <math.h>
 #include "hal_native_rt.h"
+#include "hal_psyq_direct.h"
 #include "../psx_lz16.h"
 #include <libdragon.h>
 #include <string.h>
@@ -14,7 +15,6 @@ uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
 static uint32_t s_mc_cmd;
-static uint32_t s_tim_ptr;
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
@@ -751,32 +751,17 @@ void ct_native_call(uint32_t addr) {
         case 0x8004AB1CU: ct_psyq_8004AB1C(); break;
         case 0x8004AB0CU: ct_psyq_8004AB0C(); break;
         case 0x8004AB9CU: ct_psyq_8004AB9C(); break;
-        case 0x8005156CU: case 0x8005187CU: case 0x800522B0U: /* SetDispMask etc. */
-        case 0x80052D4CU: case 0x80052EC0U:                   /* SetVideoMode/DrawSyncCallback */
-        case 0x800530C8U:                                     /* DrawSync */
-        case 0x8005372CU: case 0x800538F8U: {                 /* PutDispEnv / PutDrawEnv: RECT {x,y,w,h} em +0 */
-#ifdef CT_DIAG_ENV
-            { static int en; if (g_ct_dbg_frames >= 300 && en < 40) { en++; debugf("[ENV] %s F=%lu clip=%d,%d,%d,%d ofs=%d,%d tw=%d,%d,%d,%d tp=%04X rest=%08lX %08lX\n", addr == 0x800538F8U ? "draw" : "disp", (unsigned long)g_ct_dbg_frames,
-                (int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4]+2), (int16_t)ct_rd16(r[4]+4), (int16_t)ct_rd16(r[4]+6), (int16_t)ct_rd16(r[4]+8), (int16_t)ct_rd16(r[4]+10),
-                (int16_t)ct_rd16(r[4]+12), (int16_t)ct_rd16(r[4]+14), (int16_t)ct_rd16(r[4]+16), (int16_t)ct_rd16(r[4]+18), (unsigned)ct_rd16(r[4]+20), (unsigned long)ct_rd32(r[4]+24), (unsigned long)ct_rd32(r[4]+28)); } }
-#endif
-            uint32_t wpx = ct_rd16(r[4] + 4);
-            if (wpx >= 200U && wpx <= 640U) hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
-            r[2] = 0;
-            break;
-        }
+        case 0x8005156CU: case 0x8005187CU: case 0x800522B0U: case 0x80052D4CU: case 0x80052EC0U: case 0x800530C8U: ct_psyq_ret0(); break;
+        case 0x8005372CU: ct_psyq_PutDispEnv(); break;
+        case 0x800538F8U: ct_psyq_PutDrawEnv(); break;
         case 0x8005640CU: case 0x800573B4U: case 0x80057CDCU: /* InitHeap etc. */
         case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x80050E8CU: case 0x800513BCU:
         case 0x80047F3CU: case 0x8004826CU: case 0x8004846CU: case 0x80048E1CU: case 0x80048E6CU:
         case 0x800492ECU: case 0x8004944CU: case 0x800494ACU: case 0x80049B0CU: ct_psyq_800492EC(); break;
         case 0x8005645CU: case 0x8005647CU: case 0x800564BCU: case 0x8005651CU:
-        case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8005649CU: case 0x800564ACU:
-            r[2] = 1;
-            break;
+        case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8005649CU: case 0x800564ACU: ct_psyq_ret1(); break;
         case 0x80050E0CU: ct_psyq_80050E0C(); break;
-        case 0x800565BCU: /* GetSp */
-            r[2] = r[29];
-            break;
+        case 0x800565BCU: ct_psyq_GetSp(); break;
         case 0x800515B8U: ct_psyq_800515B8(); break;
         case 0x8005181CU: /* ResetGraph */
         case 0x80053030U: ct_psyq_80053030(); break;
@@ -854,12 +839,8 @@ void ct_native_call(uint32_t addr) {
         }
         case 0x80053434U: ct_psyq_80053434(); break;
         case 0x800534ECU: ct_psyq_ClearOTag(); break;
-        case 0x80055F8CU: /* setaddr(prim, addr): so o encadeamento (24 bits baixos) */
-            ct_wr32(r[4], (ct_rd32(r[4]) & 0xFF000000U) | (r[5] & 0x00FFFFFFU));
-            break;
-        case 0x80055FBCU: /* termPrim(prim): fim de lista da OT */
-            ct_wr32(r[4], ct_rd32(r[4]) | 0x00FFFFFFU);
-            break;
+        case 0x80055F8CU: ct_psyq_setaddr(); break;
+        case 0x80055FBCU: ct_psyq_termPrim(); break;
         case 0x800532DCU: { /* ClearImage(rect, r, g, b): preenche o retangulo da VRAM */
             int16_t vx = (int16_t)ct_rd16(r[4] + 0), vy = (int16_t)ct_rd16(r[4] + 2);
             int16_t vw = (int16_t)ct_rd16(r[4] + 4), vh = (int16_t)ct_rd16(r[4] + 6);
@@ -874,81 +855,20 @@ void ct_native_call(uint32_t addr) {
         }
         case 0x80055F0CU: ct_psyq_AddPrim(); break;
         case 0x80053F14U: ct_psyq_SetDrawArea(); break;
-        case 0x80055DACU: case 0x80055E6CU: { /* SetDefDrawEnv / SetDefDispEnv */
-            uint32_t env = r[4];
-            ct_wr16(env + 0, (uint16_t)r[5]);
-            ct_wr16(env + 2, (uint16_t)r[6]);
-            ct_wr16(env + 4, (uint16_t)r[7]);
-            uint16_t hh = (uint16_t)ct_rd32(r[29] + 16);
-            ct_wr16(env + 6, hh);
-            if (addr == 0x80055DACU) {          /* DRAWENV (92 bytes), como a libgpu: ofs, tw, tpage, dtd, dfe, isbg, rgb */
-                ct_wr16(env + 8, (uint16_t)r[5]); ct_wr16(env + 10, (uint16_t)r[6]);
-                ct_wr16(env + 12, 0); ct_wr16(env + 14, 0); ct_wr16(env + 16, 0); ct_wr16(env + 18, 0);
-                ct_wr16(env + 20, 0x000AU);
-                ct_wr8(env + 22, 1);                     /* dtd */
-                ct_wr8(env + 23, (hh < 288U) ? 0 : 1);   /* dfe */
-                ct_wr8(env + 24, 0); ct_wr8(env + 25, 0); ct_wr8(env + 26, 0); ct_wr8(env + 27, 0);
-            } else {                             /* DISPENV: screen={0,0,256,240}, isinter/isrgb24/pad = 0 */
-                ct_wr16(env + 8, 0); ct_wr16(env + 10, 0); ct_wr16(env + 12, 256); ct_wr16(env + 14, 240);
-                ct_wr8(env + 16, 0); ct_wr8(env + 17, 0); ct_wr8(env + 18, 0); ct_wr8(env + 19, 0);
-            }
-            r[2] = env;
-            break;
-        }
+        case 0x80055DACU: ct_psyq_SetDefDrawEnv(); break;
+        case 0x80055E6CU: ct_psyq_SetDefDispEnv(); break;
         case 0x80055EACU: ct_psyq_GetTPage(); break;
-        case 0x80055EECU: /* GetClut */
-            r[2] = ((r[5] << 6) | ((r[4] >> 4) & 0x3FU)) & 0xFFFFU;
-            break;
+        case 0x80055EECU: ct_psyq_GetClut(); break;
         case 0x80055FDCU: ct_psyq_SetSemiTrans(); break;
-        case 0x8005600CU: { /* SetShadeTex */
-            uint8_t c = (uint8_t)ct_rd8(r[4] + 7);
-            if (r[5]) c |= 1; else c &= (uint8_t)~1;
-            ct_wr8(r[4] + 7, c);
-            break;
-        }
-        case 0x8005605CU: ct_wr8(r[4] + 3, 9); ct_wr8(r[4] + 7, 0x2C); break; /* SetPolyFT4 */
-        case 0x8005607CU: ct_wr8(r[4] + 3, 8); ct_wr8(r[4] + 7, 0x38); break; /* SetPolyG4 */
-        case 0x800560BCU: ct_wr8(r[4] + 3, 4); ct_wr8(r[4] + 7, 0x64); break; /* SetSprt */
-        case 0x800560DCU: ct_wr8(r[4] + 3, 3); ct_wr8(r[4] + 7, 0x60); break; /* SetTile */
-        case 0x800561DCU: { /* SetDrawMode(p, dfe, dtd, tpage) */
-        set_draw_mode:;
-            uint32_t p = r[4];
-            ct_wr8(p + 3, 2);
-            ct_wr32(p + 4, 0xE1000000U | (r[7] & 0x1FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
-            ct_wr32(p + 8, 0);
-            break;
-        }
-        case 0x8005704CU: case 0x8005711CU: { /* 0x8005704C = rsin, 0x8005711C = rcos (pose de repouso do pendulo comprova) */
-            float rad = (float)(int32_t)(r[4] & 0x0FFFU) * (6.28318530718f / 4096.0f);
-            r[2] = (uint32_t)(int32_t)((addr == 0x8005704CU ? sinf(rad) : cosf(rad)) * 4096.0f);
-#ifdef CT_DIAG_TRIG
-            if (r[31] == 0x800C1D30U) { static int n; if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1100 && (g_ct_dbg_frames % 20) == 0 && n < 120) { n++;
-                debugf("[TRIG] F=%lu ang=%ld s3(x-scr)=%ld s8(y-scr)=%ld scrX=%ld objX=%ld objY=%ld scale=%ld div=%u\n", (unsigned long)g_ct_dbg_frames, (long)(int32_t)r[4],
-                  (long)(int32_t)r[19], (long)(int32_t)r[30], (long)(int16_t)ct_rd16(0x80062658U), (long)(int16_t)ct_rd16(0x800F4EC8U), (long)(int16_t)ct_rd16(0x800F4ECAU), (long)(int16_t)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U));
-                debugf("[TRIG2] shadow ea02..ea09=%02x %02x %02x %02x %02x %02x %02x %02x ppu 0105=%02x 010d..0114=%02x %02x %02x %02x %02x %02x %02x %02x 011a..0120=%02x %02x %02x %02x %02x %02x %02x\n",
-                  (unsigned)ct_rd8(0x8002EA02U),(unsigned)ct_rd8(0x8002EA03U),(unsigned)ct_rd8(0x8002EA04U),(unsigned)ct_rd8(0x8002EA05U),(unsigned)ct_rd8(0x8002EA06U),(unsigned)ct_rd8(0x8002EA07U),(unsigned)ct_rd8(0x8002EA08U),(unsigned)ct_rd8(0x8002EA09U),
-                  (unsigned)ct_rd8(0x80030105U),
-                  (unsigned)ct_rd8(0x8003010DU),(unsigned)ct_rd8(0x8003010EU),(unsigned)ct_rd8(0x8003010FU),(unsigned)ct_rd8(0x80030110U),(unsigned)ct_rd8(0x80030111U),(unsigned)ct_rd8(0x80030112U),(unsigned)ct_rd8(0x80030113U),(unsigned)ct_rd8(0x80030114U),
-                  (unsigned)ct_rd8(0x8003011AU),(unsigned)ct_rd8(0x8003011BU),(unsigned)ct_rd8(0x8003011CU),(unsigned)ct_rd8(0x8003011DU),(unsigned)ct_rd8(0x8003011EU),(unsigned)ct_rd8(0x8003011FU),(unsigned)ct_rd8(0x80030120U)); } }
-#endif
-            break;
-        }
-        case 0x80056F5CU: { /* ReadTIM(tim, out) */
-            uint32_t a0 = r[4], a1 = r[5];
-            uint32_t mode = ct_rd32(a0);
-            ct_wr32(a1, mode);
-            uint32_t cur = a0 + 4U;
-            if (mode & 8U) {
-                uint32_t csz = ct_rd32(cur);
-                ct_wr32(a1 + 8, cur + 4U);
-                ct_wr32(a1 + 4, cur + 12U);
-                cur += csz;
-            } else { ct_wr32(a1 + 8, 0); ct_wr32(a1 + 4, 0); }
-            ct_wr32(a1 + 16, cur + 4U);
-            ct_wr32(a1 + 12, cur + 12U);
-            r[2] = mode;
-            break;
-        }
+        case 0x8005600CU: ct_psyq_SetShadeTex(); break;
+        case 0x8005605CU: ct_psyq_SetPolyFT4(); break;
+        case 0x8005607CU: ct_psyq_SetPolyG4(); break;
+        case 0x800560BCU: ct_psyq_SetSprt(); break;
+        case 0x800560DCU: ct_psyq_SetTile(); break;
+        case 0x800561DCU: case 0x8005611CU: ct_psyq_SetDrawMode(); break;
+        case 0x8005704CU: ct_psyq_rsin(); break;
+        case 0x8005711CU: ct_psyq_rcos(); break;
+        case 0x80056F5CU: ct_psyq_ReadTIM_80056F5C(); break;
         case 0x800536BCU: { /* DrawOTag(ot) */
             { extern uint32_t g_ct_dbg_frames; g_ct_dbg_frames++;
 #ifdef CT_DIAG_FNPROF
@@ -977,26 +897,8 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
         }
-        case 0x8005627CU: /* OpenTIM(addr) */
-            s_tim_ptr = r[4];
-            r[2] = 0;
-            break;
-        case 0x8005628CU: { /* ReadTIM(TIM_IMAGE *img): mode, crect, caddr, prect, paddr */
-            uint32_t img = r[4], p = s_tim_ptr;
-            if (!p || ct_rd32(p) != 0x10U) { r[2] = 0; break; }
-            uint32_t flag = ct_rd32(p + 4);
-            p += 8;
-            ct_wr32(img, flag);
-            if (flag & 8U) {
-                ct_wr32(img + 4, p + 4); ct_wr32(img + 8, p + 12);
-                p += ct_rd32(p);
-            } else { ct_wr32(img + 4, 0); ct_wr32(img + 8, 0); }
-            ct_wr32(img + 12, p + 4); ct_wr32(img + 16, p + 12);
-            p += ct_rd32(p);
-            s_tim_ptr = p;
-            r[2] = p;
-            break;
-        }
+        case 0x8005627CU: ct_psyq_OpenTIM(); break;
+        case 0x8005628CU: ct_psyq_ReadTIM_8005628C(); break;
         case 0x8004CF00U: ct_psyq_8004CF00(); break;
         case 0x8004CFFCU: ct_psyq_8004CFFC(); break;
         case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U: ct_psyq_8004C09C(); break;
@@ -1008,8 +910,6 @@ void ct_native_call(uint32_t addr) {
             break;
         case 0x80056E0CU: /* free(p): heap de incremento, nada a devolver */
             break;
-        case 0x8005611CU: /* SetDrawMode (variante) */
-            goto set_draw_mode;
         /* libgte: configuracao do GTE; o desenho 3D de menus ainda nao usa o GTE */
         case 0x8005754CU: case 0x8005756CU: case 0x800575FCU: case 0x800574CCU: case 0x800574FCU: case 0x8005752CU:
             break;

@@ -95,6 +95,7 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/hal/hal_cd_dfs.o \
 	$(NATIVE_BUILD)/hal/hal_gfx_rdp.o \
 	$(NATIVE_BUILD)/hal/hal_native_rt.o \
+	$(NATIVE_BUILD)/hal/hal_psyq_direct.o \
 	$(NATIVE_BUILD)/slus_native.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 

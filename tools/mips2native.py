@@ -233,6 +233,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         f"#ifndef NATIVE_{name.upper()}_H",
         f"#define NATIVE_{name.upper()}_H",
         '#include "hal/hal_native_rt.h"',
+        '#include "hal/hal_psyq_direct.h"',
         "",
     ]
     for f_start, _ in funcs:
