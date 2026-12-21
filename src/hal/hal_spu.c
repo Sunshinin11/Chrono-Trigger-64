@@ -330,6 +330,11 @@ void ct_spu_resume(void) {
 /* Mixagem na CPU direto para o buffer de audio (sem o mixer do libdragon: as rodadas curtas dele por canal
  * custavam 60-80 ms por quadro). Cada voz: ADPCM -> reamostragem linear pelo pitch -> volumes L/R. */
 #define MIX_CHUNK 256
+#ifndef CT_AUDIO_RATE
+#define CT_AUDIO_RATE 44100
+#endif
+/* passo de reamostragem 16.16 por amostra de saida: pitch 0x1000 = 44,1 kHz do SPU original; a taxa de saida e CT_AUDIO_RATE */
+#define SPU_STEP16(pit) ((CT_AUDIO_RATE == 44100) ? ((pit) << 4) : (uint32_t)(((uint64_t)(pit) * 16U * 44100U) / CT_AUDIO_RATE))
 static int32_t s_acc[MIX_CHUNK * 2];
 static int16_t s_src[2 + 2200];
 
@@ -383,7 +388,7 @@ static void spu_mix(int16_t *buf, int nframes) {
             int vi = act[a]; voice_t *v = &s_v[vi];
             if (!v->on) continue;
             uint32_t pit = vreg(vi, 4); if (pit > 0x2000) pit = 0x2000; if (pit < 1) pit = 1;
-            uint32_t step16 = pit << 4;
+            uint32_t step16 = SPU_STEP16(pit);
             if (!v->primed) { voice_fill(vi, s_src, 2); v->s0 = s_src[0]; v->s1 = s_src[1]; v->primed = 1; }
             uint32_t total = v->frac + step16 * (uint32_t)n;
             int adv = (int)(total >> 16);
