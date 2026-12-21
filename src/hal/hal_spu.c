@@ -154,7 +154,7 @@ static void env_apply(voice_t *v, int vi) {
 uint32_t g_vr_ticks, g_vr_n, g_vr_samp, g_dec_ticks, g_dec_n;
 #endif
 /* gera wlen amostras de origem (taxa da voz, sem reamostrar) em out */
-static void voice_fill(int vi, int16_t *out, int wlen) {
+static void voice_fill(int vi, int16_t *out, int wlen, int gain) {
     voice_t *v = &s_v[vi];
     if (!v->on) { memset(out, 0, (size_t)wlen * 2); return; }
     env_params(v, vi);
@@ -197,7 +197,7 @@ static void voice_fill(int vi, int16_t *out, int wlen) {
             if (++v->cnt >= v->cycles) { v->cnt = 0; env_apply(v, vi); if (!v->on) break; }
         }
         v->macc &= 0xFFFFU;
-        int lev = v->level; const int16_t *src = &v->blk[v->bpos];
+        int lev = (int)(((int64_t)v->level * gain) >> 15); const int16_t *src = &v->blk[v->bpos];
         for (int k = 0; k < n; k++) out[i + k] = (int16_t)((src[k] * lev) >> 15);
         v->bpos += n; i += n;
     }
@@ -346,7 +346,10 @@ static int voice_muted(voice_t *v, int vi) {
 static void spu_advance_muted(voice_t *v, int vi, uint32_t now) {
     uint32_t pit0 = vreg(vi, 4); if (pit0 > 0x2000) pit0 = 0x2000;
     if (!v->t_us) v->t_us = now;
-    uint64_t samples = (uint64_t)(now - v->t_us) * 44100ULL / 1000000ULL * pit0 / 4096ULL;
+    uint32_t dtu = now - v->t_us;
+    /* mesma conta em 32 bits quando cabe (dt < 97 ms): evita divisao de 64 bits no VR4300 */
+    uint64_t samples = (dtu < 90000U) ? (uint64_t)(((dtu * 44100U) / 1000000U) * pit0 / 4096U)
+                                       : (uint64_t)dtu * 44100ULL / 1000000ULL * pit0 / 4096ULL;
     v->t_us = now;
     uint32_t blocks = (uint32_t)((samples + v->bpos) / 28); v->bpos = (int)((samples + v->bpos) % 28);
     for (uint32_t b = 0; b < blocks && b < 20000 && v->on; b++) {
@@ -366,7 +369,7 @@ static void spu_mix(int16_t *buf, int nframes) {
     if (mvr < 0) mvr = -mvr;
     DT(tp0);
     uint32_t now = get_ticks_us();
-    int gl[SPU_NVOICES], gr[SPU_NVOICES], act[SPU_NVOICES], nact = 0;
+    int gl[SPU_NVOICES], gr[SPU_NVOICES], gmx[SPU_NVOICES], act[SPU_NVOICES], nact = 0;
     for (int i = 0; i < SPU_NVOICES; i++) {
         voice_t *v = &s_v[i];
         if (!v->on) continue;
@@ -375,7 +378,11 @@ static void spu_mix(int16_t *buf, int nframes) {
         float l = (float)(int16_t)(lr << 1) / 32768.0f, r = (float)(int16_t)(rr << 1) / 32768.0f;
         if (l < 0) l = -l;
         if (r < 0) r = -r;
-        gl[nact] = (int)(l * mvl * 32768.0f); gr[nact] = (int)(r * mvr * 32768.0f);
+        { /* o ganho do canal mais alto vai para dentro da voz (voice_fill); o outro canal so escala por razao: 1 multiplicacao por amostra no laco de mistura */
+          int a_l = (int)(l * mvl * 32768.0f), a_r = (int)(r * mvr * 32768.0f);
+          a_l = a_l > 32768 ? 32768 : a_l; a_r = a_r > 32768 ? 32768 : a_r;
+          int mx = a_l > a_r ? a_l : a_r;
+          gmx[nact] = mx; gl[nact] = mx ? (int)(((int64_t)a_l << 15) / mx) : 0; gr[nact] = mx ? (int)(((int64_t)a_r << 15) / mx) : 0; }
         act[nact++] = i;
     }
 #ifdef CT_DIAG_SPU
@@ -389,20 +396,34 @@ static void spu_mix(int16_t *buf, int nframes) {
             if (!v->on) continue;
             uint32_t pit = vreg(vi, 4); if (pit > 0x2000) pit = 0x2000; if (pit < 1) pit = 1;
             uint32_t step16 = SPU_STEP16(pit);
-            if (!v->primed) { voice_fill(vi, s_src, 2); v->s0 = s_src[0]; v->s1 = s_src[1]; v->primed = 1; }
+            if (!v->primed) { voice_fill(vi, s_src, 2, gmx[a]); v->s0 = s_src[0]; v->s1 = s_src[1]; v->primed = 1; }
             uint32_t total = v->frac + step16 * (uint32_t)n;
             int adv = (int)(total >> 16);
             s_src[0] = v->s0; s_src[1] = v->s1;
-            { DT(tf0); if (adv > 0) voice_fill(vi, s_src + 2, adv); DA(d_fill, tf0); }
+            { DT(tf0); if (adv > 0) voice_fill(vi, s_src + 2, adv, gmx[a]); DA(d_fill, tf0); }
             DT(tr0);
             uint32_t pos = v->frac; int g_l = gl[a], g_r = gr[a];
             int32_t *acc = s_acc;
             if (step16 == 0x10000U && pos == 0) {              /* pitch 0x1000 sem fracao: sem interpolacao */
-                for (int k = 0; k < n; k++) { int sm = s_src[k]; acc[0] += (sm * g_l) >> 15; acc[1] += (sm * g_r) >> 15; acc += 2; }
+                if (g_l == 32768 && g_r == 32768) for (int k = 0; k < n; k++) { int sm = s_src[k]; acc[0] += sm; acc[1] += sm; acc += 2; }
+                else for (int k = 0; k < n; k++) { int sm = s_src[k]; acc[0] += (sm * g_l) >> 15; acc[1] += (sm * g_r) >> 15; acc += 2; }
                 pos = (uint32_t)n << 16;
             } else {
                 const int16_t *sp = s_src;
                 int k = n;
+                if (g_l == 32768 && g_r == 32768) {          /* centro: ganho ja esta na voz */
+                  while (k > 1) {
+                    int i0 = (int)(pos >> 16), f0 = (int)(pos & 0xFFFF); pos += step16;
+                    int i1 = (int)(pos >> 16), f1 = (int)(pos & 0xFFFF); pos += step16;
+                    int a0 = sp[i0], a1 = sp[i1];
+                    int m0 = a0 + (((sp[i0 + 1] - a0) * f0) >> 16);
+                    int m1 = a1 + (((sp[i1 + 1] - a1) * f1) >> 16);
+                    acc[0] += m0; acc[1] += m0; acc[2] += m1; acc[3] += m1;
+                    acc += 4; k -= 2;
+                  }
+                  if (k) { int i0 = (int)(pos >> 16), f0 = (int)(pos & 0xFFFF); pos += step16; int a0 = sp[i0]; int m0 = a0 + (((sp[i0 + 1] - a0) * f0) >> 16); acc[0] += m0; acc[1] += m0; }
+                  k = 0;
+                }
                 while (k > 1) {                                /* desenrolado 2x, indices em ponteiro */
                     int i0 = (int)(pos >> 16), f0 = (int)(pos & 0xFFFF); pos += step16;
                     int i1 = (int)(pos >> 16), f1 = (int)(pos & 0xFFFF); pos += step16;
@@ -437,7 +458,7 @@ static void wv_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool se
     (void)wpos; (void)seeking;
     int vi = (int)(intptr_t)ctx;
     int16_t *p = samplebuffer_append(sbuf, wlen);
-    voice_fill(vi, p, wlen);
+    voice_fill(vi, p, wlen, 32768);
 }
 static waveform_t s_wv[SPU_NVOICES];
 #endif
