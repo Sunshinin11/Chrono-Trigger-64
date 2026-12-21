@@ -50,7 +50,13 @@ class _HalSet:
 
 NATIVE_HAL_TARGETS = _HalSet()
 # servicos PsyQ com funcao direta (sem despacho por endereco): addr -> nome em hal_native_rt.c
-DIRECT_PSYQ = {0x800534EC: 'ClearOTag', 0x80055F0C: 'AddPrim', 0x80053F14: 'SetDrawArea', 0x80055EAC: 'GetTPage', 0x80055FDC: 'SetSemiTrans'}
+DIRECT_PSYQ = {}
+try:
+    for _l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'psyq_direct.txt')):
+        _a, _n = _l.split()
+        DIRECT_PSYQ[int(_a, 16)] = _n
+except OSError:
+    pass
 
 
 def translate_insn_native(insn, pc):
@@ -212,8 +218,8 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     def call_expr(tgt):
         if tgt in INLINED_SNES_HELPERS:
             return INLINED_SNES_HELPERS[tgt]
-        if tgt in DIRECT_PSYQ:
-            return f"ct_psyq_{DIRECT_PSYQ[tgt]}();"
+        if tgt in DIRECT_PSYQ and tgt in NATIVE_HAL_TARGETS:
+            return f"{DIRECT_PSYQ[tgt]}();"
         if tgt in NATIVE_HAL_TARGETS:
             return f"ct_native_call(0x{tgt:08X}U);"
         if tgt in func_set:

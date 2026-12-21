@@ -106,6 +106,7 @@ static inline void ct_wr32(uint32_t addr, uint32_t v) {
     ct_st32_le(p, v);
 }
 
+
 static inline uint32_t ct_lwl(uint32_t cur, uint32_t addr) {
     uint32_t aligned = addr & ~3U;
     uint32_t w = ct_rd32(aligned);
@@ -154,6 +155,34 @@ static inline void ct_swr(uint32_t addr, uint32_t val) {
 
 /* Native PSX Hardware / Kernel Call Handlers */
 void ct_native_call(uint32_t addr);
+void ct_psyq_8003FE10(void);
+void ct_psyq_800492EC(void);
+void ct_psyq_8004A52C(void);
+void ct_psyq_8004A8CC(void);
+void ct_psyq_8004A8FC(void);
+void ct_psyq_8004AAFC(void);
+void ct_psyq_8004AB0C(void);
+void ct_psyq_8004AB1C(void);
+void ct_psyq_8004AB3C(void);
+void ct_psyq_8004AB4C(void);
+void ct_psyq_8004AB5C(void);
+void ct_psyq_8004AB9C(void);
+void ct_psyq_8004B4CC(void);
+void ct_psyq_8004B958(void);
+void ct_psyq_8004BD8C(void);
+void ct_psyq_8004C09C(void);
+void ct_psyq_8004CDE4(void);
+void ct_psyq_8004CF00(void);
+void ct_psyq_8004CFFC(void);
+void ct_psyq_80050E0C(void);
+void ct_psyq_80050FC8(void);
+void ct_psyq_8005124C(void);
+void ct_psyq_800515B8(void);
+void ct_psyq_800518AC(void);
+void ct_psyq_80053030(void);
+void ct_psyq_8005324C(void);
+void ct_psyq_800533D4(void);
+void ct_psyq_80053434(void);
 void ct_psyq_ClearOTag(void);
 void ct_psyq_AddPrim(void);
 void ct_psyq_SetDrawArea(void);

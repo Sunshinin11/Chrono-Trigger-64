@@ -112,6 +112,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
     uint32_t cur = ot_addr;
     int safety = 0;
     int z = 0;
+#ifdef CT_DEV_PADSEQ
+    uint32_t _sig = 0;   /* dev: assinatura da cena (so medicao) */
+#endif
     while (cur != 0 && (cur & 0x00FFFFFFU) != 0x00FFFFFFU && safety < 4096) {
         uint32_t tag = ct_rd32(cur);
         uint32_t next = tag & 0x00FFFFFFU;
@@ -119,6 +122,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
         if (len > 0) {
             uint32_t code_w = ct_rd32(cur + 4);
             uint8_t code = (uint8_t)(code_w >> 24);
+#ifdef CT_DEV_PADSEQ
+            _sig = _sig * 31u + code * 7u + len;
+#endif
 #ifdef CT_DIAG_OT
             s_ot_nodes++; s_ot_codes[code]++;
 #endif
@@ -217,6 +223,10 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                 /* area de desenho: largura 256 (campo, esticada para 320) ou 320 (logo, titulo, menus) */
                 uint32_t wpx = (code_w & 0x3FFU) + 1U;
                 hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
+            } else if (code == 0xE5) {
+#ifdef CT_DIAG_STK
+                { static int n5; if (n5++ < 40) debugf("[E5] F=%lu x=%d y=%d\n", (unsigned long)g_ct_dbg_frames, (int)((int32_t)(code_w << 21) >> 21), (int)((int32_t)(code_w << 10) >> 21)); }
+#endif
             } else if (code == 0xE1) {
                 /* DR_MODE / DR_TPAGE */
                 s_cur_tpage = (uint16_t)(code_w & 0xFFFF);
@@ -229,6 +239,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
     }
 
 #ifdef CT_DIAG_OT
+#ifdef CT_DEV_PADSEQ
+    { extern uint32_t g_ct_dbg_sig; if (safety > 20) g_ct_dbg_sig = _sig; }
+#endif
     s_ot_steps = (uint32_t)safety; if (safety >= 4096) s_ot_safety++;
 #endif
 #ifdef CT_DIAG_RDP
@@ -398,6 +411,249 @@ void ct_calls_dump(void) {
         if (s_call_tab[i].n > 50) debugf("[CALLS] 0x%08lX n=%lu\n", (unsigned long)s_call_tab[i].addr, (unsigned long)s_call_tab[i].n);
 }
 #endif
+/* origem: 0x8003FE10 (SLUS/PsyQ)  - chamada direta */
+void ct_psyq_8003FE10(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    r[2] = 0;
+}
+
+/* origem: 0x8004AAFC (SLUS/PsyQ) longjmp - chamada direta */
+void ct_psyq_8004AAFC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* longjmp */
+            ct_longjmp(r[4], (int)r[5]);
+}
+
+/* origem: 0x8004AB3C (SLUS/PsyQ) memcpy(dst, src, n) - chamada direta */
+void ct_psyq_8004AB3C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* memcpy(dst, src, n) */
+            uint8_t *d = ct_ptr(r[4]);
+            const uint8_t *s = ct_ptr(r[5]);
+            uint32_t n = r[6];
+            if (d && s && n > 0) memmove(d, s, n);
+            r[2] = r[4];
+            }
+}
+
+/* origem: 0x8004AB5C (SLUS/PsyQ) memset(dst, c, n) - chamada direta */
+void ct_psyq_8004AB5C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* memset(dst, c, n) */
+            uint8_t *d = ct_ptr(r[4]);
+            if (d && r[6] > 0) memset(d, (int)(r[5] & 0xFF), r[6]);
+            r[2] = r[4];
+            }
+}
+
+/* origem: 0x8004AB1C (SLUS/PsyQ) strcpy - chamada direta */
+void ct_psyq_8004AB1C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* strcpy */
+            char *d = (char *)ct_ptr(r[4]);
+            const char *s = (const char *)ct_ptr(r[5]);
+            if (d && s) strcpy(d, s);
+            r[2] = r[4];
+            }
+}
+
+/* origem: 0x8004AB0C (SLUS/PsyQ) strcmp - chamada direta */
+void ct_psyq_8004AB0C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* strcmp */
+            const char *a = (const char *)ct_ptr(r[4]);
+            const char *b = (const char *)ct_ptr(r[5]);
+            r[2] = (a && b) ? (uint32_t)strcmp(a, b) : 0;
+            }
+}
+
+/* origem: 0x8004AB9C (SLUS/PsyQ) printf - chamada direta */
+void ct_psyq_8004AB9C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* printf */
+            r[2] = 0;
+}
+
+/* origem: 0x800492EC (SLUS/PsyQ) SPU/CD - chamada direta */
+void ct_psyq_800492EC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* SPU/CD */
+            r[2] = 0;
+}
+
+/* origem: 0x80050E0C (SLUS/PsyQ) CdSync -> CdlComplete - chamada direta */
+void ct_psyq_80050E0C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* CdSync -> CdlComplete */
+            if (r[5]) ct_wr8(r[5], 0x02U);
+            r[2] = 2U;
+}
+
+/* origem: 0x800515B8 (SLUS/PsyQ) PadRead - chamada direta */
+void ct_psyq_800515B8(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* PadRead */
+            r[2] = hal_pad_read(0);
+}
+
+/* origem: 0x80053030 (SLUS/PsyQ)  - chamada direta */
+void ct_psyq_80053030(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    hal_gfx_set_disp_mask((int)r[4]);
+            r[2] = r[4];
+}
+
+/* origem: 0x800518AC (SLUS/PsyQ) VSyncCallback(fn) - chamada direta */
+void ct_psyq_800518AC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* VSyncCallback(fn) */
+            r[2] = s_vsync_cb;   /* devolve o callback anterior (o MC_READ o restaura ao sair) */
+            s_vsync_cb = r[4];
+}
+
+/* origem: 0x8005324C (SLUS/PsyQ) ClearImage(rect, r, g, b) - chamada direta */
+void ct_psyq_8005324C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* ClearImage(rect, r, g, b) */
+            hal_gfx_clear_screen((uint8_t)r[5], (uint8_t)r[6], (uint8_t)r[7]);
+            r[2] = 0;
+}
+
+/* origem: 0x800533D4 (SLUS/PsyQ) StoreImage(rect, dst) - chamada direta */
+void ct_psyq_800533D4(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* StoreImage(rect, dst) */
+            int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
+            int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
+            uint8_t *dst = (uint8_t *)ct_ptr(r[5]);
+            if (dst && sw > 0 && sh > 0) hal_gfx_store_vram(sx, sy, sw, sh, dst);
+            r[2] = 0;
+            }
+}
+
+/* origem: 0x80053434 (SLUS/PsyQ) MoveImage(rect, dx, dy) - chamada direta */
+void ct_psyq_80053434(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* MoveImage(rect, dx, dy) */
+            hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
+                              (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
+            r[2] = 0;
+            }
+}
+
+/* origem: 0x8004CF00 (SLUS/PsyQ) MemCardExist - chamada direta */
+void ct_psyq_8004CF00(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    MCLOG("Exist"); s_mc_cmd = 1; r[2] = 1;
+}
+
+/* origem: 0x8004CFFC (SLUS/PsyQ) MemCardAccept - chamada direta */
+void ct_psyq_8004CFFC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    MCLOG("Accept"); s_mc_cmd = 2; r[2] = 1;
+}
+
+/* origem: 0x8004C09C (SLUS/PsyQ)  - chamada direta */
+void ct_psyq_8004C09C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    MCLOG("FileOp"); s_mc_cmd = 3; r[2] = 1;
+}
+
+/* origem: 0x8004BD8C (SLUS/PsyQ) Close/Stop - chamada direta */
+void ct_psyq_8004BD8C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    r[2] = 1;
+}
+
+/* origem: 0x8004CDE4 (SLUS/PsyQ) MemCardSync(mode, &cmds, &rslt) - chamada direta */
+void ct_psyq_8004CDE4(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    {                                                   /* MemCardSync(mode, &cmds, &rslt) */
+            uint32_t cmd = s_mc_cmd ? s_mc_cmd : 1U;
+            { static int mcn; if (cmd != 1U || mcn < 3) { mcn++; debugf("[MC] sync cmd=%u ra=%08X F=%lu state=%u\n", (unsigned)cmd, (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA4U)); } }
+            if (r[5]) ct_wr32(r[5], cmd);
+            static int s_mc_new = 0;
+            if (r[6]) { static int s_first_poll = 1; if (r[4] == 1U && s_first_poll) { s_first_poll = 0; ct_wr32(r[6], 3U); } else ct_wr32(r[6], (cmd == 3U) ? 5U : 0U); }
+            (void)s_mc_new;
+            if (cmd == 1U && r[4] == 1U) s_mc_new = 0;
+            s_mc_cmd = 0;
+            r[2] = 1;
+            }
+}
+
+/* origem: 0x8004AB4C (SLUS/PsyQ) BIOS A0:2A memcpy(dst, src, n) - chamada direta */
+void ct_psyq_8004AB4C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* BIOS A0:2A memcpy(dst, src, n) */
+            if (r[6] && ct_ptr(r[4]) && ct_ptr(r[5])) memmove(ct_ptr(r[4]), ct_ptr(r[5]), r[6]);
+            r[2] = r[4];
+            }
+}
+
+/* origem: 0x8004A52C (SLUS/PsyQ) origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 - chamada direta */
+void ct_psyq_8004A52C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 */
+            uint32_t b = ct_rd32(0x800597C4U);
+            ct_wr16(b + 384U, (uint16_t)(r[4] & 0x7FFFU));
+            ct_wr16(b + 386U, (uint16_t)(r[5] & 0x7FFFU));
+            }
+}
+
+/* origem: 0x8004A8CC (SLUS/PsyQ) origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C - chamada direta */
+void ct_psyq_8004A8CC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C */
+            uint32_t b = ct_rd32(0x800597C4U);
+            ct_wr16(b + 388U, (uint16_t)r[4]);
+            ct_wr16(b + 390U, (uint16_t)r[5]);
+            ct_wr16(0x8005976CU, (uint16_t)r[4]);
+            ct_wr16(0x8005976EU, (uint16_t)r[5]);
+            }
+}
+
+/* origem: 0x8004A8FC (SLUS/PsyQ)  - chamada direta */
+void ct_psyq_8004A8FC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* origem: 0x8004A8FC (SLUS) - monta pacote de comando do GPU (area de desenho) e envia por 0x8004894C:
+                           * hardware do PSX; o N64 recebe as areas por PutDispEnv/SetDrawEnv na HAL grafica. Sem efeito em RAM do jogo. */
+}
+
+/* origem: 0x8005124C (SLUS/PsyQ) origem: 0x8005124C (SLUS) - espera do GPU (0x80050564) e retorna 1 - chamada direta */
+void ct_psyq_8005124C(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* origem: 0x8005124C (SLUS) - espera do GPU (0x80050564) e retorna 1 */
+            r[2] = 1U;
+}
+
+/* origem: 0x80050FC8 (SLUS/PsyQ) origem: 0x80050FC8 (SLUS) - CdControl: comando no controlador de CD; o CD vem do DFS (hal_cd_dfs), retorno 1 = aceito - chamada direta */
+void ct_psyq_80050FC8(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* origem: 0x80050FC8 (SLUS) - CdControl: comando no controlador de CD; o CD vem do DFS (hal_cd_dfs), retorno 1 = aceito */
+            r[2] = 1U;
+}
+
+/* origem: 0x8004B4CC (SLUS/PsyQ) origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS - chamada direta */
+void ct_psyq_8004B4CC(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    /* origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS */
+            r[2] = 0U;
+}
+
+/* origem: 0x8004B958 (SLUS/PsyQ) origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) - chamada direta */
+void ct_psyq_8004B958(void) {
+    uint32_t *r = g_ct_regs.r; (void)r;
+    { /* origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) */
+            uint32_t s0 = 0x800A9A80U;
+            ct_wr32(s0 + 12U, 0); ct_wr32(s0 + 68U, 0);
+            ct_wr32(s0 + 0U, 0); ct_wr32(s0 + 4U, 0); ct_wr32(s0 + 8U, 0);
+            ct_wr32(s0 + 84U, 0);
+            ct_wr32(s0 + 20U, 0xFFFFFFFFU);
+            ct_wr32(s0 + 76U, 1); ct_wr32(s0 + 72U, 1);
+            ct_wr32(s0 + 80U, ct_rd32(s0 + 84U));
+            }
+}
+
 #ifdef CT_DIAG_SLOW
 static void ct_native_call_impl(uint32_t addr);
 void ct_native_call(uint32_t addr) {
@@ -487,46 +743,14 @@ void ct_native_call(uint32_t addr) {
         case 0x8003C1A8U:
         case 0x8003FD34U: /* cd_stop_stream */
         case 0x8003FE08U: /* frame_service */
-        case 0x8003FE10U:
-            r[2] = 0;
-            break;
-
-        case 0x8004AAFCU: /* longjmp */
-            ct_longjmp(r[4], (int)r[5]);
-            break;
-
+        case 0x8003FE10U: ct_psyq_8003FE10(); break;
+        case 0x8004AAFCU: ct_psyq_8004AAFC(); break;
         case 0x8004AB2CU: /* memmove */
-        case 0x8004AB3CU: { /* memcpy(dst, src, n) */
-            uint8_t *d = ct_ptr(r[4]);
-            const uint8_t *s = ct_ptr(r[5]);
-            uint32_t n = r[6];
-            if (d && s && n > 0) memmove(d, s, n);
-            r[2] = r[4];
-            break;
-        }
-        case 0x8004AB5CU: { /* memset(dst, c, n) */
-            uint8_t *d = ct_ptr(r[4]);
-            if (d && r[6] > 0) memset(d, (int)(r[5] & 0xFF), r[6]);
-            r[2] = r[4];
-            break;
-        }
-        case 0x8004AB1CU: { /* strcpy */
-            char *d = (char *)ct_ptr(r[4]);
-            const char *s = (const char *)ct_ptr(r[5]);
-            if (d && s) strcpy(d, s);
-            r[2] = r[4];
-            break;
-        }
-        case 0x8004AB0CU: { /* strcmp */
-            const char *a = (const char *)ct_ptr(r[4]);
-            const char *b = (const char *)ct_ptr(r[5]);
-            r[2] = (a && b) ? (uint32_t)strcmp(a, b) : 0;
-            break;
-        }
-        case 0x8004AB9CU: /* printf */
-            r[2] = 0;
-            break;
-
+        case 0x8004AB3CU: ct_psyq_8004AB3C(); break;
+        case 0x8004AB5CU: ct_psyq_8004AB5C(); break;
+        case 0x8004AB1CU: ct_psyq_8004AB1C(); break;
+        case 0x8004AB0CU: ct_psyq_8004AB0C(); break;
+        case 0x8004AB9CU: ct_psyq_8004AB9C(); break;
         case 0x8005156CU: case 0x8005187CU: case 0x800522B0U: /* SetDispMask etc. */
         case 0x80052D4CU: case 0x80052EC0U:                   /* SetVideoMode/DrawSyncCallback */
         case 0x800530C8U:                                     /* DrawSync */
@@ -544,35 +768,19 @@ void ct_native_call(uint32_t addr) {
         case 0x8005640CU: case 0x800573B4U: case 0x80057CDCU: /* InitHeap etc. */
         case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x80050E8CU: case 0x800513BCU:
         case 0x80047F3CU: case 0x8004826CU: case 0x8004846CU: case 0x80048E1CU: case 0x80048E6CU:
-        case 0x800492ECU: case 0x8004944CU: case 0x800494ACU: case 0x80049B0CU: /* SPU/CD */
-            r[2] = 0;
-            break;
+        case 0x800492ECU: case 0x8004944CU: case 0x800494ACU: case 0x80049B0CU: ct_psyq_800492EC(); break;
         case 0x8005645CU: case 0x8005647CU: case 0x800564BCU: case 0x8005651CU:
         case 0x8005652CU: case 0x8005653CU: case 0x8004E50CU: case 0x8005649CU: case 0x800564ACU:
             r[2] = 1;
             break;
-        case 0x80050E0CU: /* CdSync -> CdlComplete */
-            if (r[5]) ct_wr8(r[5], 0x02U);
-            r[2] = 2U;
-            break;
+        case 0x80050E0CU: ct_psyq_80050E0C(); break;
         case 0x800565BCU: /* GetSp */
             r[2] = r[29];
             break;
-        case 0x800515B8U: /* PadRead */
-            r[2] = hal_pad_read(0);
-            break;
-
+        case 0x800515B8U: ct_psyq_800515B8(); break;
         case 0x8005181CU: /* ResetGraph */
-        case 0x80053030U:
-            hal_gfx_set_disp_mask((int)r[4]);
-            r[2] = r[4];
-            break;
-
-        case 0x800518ACU: /* VSyncCallback(fn) */
-            r[2] = s_vsync_cb;   /* devolve o callback anterior (o MC_READ o restaura ao sair) */
-            s_vsync_cb = r[4];
-            break;
-
+        case 0x80053030U: ct_psyq_80053030(); break;
+        case 0x800518ACU: ct_psyq_800518AC(); break;
         case 0x8005160CU: /* VSync(mode) */
         case 0x80051614U: {
             int mode = (int)r[4];
@@ -627,19 +835,8 @@ void ct_native_call(uint32_t addr) {
             break;
         }
 
-        case 0x8005324CU: /* ClearImage(rect, r, g, b) */
-            hal_gfx_clear_screen((uint8_t)r[5], (uint8_t)r[6], (uint8_t)r[7]);
-            r[2] = 0;
-            break;
-
-        case 0x800533D4U: case 0x800558D0U: { /* StoreImage(rect, dst) */
-            int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
-            int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
-            uint8_t *dst = (uint8_t *)ct_ptr(r[5]);
-            if (dst && sw > 0 && sh > 0) hal_gfx_store_vram(sx, sy, sw, sh, dst);
-            r[2] = 0;
-            break;
-        }
+        case 0x8005324CU: ct_psyq_8005324C(); break;
+        case 0x800533D4U: case 0x800558D0U: ct_psyq_800533D4(); break;
         case 0x80053374U: case 0x800557E4U: { /* LoadImage(rect_addr, src_addr); 0x800557E4 = variante com espera */
             int16_t vx = (int16_t)ct_rd16(r[4] + 0);
             int16_t vy = (int16_t)ct_rd16(r[4] + 2);
@@ -655,13 +852,7 @@ void ct_native_call(uint32_t addr) {
             r[2] = 0;
             break;
         }
-        case 0x80053434U: { /* MoveImage(rect, dx, dy) */
-            hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
-                              (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
-            r[2] = 0;
-            break;
-        }
-
+        case 0x80053434U: ct_psyq_80053434(); break;
         case 0x800534ECU: ct_psyq_ClearOTag(); break;
         case 0x80055F8CU: /* setaddr(prim, addr): so o encadeamento (24 bits baixos) */
             ct_wr32(r[4], (ct_rd32(r[4]) & 0xFF000000U) | (r[5] & 0x00FFFFFFU));
@@ -806,28 +997,12 @@ void ct_native_call(uint32_t addr) {
             r[2] = p;
             break;
         }
-        case 0x8004CF00U: MCLOG("Exist"); s_mc_cmd = 1; r[2] = 1; break;                      /* MemCardExist */
-        case 0x8004CFFCU: MCLOG("Accept"); s_mc_cmd = 2; r[2] = 1; break;                      /* MemCardAccept */
-        case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U:
-            MCLOG("FileOp"); s_mc_cmd = 3; r[2] = 1; break;                                    /* Open/ReadFile/ReadData/... */
-        case 0x8004BD8CU: case 0x8004BA08U: r[2] = 1; break;                  /* Close/Stop */
-        case 0x8004CDE4U: {                                                   /* MemCardSync(mode, &cmds, &rslt) */
-            uint32_t cmd = s_mc_cmd ? s_mc_cmd : 1U;
-            { static int mcn; if (cmd != 1U || mcn < 3) { mcn++; debugf("[MC] sync cmd=%u ra=%08X F=%lu state=%u\n", (unsigned)cmd, (unsigned)r[31], (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd32(0x800ACEA4U)); } }
-            if (r[5]) ct_wr32(r[5], cmd);
-            static int s_mc_new = 0;
-            if (r[6]) { static int s_first_poll = 1; if (r[4] == 1U && s_first_poll) { s_first_poll = 0; ct_wr32(r[6], 3U); } else ct_wr32(r[6], (cmd == 3U) ? 5U : 0U); }
-            (void)s_mc_new;
-            if (cmd == 1U && r[4] == 1U) s_mc_new = 0;
-            s_mc_cmd = 0;
-            r[2] = 1;
-            break;
-        }
-        case 0x8004AB4CU: { /* BIOS A0:2A memcpy(dst, src, n) */
-            if (r[6] && ct_ptr(r[4]) && ct_ptr(r[5])) memmove(ct_ptr(r[4]), ct_ptr(r[5]), r[6]);
-            r[2] = r[4];
-            break;
-        }
+        case 0x8004CF00U: ct_psyq_8004CF00(); break;
+        case 0x8004CFFCU: ct_psyq_8004CFFC(); break;
+        case 0x8004C09CU: case 0x8004CB74U: case 0x8004C224U: case 0x8004C268U: ct_psyq_8004C09C(); break;
+        case 0x8004BD8CU: case 0x8004BA08U: ct_psyq_8004BD8C(); break;
+        case 0x8004CDE4U: ct_psyq_8004CDE4(); break;
+        case 0x8004AB4CU: ct_psyq_8004AB4C(); break;
         case 0x80056CFCU: /* bzero(p, n) */
             if (r[4] && r[5] && ct_ptr(r[4])) memset(ct_ptr(r[4]), 0, r[5]);
             break;
@@ -847,42 +1022,13 @@ void ct_native_call(uint32_t addr) {
         }
 
         /* ---- PsyQ que antes caia em ct_unresolved_call (so log): agora traduzidos (agente 1) ---- */
-        case 0x8004A52CU: { /* origem: 0x8004A52C (SLUS) - GPU: faixa de exibicao X/Y no bloco interno [0x800597C4]+384/386 */
-            uint32_t b = ct_rd32(0x800597C4U);
-            ct_wr16(b + 384U, (uint16_t)(r[4] & 0x7FFFU));
-            ct_wr16(b + 386U, (uint16_t)(r[5] & 0x7FFFU));
-            break;
-        }
-        case 0x8004A8CCU: { /* origem: 0x8004A8CC (SLUS) - GPU: offset de exibicao em +388/390 e copia em 0x8005976C */
-            uint32_t b = ct_rd32(0x800597C4U);
-            ct_wr16(b + 388U, (uint16_t)r[4]);
-            ct_wr16(b + 390U, (uint16_t)r[5]);
-            ct_wr16(0x8005976CU, (uint16_t)r[4]);
-            ct_wr16(0x8005976EU, (uint16_t)r[5]);
-            break;
-        }
-        case 0x8004A8FCU: /* origem: 0x8004A8FC (SLUS) - monta pacote de comando do GPU (area de desenho) e envia por 0x8004894C:
-                           * hardware do PSX; o N64 recebe as areas por PutDispEnv/SetDrawEnv na HAL grafica. Sem efeito em RAM do jogo. */
-            break;
-        case 0x8005124CU: /* origem: 0x8005124C (SLUS) - espera do GPU (0x80050564) e retorna 1 */
-            r[2] = 1U;
-            break;
-        case 0x80050FC8U: /* origem: 0x80050FC8 (SLUS) - CdControl: comando no controlador de CD; o CD vem do DFS (hal_cd_dfs), retorno 1 = aceito */
-            r[2] = 1U;
-            break;
-        case 0x8004B4CCU: /* origem: 0x8004B4CC (SLUS) - reset/init do controlador de CD (registradores/interrupcao): hardware, substituido por DFS */
-            r[2] = 0U;
-            break;
-        case 0x8004B958U: { /* origem: 0x8004B958 (SLUS) - estado da fila de CD em 0x800A9A80 (campos traduzidos; o resto e interrupcao de hardware) */
-            uint32_t s0 = 0x800A9A80U;
-            ct_wr32(s0 + 12U, 0); ct_wr32(s0 + 68U, 0);
-            ct_wr32(s0 + 0U, 0); ct_wr32(s0 + 4U, 0); ct_wr32(s0 + 8U, 0);
-            ct_wr32(s0 + 84U, 0);
-            ct_wr32(s0 + 20U, 0xFFFFFFFFU);
-            ct_wr32(s0 + 76U, 1); ct_wr32(s0 + 72U, 1);
-            ct_wr32(s0 + 80U, ct_rd32(s0 + 84U));
-            break;
-        }
+        case 0x8004A52CU: ct_psyq_8004A52C(); break;
+        case 0x8004A8CCU: ct_psyq_8004A8CC(); break;
+        case 0x8004A8FCU: ct_psyq_8004A8FC(); break;
+        case 0x8005124CU: ct_psyq_8005124C(); break;
+        case 0x80050FC8U: ct_psyq_80050FC8(); break;
+        case 0x8004B4CCU: ct_psyq_8004B4CC(); break;
+        case 0x8004B958U: ct_psyq_8004B958(); break;
         case 0x80057B0CU: { /* origem: 0x80057B0C (SLUS) - SpuSetCommonAttr: CD/EXT mix e reverb -> bits do SPUCNT (0x1F801DAA) */
             int a0 = (int8_t)r[4], a1 = (int8_t)r[5];
             uint32_t bit = 0; int on = (int8_t)r[6];
@@ -906,6 +1052,7 @@ void ct_native_call(uint32_t addr) {
             }
             break;
         }
+
 
         default: {
             if (addr >= 0x8009FC00U && addr < 0x80150000U) {
@@ -981,23 +1128,48 @@ void ct_native_boot_kok_field(void) {
 static struct { uint32_t a, n; uint64_t t; } s_fp[1024];
 static uint64_t s_fp_child[160]; static int s_fp_depth; static uint32_t s_fp_stk[160];
 #ifdef CT_DIAG_STK
-uint32_t g_stk_lo = 0x8002EA00u, g_stk_hi = 0x8002EA08u;
+uint32_t g_stk_lo = 0x8002EA00u, g_stk_hi = 0x8002EA60u;
 void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
     extern uint32_t g_ct_dbg_frames; static int n;
-    if (n++ >= 40) return;
-    if (tag[2] == '8' && v == 0x2FU) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4EC8U), (unsigned)ct_rd16(0x800F4ECAU), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
+    if (!(addr >= 0x8002EA00U && addr < 0x8002EA08U && g_ct_dbg_frames < 330 && g_ct_dbg_frames > 301 && v != 0)) return;
+    { uint32_t pc = ct_rd16(0x1F8003D0U); debugf("[SNES] pc=%04X bank=%02X P=%02X code:", (unsigned)pc, (unsigned)ct_rd8(0x1F8003D2U), (unsigned)ct_rd8(0x1F8003D3U)); for (int i = -8; i < 12; i++) debugf(" %02X", (unsigned)ct_rd8(0x8002E020U + pc + i)); debugf("\n"); }
+    if (n++ >= 200) return;
+    if (0) debugf("[VAL] F=%lu ofs62658=%04X 62660=%04X pos(4ec8+8,+a)=%04X,%04X v0=%08lX 4df0=%04X 4e78=%04X 59c8=%04X\n", (unsigned long)g_ct_dbg_frames, (unsigned)ct_rd16(0x80062658U), (unsigned)ct_rd16(0x80062660U), (unsigned)ct_rd16(0x800F4ED0U), (unsigned)ct_rd16(0x800F4ED2U), (unsigned long)ct_rd32(addr), (unsigned)ct_rd16(0x800F4DF0U), (unsigned)ct_rd16(0x800F4E78U), (unsigned)ct_rd16(0x800D59C8U));
     debugf("[STK] %s F=%lu a=%08lX v=%08lX:", tag, (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v);
     for (int i = s_fp_depth; i > 0 && i > s_fp_depth - 10; i--) debugf(" %08lX", (unsigned long)s_fp_stk[i]);
     debugf("\n");
 }
 #endif
+#ifdef CT_DIAG_STK
+#ifndef CT_DIAG_SNAP_SKIP
+#define CT_DIAG_SNAP_SKIP 0
+#endif
+static int s_snap_state;   /* 0 aguardando, 1 snapshot feito (aguarda saida), 2 concluido */
+static int s_snap_skip = CT_DIAG_SNAP_SKIP;
+static void snap_dump(const char *tag) {
+    data_cache_hit_writeback(g_ct_ram, sizeof g_ct_ram);
+    data_cache_hit_writeback(g_ct_scratch, sizeof g_ct_scratch);
+    data_cache_hit_writeback(&g_ct_regs, sizeof g_ct_regs);
+    data_cache_hit_writeback(&g_ct, sizeof g_ct);
+    debugf("[SNAP_%s] ram=%08lX scr=%08lX regs=%08lX ct=%08lX ctsz=%lu p=%02X\n", tag, (unsigned long)((uintptr_t)g_ct_ram & 0x1FFFFFFFu), (unsigned long)((uintptr_t)g_ct_scratch & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct_regs & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct & 0x1FFFFFFFu), (unsigned long)sizeof g_ct, (unsigned)g_ct.p);
+    uint32_t t0 = TICKS_READ();
+    while (TICKS_READ() - t0 < 120000000U) { }
+}
+#endif
 ct_prof_guard_t ct_prof_enter(uint32_t addr) {
+#ifdef CT_DIAG_STK
+    { extern uint32_t g_ct_dbg_frames;
+      if (addr == 0x800A2074U && s_snap_state == 0 && g_ct_dbg_frames >= 317 && s_snap_skip-- <= 0) { snap_dump("PRE"); s_snap_state = 1; } }
+#endif
     if (s_fp_depth < 150) s_fp_depth++;
     s_fp_child[s_fp_depth] = 0; s_fp_stk[s_fp_depth] = addr;
     ct_prof_guard_t g = { addr, TICKS_READ() };
     return g;
 }
 void ct_prof_leave(ct_prof_guard_t *g) {
+#ifdef CT_DIAG_STK
+    if (g->addr == 0x800A2074U && s_snap_state == 1) { snap_dump("POS"); s_snap_state = 2; }
+#endif
     extern uint32_t g_ct_dbg_frames;
     uint32_t dt = TICKS_READ() - g->t0;
     uint64_t self = dt > s_fp_child[s_fp_depth] ? dt - s_fp_child[s_fp_depth] : 0;
