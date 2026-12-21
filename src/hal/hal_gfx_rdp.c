@@ -69,12 +69,14 @@ static uint32_t  s_pool_off;
 typedef struct { uint64_t key; uint32_t gen; uint32_t frame; } tc_entry_t;
 static uint32_t s_tc_frame = 1;
 #ifdef CT_DIAG_RDP
-static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr;
+static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr, g_tpal, g_npal, g_ttile, g_ntile, g_tpoly, g_npoly;
 #define DIAG_NF g_nfill++
+#define DIAG_NP g_npal++
 #define DIAG_T(v) uint32_t v = TICKS_READ()
 #define DIAG_ACC(acc, v) (acc += TICKS_READ() - (v))
 #else
 #define DIAG_NF (void)0
+#define DIAG_NP (void)0
 #define DIAG_T(v) (void)0
 #define DIAG_ACC(acc, v) (void)0
 #endif
@@ -525,6 +527,7 @@ void hal_gfx_end_frame(void) {
           if (want != cur_blend) { set_blend(want); cur_blend = want; } }
         int key = (cy << 12) | (cx << 1) | mode | ((sel + 1) << 28);
         if (key != cur_clut_idx || cur_clut_gen != s_dirty_gen) {
+            DIAG_T(t_p); DIAG_NP;
             /* cache de paletas convertidas, valido ate o proximo LoadImage/StoreImage (s_dirty_gen) ou quadro */
             static struct { int key; uint32_t gen, frame; uint16_t *pal; } pc[16];
             int slot = (int)(((uint32_t)key * 2654435761u) >> 28);
@@ -539,6 +542,7 @@ void hal_gfx_end_frame(void) {
             }
             rdpq_tex_upload_tlut(pal, 0, ncol); cfg_mode = -1;
             cur_clut_idx = key; cur_clut_gen = s_dirty_gen;
+            DIAG_ACC(g_tpal, t_p);
         }
 
         int maxw = mode ? 64 : 128;
@@ -663,7 +667,7 @@ void hal_gfx_end_frame(void) {
     }
 
 #ifdef CT_DIAG_RDP
-    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = 0;
+    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu pal=%lu us npal=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr, (unsigned long)(g_tpal/47), (unsigned long)g_npal); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = g_tpal = g_npal = 0;
 #else
     rspq_wait();
 #endif
