@@ -64,7 +64,7 @@ static inline uint16_t vreg(int v, int off) { return s_reg[(v * 16 + off) / 2]; 
 #ifdef CT_DIAG_SPU
 /* medicao por componente (us acumulados): so diagnostico, desligado por padrao */
 static uint32_t d_hist[SPU_NVOICES + 1], d_hn, d_hmax, d_hgt6, d_hsum, d_mixus;
-static uint32_t d_skip, d_prep, d_wait, d_calls, d_frames, d_bufs, d_act, d_cpu;
+static uint32_t d_under, d_skip, d_prep, d_wait, d_calls, d_frames, d_bufs, d_act, d_cpu;
 #define DT(v) uint32_t v = TICKS_READ()
 #define DA(acc, v) ((acc) += TICKS_READ() - (v))
 #else
@@ -206,9 +206,38 @@ static inline int muted_calc(int level, int phase, uint16_t a2) {
     return level == 0 && (phase == 3 || (phase == 2 && !inc));
 }
 
+/* voz muda: avanca blocos/flags de fim e loop no tempo, sem som. So le cabecalhos de bloco (1 byte); roda na CPU com o RSP parado
+ * (o RSP so e acionado para vozes que soam: um comando de avanco por voz muda atrasava o mpeg do FMV na mesma fila). */
+static void advance_muted_cpu(volatile rvstate_t *r, uint32_t samples, uint32_t pit, uint16_t a1, uint16_t a2) {
+    r->a1 = a1; r->a2 = a2; r->pitch = (uint16_t)pit;
+    const uint32_t inc16 = pit << 4;
+    uint32_t s1 = samples;
+    /* o estado vive em memoria sem cache: trabalha em copias locais e grava uma vez */
+    uint32_t addr = r->addr, rep = r->rep, bpos = r->bpos, macc = r->macc;
+    uint32_t on = r->on, ended = r->ended, endx = r->endx, level = (uint16_t)r->level;
+    while (s1 > 0 && on) {
+        if (bpos >= 28) {
+            uint8_t flags = g_spu_ram[(addr & (SPU_RAM_SIZE - 1)) + 1];
+            if (flags & 4) rep = addr;
+            bpos = 0;
+            if (flags & 1) {
+                endx = 1;
+                if (flags & 2) addr = rep;
+                else { ended = 1; on = 0; level = 0; }
+            } else addr = (addr + 16) & (SPU_RAM_SIZE - 1);
+        }
+        uint32_t n = 28U - bpos; if (n > s1) n = s1;
+        bpos += n; s1 -= n;
+        macc = (macc + inc16 * n) & 0xFFFFU;
+    }
+    r->addr = addr; r->rep = rep; r->bpos = (uint8_t)bpos; r->macc = macc;
+    r->on = (uint8_t)on; r->ended = (uint8_t)ended; r->endx = endx; r->level = (int16_t)level;
+}
+
 /* ==================== comandos do RSP ==================== */
 DEFINE_RSP_UCODE(rsp_spu);
 static uint32_t s_rsp_id;
+static int s_dirty;            /* ha comandos do mixer enfileirados desde o ultimo sync */
 #define DCACHE_ENTRIES 4096
 static uint8_t *s_dcache;      /* cache de blocos ADPCM decodificados (RDRAM, escrito so pelo RSP) */
 static uint32_t s_gen = 1;     /* geracao do conteudo da RAM do SPU: troca quando a RAM de amostras muda */
@@ -229,22 +258,24 @@ static void dcache_bump(void) {
 }
 static inline void rsp_voice(uint32_t first, uint32_t nseg, int vi, void *acc, uint32_t step16, uint32_t gl16, uint32_t gr16,
                              uint32_t a1a2, uint32_t pitchgain) {
-    rspq_write(s_rsp_id, SPUC_VOICE, (first << 23) | (nseg << 16) | s_gen, PhysicalAddr(&s_rv[vi]), PhysicalAddr(acc), step16, gl16, gr16, a1a2, pitchgain);
+    s_dirty = 1; rspq_write(s_rsp_id, SPUC_VOICE, (first << 23) | (nseg << 16) | s_gen, PhysicalAddr(&s_rv[vi]), PhysicalAddr(acc), step16, gl16, gr16, a1a2, pitchgain);
 }
 static inline void rsp_finish(uint32_t nseg, const void *acc, void *out) {
-    rspq_write(s_rsp_id, SPUC_FINISH, nseg << 16, PhysicalAddr(acc), PhysicalAddr(out));
+    s_dirty = 1; rspq_write(s_rsp_id, SPUC_FINISH, nseg << 16, PhysicalAddr(acc), PhysicalAddr(out));
 }
 static inline void rsp_keyon(int vi, uint32_t addr) {
-    rspq_write(s_rsp_id, SPUC_KEYON, 0, PhysicalAddr(&s_rv[vi]), addr);
+    s_dirty = 1; rspq_write(s_rsp_id, SPUC_KEYON, 0, PhysicalAddr(&s_rv[vi]), addr);
 }
 static inline void rsp_keyoff(int vi, uint32_t a1a2) {
-    rspq_write(s_rsp_id, SPUC_KEYOFF, 0, PhysicalAddr(&s_rv[vi]), a1a2);
+    s_dirty = 1; rspq_write(s_rsp_id, SPUC_KEYOFF, 0, PhysicalAddr(&s_rv[vi]), a1a2);
 }
 static inline void rsp_advance(int vi, uint32_t samples, uint32_t a1a2, uint32_t pitch) {
-    rspq_write(s_rsp_id, SPUC_ADVANCE, s_gen, PhysicalAddr(&s_rv[vi]), samples, a1a2, pitch);
+    s_dirty = 1; rspq_write(s_rsp_id, SPUC_ADVANCE, s_gen, PhysicalAddr(&s_rv[vi]), samples, a1a2, pitch);
 }
 /* espera o RSP terminar tudo que foi enfileirado (estados das vozes ficam legiveis na RDRAM) */
 static void rsp_sync(void) {
+    if (!s_dirty) return;      /* nada do mixer na fila: nao espera trabalho alheio (FMV, RDP) */
+    s_dirty = 0;
     rspq_syncpoint_t sp = rspq_syncpoint_new();
     rspq_flush();
     rspq_syncpoint_wait(sp);
@@ -463,6 +494,9 @@ void ct_spu_update(void) {
     DT(tu0); d_calls++;
 #endif
     /* 1. so segue quando o RSP ja terminou a mistura anterior (sem a CPU esperar); depois sincroniza o resto (eventos curtos) */
+#ifdef CT_DIAG_SPU
+    if (audio_get_queued_buffers() == 0 && d_frames > 200) d_under++;   /* AI sem nada na fila no inicio da chamada: risco de buffer vazio */
+#endif
     s_pend_fill = 0;
     if (s_busy) {
         if (!rspq_syncpoint_check(s_sp)) {
@@ -473,10 +507,16 @@ void ct_spu_update(void) {
         }
         s_busy = 0;
     }
-    {
-        DT(tw0);
-        rsp_sync();
-        DA(d_wait, tw0);
+    if (s_dirty) {   /* comandos novos (eventos, avancos de voz muda): so segue se o RSP ja terminou, senao tenta no proximo quadro */
+        s_dirty = 0;
+        s_sp = rspq_syncpoint_new(); rspq_flush();
+        if (!rspq_syncpoint_check(s_sp)) {
+            s_busy = 1;
+#ifdef CT_DIAG_SPU
+            d_skip++;
+#endif
+            return;
+        }
     }
     mirror_from_rsp();
     /* 2. entrega ao AI os buffers que o RSP terminou */
@@ -520,7 +560,7 @@ void ct_spu_update(void) {
                 s_m_tus[i] = now;
                 if (samples > 4096) samples = 4096;
                 if (samples) {
-                    rsp_advance(i, (uint32_t)samples, ((uint32_t)vreg(i, 8) << 16) | vreg(i, 10), pit0);
+                    advance_muted_cpu(r, (uint32_t)samples, pit0, vreg(i, 8), vreg(i, 10));
 #ifdef SPU_REF
                     { static int16_t dummy[1]; (void)dummy; voice_t *v = &s_v[i]; (void)v; voice_fill(i, NULL, (int)samples, 0); }
 #endif
@@ -550,9 +590,9 @@ done:
     DA(d_cpu, tu0);
     if (++d_frames % 120 == 0) {
         uint32_t hn = d_hn ? d_hn : 1;
-        debugf("[SPU] /chamada: cpu=%lu us (espera do RSP=%lu, preparo=%lu) bufs=%lu vozes/buf=%lu puladas=%lu\n",
+        debugf("[SPU] /chamada: cpu=%lu us (espera do RSP=%lu, preparo=%lu) bufs=%lu vozes/buf=%lu puladas=%lu fila_vazia=%lu\n",
             (unsigned long)(d_cpu / 47 / d_calls), (unsigned long)(d_wait / 47 / d_calls), (unsigned long)(d_prep / 47 / d_calls),
-            (unsigned long)d_bufs, (unsigned long)(d_bufs ? d_act / d_bufs : 0), (unsigned long)d_skip);
+            (unsigned long)d_bufs, (unsigned long)(d_bufs ? d_act / d_bufs : 0), (unsigned long)d_skip, (unsigned long)d_under);
         debugf("[SPUH] bufs=%lu vozes: media=%lu.%02lu max=%lu >6vozes=%lu%% | hist:", (unsigned long)d_hn, (unsigned long)(d_hsum / hn), (unsigned long)((d_hsum * 100 / hn) % 100), (unsigned long)d_hmax, (unsigned long)(d_hgt6 * 100 / hn));
         for (int q = 0; q <= SPU_NVOICES; q++) if (d_hist[q]) debugf(" %d:%lu", q, (unsigned long)d_hist[q]);
         debugf("\n");
@@ -621,7 +661,7 @@ void ct_spu_submit(void) {
             s_st_cnt++;
         }
     s_pend_fill = 0;
-    s_sp = rspq_syncpoint_new(); rspq_flush(); s_busy = 1;
+    if (s_dirty) { s_dirty = 0; s_sp = rspq_syncpoint_new(); rspq_flush(); s_busy = 1; }
 }
 
 /* Quantos ticks do AKAO estao devidos no tempo real. O jogo roda abaixo de 60 quadros/s, mas o
