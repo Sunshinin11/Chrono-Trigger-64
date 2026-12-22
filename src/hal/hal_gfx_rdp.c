@@ -82,7 +82,7 @@ static uint32_t g_nfill, g_tfill, g_trect, g_tup, g_nup, g_ntr, g_tpal, g_npal, 
 #define DIAG_NPOLY g_npoly++
 #define DIAG_QS g_nqsort++
 #define DIAG_NTILE g_ntile++
-static uint32_t g_nreuse, g_nqsort, s_seen_key[512], s_seen_frame[512];
+static uint32_t g_nhit, g_nhitsw, g_nreuse, g_nqsort, s_seen_key[512], s_seen_frame[512];
 #define g_nsp_inc() (g_nsp++)
 #define g_nmerge_inc() (g_nmerge++)
 #define DIAG_T(v) uint32_t v = TICKS_READ()
@@ -730,6 +730,9 @@ void hal_gfx_end_frame(void) {
                 int hit = -1;
                 if (lean && !need_fill) for (int i = 0; i < 2; i++) if (sl_buf[i] == buf && sl_tw[i] == tw && sl_th[i] == th && sl_mode[i] == mode) hit = i;
                 if (hit >= 0) {
+#ifdef CT_DIAG_RDP
+                    g_nhit++; if (hit != cur_slot) g_nhitsw++;
+#endif
                     if (hit != cur_slot || cfg_slot != hit || cfg_mode != mode || cfg_stride != stride) {
                         if (hit != cur_slot || cfg_slot != hit) {   /* so troca a definicao do tile para o outro lugar; o dado ja esta la */
                             rdpq_set_tile(TILE0, mode ? FMT_CI8 : FMT_CI4, hit * 1024, stride, NULL);
@@ -747,7 +750,11 @@ void hal_gfx_end_frame(void) {
                         rdpq_tex_upload(TILE0, &surf, &tp); cfg_mode = -1;
                     } else if (lean) {
                         /* caminho enxuto = o mesmo que texload_block_{4,8}bpp da libdragon, sem a camada generica */
+                        #ifdef CT_TMEM_ONE
+                        int s = 0;
+#else
                         int s = small ? (cur_slot ^ 1) : 0;
+#endif
                         if (s == 1 && sl_big0) sl_buf[0] = NULL;
                         if (!small) sl_buf[1] = NULL;
                         sl_buf[s] = buf; sl_tw[s] = tw; sl_th[s] = th; sl_mode[s] = mode;
@@ -820,7 +827,7 @@ void hal_gfx_end_frame(void) {
     }
 
 #ifdef CT_DIAG_RDP
-    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu pal=%lu us npal=%lu sp=%lu us nsp=%lu nmerge=%lu tile=%lu us n=%lu poly=%lu us n=%lu reuse=%lu qsort=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr, (unsigned long)(g_tpal/47), (unsigned long)g_npal, (unsigned long)(g_tsp/47), (unsigned long)g_nsp, (unsigned long)g_nmerge, (unsigned long)(g_ttile/47), (unsigned long)g_ntile, (unsigned long)(g_tpoly/47), (unsigned long)g_npoly, (unsigned long)g_nreuse, (unsigned long)g_nqsort); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = g_tpal = g_npal = g_tsp = g_nsp = g_nmerge = g_ttile = g_ntile = g_tpoly = g_npoly = g_nreuse = g_nqsort = 0;
+    { uint32_t t0 = TICKS_READ(); rspq_wait(); uint32_t dt = (TICKS_READ() - t0) / 47; static uint32_t k; if ((++k % 120) == 0) debugf("[RDPWAIT] loop=%lu us wait=%lu us prims=%d fills=%lu tfill=%lu us trect=%lu us upl=%lu us nupl=%lu nrect=%lu pal=%lu us npal=%lu sp=%lu us nsp=%lu nmerge=%lu tile=%lu us n=%lu poly=%lu us n=%lu reuse=%lu qsort=%lu hit=%lu hitsw=%lu\n", (unsigned long)((t0 - t_loop0) / 47), (unsigned long)dt, s_prim_count, (unsigned long)g_nfill, (unsigned long)(g_tfill/47), (unsigned long)(g_trect/47), (unsigned long)(g_tup/47), (unsigned long)g_nup, (unsigned long)g_ntr, (unsigned long)(g_tpal/47), (unsigned long)g_npal, (unsigned long)(g_tsp/47), (unsigned long)g_nsp, (unsigned long)g_nmerge, (unsigned long)(g_ttile/47), (unsigned long)g_ntile, (unsigned long)(g_tpoly/47), (unsigned long)g_npoly, (unsigned long)g_nreuse, (unsigned long)g_nqsort, (unsigned long)g_nhit, (unsigned long)g_nhitsw); } g_nfill = g_tfill = g_trect = g_tup = g_nup = g_ntr = g_tpal = g_npal = g_tsp = g_nsp = g_nmerge = g_ttile = g_ntile = g_tpoly = g_npoly = g_nreuse = g_nqsort = g_nhit = g_nhitsw = 0;
 #else
     rspq_wait();
 #endif

@@ -46,6 +46,7 @@ typedef struct {
 static voice_t s_v[SPU_NVOICES];
 #ifdef CT_DIAG_SPU
 /* medicao por componente (us acumulados): so diagnostico, desligado por padrao */
+static uint32_t d_hist[SPU_NVOICES + 1], d_hn, d_hmax, d_hgt6, d_hsum, d_mixus;
 static uint32_t d_dec, d_fill, d_res, d_clip, d_prep, d_wr, d_bufs, d_act, d_dn, d_calls, d_frames;
 #define DT(v) uint32_t v = TICKS_READ()
 #define DA(acc, v) ((acc) += TICKS_READ() - (v))
@@ -387,6 +388,7 @@ static void spu_mix(int16_t *buf, int nframes) {
     }
 #ifdef CT_DIAG_SPU
     d_act += nact; DA(d_prep, tp0);
+    d_hist[nact]++; d_hn++; d_hsum += nact; if ((uint32_t)nact > d_hmax) d_hmax = (uint32_t)nact; if (nact > 6) d_hgt6++;
 #endif
     for (int off = 0; off < nframes; off += MIX_CHUNK) {
         int n = nframes - off; if (n > MIX_CHUNK) n = MIX_CHUNK;
@@ -534,7 +536,7 @@ void ct_spu_update(void) {
 #endif
         audio_write_end();
 #ifdef CT_DIAG_SPU
-        d_bufs++; (void)tw0;
+        d_bufs++; d_mixus += (TICKS_READ() - tw0) / 47;
 #endif
     }
 #ifdef CT_DIAG_SPU
@@ -544,6 +546,11 @@ void ct_spu_update(void) {
             (unsigned long)d_calls, (unsigned long)d_bufs, audio_get_buffer_length(), (unsigned long)(d_wr / 47 / d_calls),
             (unsigned long)(d_prep / 47 / d_calls), (unsigned long)(d_fill / 47 / d_calls), (unsigned long)(d_dec / 47 / d_calls), (unsigned long)(d_dn / d_calls),
             (unsigned long)(d_res / 47 / d_calls), (unsigned long)(d_clip / 47 / d_calls), (unsigned long)(d_bufs ? d_act / d_bufs : 0));
+        { uint32_t hn = d_hn ? d_hn : 1;
+          debugf("[SPUH] bufs=%lu vozes: media=%lu.%02lu max=%lu >6vozes=%lu%% | custo por voz=%lu us/voz/buffer (mix total %lu us/buffer) | hist:", (unsigned long)d_hn, (unsigned long)(d_hsum / hn), (unsigned long)((d_hsum * 100 / hn) % 100), (unsigned long)d_hmax, (unsigned long)(d_hgt6 * 100 / hn), (unsigned long)(d_hsum ? d_mixus / d_hsum : 0), (unsigned long)(d_mixus / hn));
+          for (int q = 0; q <= SPU_NVOICES; q++) if (d_hist[q]) debugf(" %d:%lu", q, (unsigned long)d_hist[q]);
+          debugf("\n");
+          memset(d_hist, 0, sizeof d_hist); d_hn = d_hmax = d_hgt6 = d_hsum = d_mixus = 0; }
         d_dec = d_fill = d_res = d_clip = d_prep = d_wr = d_bufs = d_act = d_dn = d_calls = 0;
     }
 #endif
