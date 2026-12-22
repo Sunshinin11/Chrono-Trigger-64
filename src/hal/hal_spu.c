@@ -670,6 +670,9 @@ void ct_spu_submit(void) {
 #define CT_AKAO_HZ 60
 #endif
 uint32_t ct_akao_ticks_due(void) {
+#ifdef CT_DEV_TICKS_FRAME
+    return CT_DEV_TICKS_FRAME;   /* SO medicao: ticks fixos por chamada, para hash independente do relogio; nunca na release */
+#endif
     static uint64_t t0, done;
     uint64_t now = get_ticks_us();
     if (!t0) { t0 = now; done = 0; }
