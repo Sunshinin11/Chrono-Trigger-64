@@ -33,9 +33,10 @@ typedef struct {
 } ct_state_t;
 
 /* Overlay ativo (selecionado pelo despacho indireto gerado em ct_indirect_dispatch.c) */
-typedef enum { CT_OVL_NONE = 0, CT_OVL_KOK, CT_OVL_MINIGAME, CT_OVL_MOVIE, CT_OVL_MC_READ, CT_OVL_MENU, CT_OVL_KAZ, CT_OVL_MC_WRITE, CT_OVL_MC_SYSTM, CT_OVL_WARP, CT_OVL_OMAKE, CT_OVL_STAFF, CT_OVL_SYSDEMO } ct_ovl_id_t;
+typedef enum { CT_OVL_NONE = 0, CT_OVL_KOK, CT_OVL_MINIGAME, CT_OVL_MOVIE, CT_OVL_MC_READ, CT_OVL_MENU, CT_OVL_KAZ, CT_OVL_MC_WRITE, CT_OVL_MC_SYSTM, CT_OVL_WARP, CT_OVL_OMAKE, CT_OVL_STAFF, CT_OVL_SYSDEMO, CT_OVL_BTL } ct_ovl_id_t;
 extern uint8_t g_ct_active_ovl, g_ct_pending_ovl;
 void ct_ovl_swap(void);
+void ct_ovl_swap_if_pending(void);
 
 extern ct_state_t g_ct;
 

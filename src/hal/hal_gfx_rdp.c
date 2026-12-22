@@ -231,6 +231,10 @@ void hal_gfx_init(void) {
 
 /* Cutscenes precisam de memoria: o anel de texturas e os caches (~768 KiB) sao devolvidos ao heap durante
  * o video e recriados depois; os caches sao invalidados (as chaves apontavam para buffers que se foram). */
+#ifdef CT_DIAG_OVLHEAP
+extern void *sbrk(long);
+void hal_gfx_diag_ptrs(void) { debugf("[OVLHEAP] vram=%p pool=%p tc=%p tc2=%p pal=%p sbrk0=%lx\n", (void *)s_vram, (void *)s_pool, (void *)s_tc_buf, (void *)s_tc2_buf, (void *)s_pal_buf, (unsigned long)(uintptr_t)sbrk(0)); }
+#endif
 void hal_gfx_suspend(void) {
     rspq_wait();
     if (s_pool)    { free_uncached(s_pool);    s_pool = NULL; }

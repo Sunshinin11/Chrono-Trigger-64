@@ -103,6 +103,7 @@ NATIVE_OBJS := \
 
 # Ordem do codigo para o cache de instrucoes (tools/icache_layout): LAYOUT_DIR=none liga na ordem natural do linker
 LAYOUT_DIR ?= tools/icache_layout/order
+ct64_native.z64: N64_LDFLAGS += $(if $(HEAPLOG),--wrap=malloc --wrap=memalign --wrap=calloc --wrap=free --wrap=realloc --wrap=memalign)
 ct64_native.z64: N64_LDFLAGS += $(if $(wildcard $(LAYOUT_DIR)/main.ld),--section-ordering-file=$(LAYOUT_DIR)/main.ld)
 $(BUILD_DIR)/ct64_native.elf: $(wildcard $(LAYOUT_DIR)/main.ld)
 
@@ -119,7 +120,9 @@ NOVL_PARTS_warp     = 0 1
 NOVL_PARTS_omake    = 0 1
 NOVL_PARTS_staff    = 0 1
 NOVL_PARTS_sysdemo  =
-NOVL_NAMES = kok minigame menu movie mc_read kaz mc_write mc_systm warp omake staff sysdemo
+NOVL_PARTS_btl      = 0 1 2 3 4 5 6 7
+NDSO_COMP_btl = 1   # btl.dso comprimido na ROM (descomprime no dlopen): sem isso a ROM passa de 66,9 MB
+NOVL_NAMES = kok minigame menu movie mc_read kaz mc_write mc_systm warp omake staff sysdemo btl
 NDSO_BUILD := $(BUILD_DIR)/ndso
 NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 
@@ -131,7 +134,7 @@ $$(N64_MKDFS_ROOT)/novl/$(1).dso: $$(NDSO_OBJS_$(1)) $$(N64_LIBDIR)/dso.ld $$(wi
 	@echo "    [DSO] $$@"
 	$$(N64_LD) $$(N64_DSOLDFLAGS) $$(if $$(wildcard $$(LAYOUT_DIR)/$(1).ld),--section-ordering-file=$$(LAYOUT_DIR)/$(1).ld) -Map=$$(basename $$(DSO_ELF)).map -o $$(DSO_ELF) $$(NDSO_OBJS_$(1))
 	$$(N64_SIZE) -G $$(DSO_ELF)
-	$$(N64_DSO) -o $$(dir $$@) -c 0 $$(DSO_ELF)
+	$$(N64_DSO) -o $$(dir $$@) -c $$(or $$(NDSO_COMP_$(1)),0) $$(DSO_ELF)
 endef
 $(foreach n,$(NOVL_NAMES),$(eval $(call NDSO_RULE,$(n))))
 
@@ -139,9 +142,11 @@ $(NDSO_BUILD)/%_pad.o: $(LAYOUT_DIR)/%_pad.S
 	@mkdir -p $(dir $@)
 	$(N64_CC) -c -o $@ $<
 
+# btl: so o simbolo de entrada fica exportado (a tabela de simbolos exportados de ~2000 funcoes custava ~58 KB residentes no heap do dlopen)
+$(NDSO_BUILD)/btl_%.o: EXTRA_DSO_FLAGS = -fvisibility=hidden
 $(NDSO_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
-	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DCT_NATIVE_FIELD -DCT_GEN_CODE -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DCT_NATIVE_FIELD -DCT_GEN_CODE -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds $(EXTRA_DSO_FLAGS) -c $< -o $@
 
 $(BUILD_DIR)/ct64_native.externs: $(NDSOS)
 	@mkdir -p $(dir $@)

@@ -239,7 +239,10 @@ DEFINE_RSP_UCODE(rsp_spu);
 static uint32_t s_rsp_id;
 static int s_dirty;            /* ha comandos do mixer enfileirados desde o ultimo sync */
 #define DCACHE_ENTRIES 4096
-static uint8_t *s_dcache;      /* cache de blocos ADPCM decodificados (RDRAM, escrito so pelo RSP) */
+/* cache de blocos ADPCM decodificados (RDRAM, escrita so pelo RSP). Fica no BSS e nao no heap: a posicao dela no meio do heap
+ * (acima dos buffers de textura devolvidos no dlopen) impedia juntar o espaco livre que o DSO grande da batalha precisa (2,5 MB) */
+static uint8_t s_dcache_mem[DCACHE_ENTRIES * 64U] __attribute__((aligned(64)));
+static uint8_t *s_dcache = s_dcache_mem;
 static uint32_t s_gen = 1;     /* geracao do conteudo da RAM do SPU: troca quando a RAM de amostras muda */
 enum { SPUC_VOICE = 1, SPUC_FINISH = 2, SPUC_KEYON = 3, SPUC_KEYOFF = 4, SPUC_ADVANCE = 5 };
 static void rsp_spu_init(void) {
@@ -249,8 +252,8 @@ static void rsp_spu_init(void) {
     uint32_t *st = (uint32_t *)rspq_overlay_get_state(&rsp_spu);
     st = UncachedAddr(st);
     st[0] = PhysicalAddr(g_spu_ram);
-    s_dcache = memalign(64, (size_t)DCACHE_ENTRIES * 64U);
     memset(UncachedAddr(s_dcache), 0, (size_t)DCACHE_ENTRIES * 64U);
+    data_cache_hit_invalidate(s_dcache, (size_t)DCACHE_ENTRIES * 64U);   /* o zero do BSS pode ter ficado sujo na cache de dados da CPU */
     st[1] = PhysicalAddr(s_dcache);
 }
 static void dcache_bump(void) {

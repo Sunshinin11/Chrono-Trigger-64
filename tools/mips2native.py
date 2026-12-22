@@ -33,6 +33,7 @@ OVERLAYS = [
     ("omake",    "build/extracted/GAME2/OMAKE.BIN",    False, 2, "CT_OVL_OMAKE"),
     ("staff",    "build/extracted/GAME2/STAFF.BIN",    False, 2, "CT_OVL_STAFF"),
     ("sysdemo",  "build/extracted/GAME2/SYSDEMO.BIN",  False, 1, "CT_OVL_SYSDEMO"),
+    ("btl",      "build/extracted/GAME1/BTL.BIN",      True,  8, "CT_OVL_BTL"),
 ]
 # Every overlay on disc is scanned for JAL targets into SLUS, so the SLUS function set is complete.
 SCAN_OVERLAYS = [
@@ -78,6 +79,7 @@ class _HalSet:
 
 
 NATIVE_HAL_TARGETS = _HalSet()
+OVL_RELOAD_FUNCS = {0x80039C28}   # entrada de batalha: carrega BTL.BIN, roda a batalha e recarrega KOK.BIN
 # servicos PsyQ com funcao direta (sem despacho por endereco): addr -> nome em hal_native_rt.c
 DIRECT_PSYQ = {}
 try:
@@ -575,6 +577,10 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
             kind = stmt[0]
             if kind == "RET":
                 lines_c.append(f"    {ds_stmt}")
+                if f_start in OVL_RELOAD_FUNCS:
+                    # esta funcao do SLUS troca o overlay em execucao (carrega BTL, roda a batalha, recarrega KOK) e devolve o controle a um
+                    # quadro de host DENTRO do overlay antigo: o overlay recarregado precisa estar de volta (no mesmo endereco) ANTES do retorno
+                    lines_c.append("    ct_ovl_swap_if_pending();")
                 lines_c.append("    return;")
             elif kind == "JR":
                 rs = stmt[1]
@@ -746,7 +752,7 @@ def main():
         L = [f"/* Auto-generated: dispatch por endereco do overlay {name} (exportado do DSO) */",
              "#include <stdint.h>", '#include "slus_native.h"', f'#include "{name}_native.h"',
              "extern void ct_unresolved_call(uint32_t addr);", "",
-             f"void {name}_dispatch(uint32_t addr) {{", "    switch (addr) {"]
+             f'__attribute__((visibility("default"))) void {name}_dispatch(uint32_t addr) {{', "    switch (addr) {"]
         for s_, _ in mods[name]:
             L.append(f"        case 0x{s_:08X}U: {name}_fn_{s_:08X}(); return;")
         L += ["        default: ct_unresolved_call(addr); return;", "    }", "}"]

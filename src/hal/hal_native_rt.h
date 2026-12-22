@@ -229,6 +229,7 @@ static inline __attribute__((always_inline)) uint8_t *ct_sp_base(uint32_t sp, in
 
 /* Native PSX Hardware / Kernel Call Handlers */
 void ct_native_call(uint32_t addr);
+void ct_ovl_swap_if_pending(void);
 void ct_psyq_8003FE10(void);
 void ct_psyq_800492EC(void);
 void ct_psyq_8004AAFC(void);

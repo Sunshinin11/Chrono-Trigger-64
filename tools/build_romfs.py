@@ -42,6 +42,7 @@ DISC_RUNTIME_FILES = [
     ("GAME2/MC_SYSTM.BIN", "disc/game2/mc_systm.bin"),
     ("GAME1/KOK.BIN", "disc/game1/kok.bin"),
     ("GAME1/KAZ.BIN", "disc/game1/kaz.bin"),
+    ("GAME1/BTL.BIN", "disc/game1/btl.bin"),
     ("GAME1/PLYRCHR.BIN", "disc/game1/plyrchr.bin"),
     ("GAME2/MINIGAME.BIN", "disc/game2/minigame.bin"),
     ("GAME2/MOVIE.BIN", "disc/game2/movie.bin"),

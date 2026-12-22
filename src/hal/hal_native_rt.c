@@ -55,11 +55,11 @@ void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
                                         "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
                                         "rom:/novl/mc_write.dso", "rom:/novl/mc_systm.dso",
-                                        "rom:/novl/warp.dso", "rom:/novl/omake.dso", "rom:/novl/staff.dso", "rom:/novl/sysdemo.dso" };
+                                        "rom:/novl/warp.dso", "rom:/novl/omake.dso", "rom:/novl/staff.dso", "rom:/novl/sysdemo.dso", "rom:/novl/btl.dso" };
     static const char *const sym[] = { NULL, "kok_dispatch", "minigame_dispatch", "movie_dispatch",
                                        "mc_read_dispatch", "menu_dispatch", "kaz_dispatch",
                                        "mc_write_dispatch", "mc_systm_dispatch",
-                                       "warp_dispatch", "omake_dispatch", "staff_dispatch", "sysdemo_dispatch" };
+                                       "warp_dispatch", "omake_dispatch", "staff_dispatch", "sysdemo_dispatch", "btl_dispatch" };
     uint8_t id = g_ct_pending_ovl;
     g_ct_ovl_dispatch = NULL;
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
@@ -68,11 +68,38 @@ void ct_ovl_swap(void) {
     { heap_stats_t hs; sys_get_heap_stats(&hs); struct mallinfo mi = mallinfo(); debugf("[OVL] f=%lu map=%04lX mode=%lu ra=%08lX antes do dlopen %s: heap total=%d usado=%d; arena=%d uordblks=%d fordblks=%d keepcost=%d\n", (unsigned long)g_ct_dbg_frames, (unsigned long)ct_rd16(0x8002E100U), (unsigned long)ct_rd32(g_ct_regs.r[28]), (unsigned long)g_ct_regs.r[31], path[id], hs.total, hs.used, mi.arena, mi.uordblks, mi.fordblks, mi.keepcost); }
     /* O DSO precisa do modulo residente + a tabela temporaria de relocacao ao mesmo tempo (kok: ~1,7 MB); a folga do heap e de ~0,1 MB.
      * Os caches/anel de textura do desenho (~832 KiB) sao devolvidos durante o dlopen e recriados depois (mesmo mecanismo do FMV). */
+#ifdef CT_DIAG_OVLHEAP
+    { extern void hal_gfx_diag_ptrs(void); hal_gfx_diag_ptrs(); }
+#endif
     hal_gfx_suspend();
+#ifdef CT_DIAG_HEAPLOG
+    { extern void ct_heaplog_dump(uint32_t, uint32_t); ct_heaplog_dump(0x80300000U, 0x80900000U); }
+#endif
+#ifdef CT_DIAG_OVLHEAP
+    {   /* percorre os chunks do dlmalloc (cabecalho: size com bit0 = chunk anterior em uso) e lista os em uso acima de 0x80560000 */
+        extern void *sbrk(long); struct mallinfo m0 = mallinfo(); uint8_t *end = (uint8_t *)sbrk(0), *c = end - m0.arena;
+        uint8_t *top = NULL; unsigned nused = 0;
+        while (c + 16 < end) {
+            uint32_t sz = *(uint32_t *)(c + 4) & ~7U; if (sz < 16 || c + sz > end) { debugf("[OVLHEAP] heap corrompido/fim em %p sz=%lu\n", c, (unsigned long)sz); break; }
+            uint32_t nsz = (c + sz + 8 <= end) ? *(uint32_t *)(c + sz + 4) : 1U; int used = (nsz & 1U) != 0;
+            if ((uintptr_t)c >= 0x80560000U && (used || sz > 100000U)) { debugf("[OVLHEAP] chunk %p +%lu %s\n", c, (unsigned long)sz, used ? "EM USO" : "livre"); nused++; }
+            top = c; c += sz;
+        }
+        (void)top; (void)nused;
+    }
+    { uint32_t lo = 0, hi = 4U << 20; while (hi - lo > 4096) { uint32_t m = (lo + hi) / 2; void *volatile p = memalign(16, m); if (p) { *(volatile uint32_t *)p = 1; free(p); lo = m; } else hi = m; }
+      void *volatile gp = memalign(16, 1800000); struct mallinfo mi2 = mallinfo(); debugf("[OVLHEAP] bloco de 1,8 MB em %p; g_ct_ram=%p framebuf?\n", gp, (void *)g_ct_ram); free(gp); debugf("[OVLHEAP] maior bloco livre ~%lu B; arena=%d uordblks=%d fordblks=%d\n", (unsigned long)lo, mi2.arena, mi2.uordblks, mi2.fordblks); }
+#endif
+    uint32_t t_dl0 = get_ticks_ms();
     s_ovl_handle = dlopen(path[id], RTLD_LOCAL);
+    debugf("[OVL] dlopen %s levou %lu ms\n", path[id], (unsigned long)(get_ticks_ms() - t_dl0));
     hal_gfx_resume();
     { const int32_t ex = ct_dso_expect(id); if (ex >= 0 && s_ovl_handle) { const uint32_t pb = (uint32_t)(uintptr_t)((void **)s_ovl_handle)[10];   /* dso_module_t.prog_base */
         debugf("[OVL] overlay %u base do texto %08lX (esperado mod 16K %04X: %s)\n", (unsigned)id, (unsigned long)pb, (unsigned)ex, ((pb & 0x3FFFU) == (uint32_t)ex) ? "ok" : "DIFERENTE"); } }
+    if (s_ovl_handle) {   /* um quadro de host do overlay antigo pode sobreviver a uma troca (entrada de batalha): o mesmo overlay precisa voltar ao MESMO endereco */
+        static uint32_t last_base[16]; const uint32_t pb = (uint32_t)(uintptr_t)((void **)s_ovl_handle)[10];
+        if (id < 16) { if (last_base[id] && last_base[id] != pb) debugf("[OVL] AVISO: overlay %u recarregado em %08lX (antes %08lX)\n", (unsigned)id, (unsigned long)pb, (unsigned long)last_base[id]); last_base[id] = pb; }
+    }
     if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
     g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
@@ -81,6 +108,7 @@ void ct_ovl_swap(void) {
     { static int nth; if (id == CT_DIAG_SNAPOVL && ++nth == CT_DIAG_SNAPN) ct_diag_snap_now(); }
 #endif
 }
+void ct_ovl_swap_if_pending(void) { if (g_ct_pending_ovl != g_ct_active_ovl) ct_ovl_swap(); }
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
 uint8_t    g_ct_scratch[0x404];
@@ -742,6 +770,7 @@ void ct_psyq_cd_load(void) {
                 else if (strstr(path, "MC_SYSTM")) g_ct_pending_ovl = CT_OVL_MC_SYSTM;
                 else if (strstr(path, "MENU.BIN")) g_ct_pending_ovl = CT_OVL_MENU;
                 else if (strstr(path, "KAZ.BIN")) g_ct_pending_ovl = CT_OVL_KAZ;
+                else if (strstr(path, "BTL.BIN")) g_ct_pending_ovl = CT_OVL_BTL;
                 else if (strstr(path, "WARP.BIN")) g_ct_pending_ovl = CT_OVL_WARP;
                 else if (strstr(path, "OMAKE.BIN")) g_ct_pending_ovl = CT_OVL_OMAKE;
                 else if (strstr(path, "STAFF.BIN")) g_ct_pending_ovl = CT_OVL_STAFF;
@@ -763,6 +792,19 @@ void ct_psyq_VSync(void) {
                 return;
             }
             (void)hal_vsync(mode);
+#ifdef CT_DEV_BATTLE_AT
+            {   /* so desenvolvimento: no quadro CT_DEV_BATTLE_AT chama a MESMA funcao de entrada de batalha do campo (KOK 0x800FEF6C: carrega
+                 * BTL.BIN e roda a batalha) para exercitar o overlay sem andar ate um encontro; os registradores do chamador sao preservados */
+                static int fired;
+                if (!fired && g_hal_diag.frames >= (uint32_t)CT_DEV_BATTLE_AT && ct_rd32(g_ct_regs.r[28]) == 1U) {
+                    uint32_t save[32]; memcpy(save, g_ct_regs.r, sizeof save); fired = 1;
+                    debugf("[DEV] CT_DEV_BATTLE_AT: chamando a entrada de batalha 0x800FEF6C\n");
+                    ct_native_call(0x800FEF6CU);
+                    debugf("[DEV] entrada de batalha retornou\n");
+                    memcpy(g_ct_regs.r, save, sizeof save);
+                }
+            }
+#endif
             {
                 uint32_t now = get_ticks_us();
                 uint32_t total = (s_frame_t0 != 0) ? (now - s_frame_t0) : 0;
@@ -1107,6 +1149,12 @@ void ct_dev_enter_field(void) {
 
 
 void ct_native_init(void) {
+    /* Layout do heap: o primeiro dlopen do processo cria pequenas alocacoes do proprio libdragon/libgcc que NUNCA sao devolvidas (registro
+     * de quadros de excecao e lista de modulos: ~1,5 KB em 7 chunks). Se isso acontecer so no primeiro overlay do jogo, elas ficam no meio do
+     * heap, entre os buffers de textura (devolvidos a cada troca de overlay) e o DSO, e partem o espaco livre em dois pedacos: o DSO da batalha
+     * (resident 1,8 MB + tabela de relocacao temporaria 0,65 MB, contiguos) nao cabia. Abrir e fechar um DSO minimo AQUI, antes das alocacoes
+     * grandes, deixa esses chunks nos enderecos baixos. */
+    { void *h = dlopen("rom:/novl/movie.dso", RTLD_LOCAL); if (h) dlclose(h); }
     memset(&g_ct, 0, sizeof(g_ct));
     memset(&g_ct_regs, 0, sizeof(g_ct_regs));
     memset(g_ct_ram, 0, sizeof(g_ct_ram));
@@ -1265,3 +1313,17 @@ uint32_t ct_rd32_g(uint32_t a) { return ct_rd32_slow(a); }
 void ct_wr8_g(uint32_t a, uint8_t v)   { ct_wr8_slow(a, v); }
 void ct_wr16_g(uint32_t a, uint16_t v) { ct_wr16_slow(a, v); }
 void ct_wr32_g(uint32_t a, uint32_t v) { ct_wr32_slow(a, v); }
+
+#ifdef CT_DIAG_HEAPLOG   /* so desenvolvimento (make HEAPLOG=1): rastreia as alocacoes vivas para ver o mapa do heap */
+extern void *__real_malloc(size_t); extern void *__real_memalign(size_t, size_t); extern void *__real_calloc(size_t, size_t); extern void __real_free(void *); extern void *__real_realloc(void *, size_t);
+#define HL_MAX 4096
+static struct { void *p; uint32_t n, ra; } s_hl[HL_MAX];
+static void hl_add(void *p, size_t n, void *ra) { if (!p) return; for (int i = 0; i < HL_MAX; i++) if (!s_hl[i].p) { s_hl[i].p = p; s_hl[i].n = (uint32_t)n; s_hl[i].ra = (uint32_t)(uintptr_t)ra; return; } }
+static void hl_del(void *p) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p == p) { s_hl[i].p = NULL; return; } }
+void ct_heaplog_dump(uint32_t lo, uint32_t hi) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p && (uint32_t)(uintptr_t)s_hl[i].p >= lo && (uint32_t)(uintptr_t)s_hl[i].p < hi) debugf("[HEAPLIVE] %p +%lu ra=%08lX\n", s_hl[i].p, (unsigned long)s_hl[i].n, (unsigned long)s_hl[i].ra); }
+void *__wrap_malloc(size_t n) { void *p = __real_malloc(n); hl_add(p, n, __builtin_return_address(0)); return p; }
+void *__wrap_memalign(size_t a, size_t n) { void *p = __real_memalign(a, n); hl_add(p, n, __builtin_return_address(0)); return p; }
+void *__wrap_calloc(size_t c, size_t n) { void *p = __real_calloc(c, n); hl_add(p, c * n, __builtin_return_address(0)); return p; }
+void *__wrap_realloc(void *q, size_t n) { if (q) hl_del(q); void *p = __real_realloc(q, n); hl_add(p, n, __builtin_return_address(0)); return p; }
+void __wrap_free(void *p) { if (p) hl_del(p); __real_free(p); }
+#endif
