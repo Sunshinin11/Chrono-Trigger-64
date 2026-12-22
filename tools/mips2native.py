@@ -8,6 +8,7 @@ Output goes to build/generated/ (gitignored).
 
 import argparse
 import os
+import re
 import struct
 import sys
 
@@ -196,6 +197,60 @@ def translate_insn_native(insn, pc):
     return f"/* unhandled OP 0x{op:02X} @ 0x{pc:08X} */", None
 
 
+
+_ACC_RE = re.compile(r'ct_(rd|wr)(8|16|32)\(r\[(\d+)\] \+ (-?\d+)U?\b')
+_ASG_RE = re.compile(r'r\[(\d+)\] = (.*?);')
+PROVEN_STATS = [0, 0]
+def prove_ram_accesses(fn_lines):
+    """Troca ct_rdN/ct_wrN por variantes sem a checagem CT_ISRAM apenas quando o endereco e uma constante provada na mesma
+    sequencia linear (lui/ori/addiu sobre constante, sem rotulo nem chamada no meio) e cai inteiro em RAM 0x80000000..0x801FFFFF.
+    Nunca toca scratchpad/IO nem enderecos que dependem de valor lido ou de sp."""
+    if os.environ.get("CT_NOPROVE"):
+        return list(fn_lines), 0, 0
+    st = {}
+    out = []
+    n_ok = n_all = 0
+    for ln in fn_lines:
+        s = ln.strip()
+        if s.startswith("L_") and s.endswith(":;"):
+            st = {}
+        def rep(m):
+            nonlocal n_ok, n_all
+            n_all += 1
+            b = int(m.group(3))
+            if b not in st:
+                return m.group(0)
+            a = (st[b] + int(m.group(4))) & 0xFFFFFFFF
+            w = int(m.group(2)) // 8
+            if a >= 0x80000000 and a + w - 1 <= 0x801FFFFF:
+                n_ok += 1
+                return f"ct_{m.group(1)}{m.group(2)}u(r[{b}] + {m.group(4)}"
+            return m.group(0)
+        ln2 = _ACC_RE.sub(rep, ln)
+        out.append(ln2)
+        if ("_fn_" in ln or "ct_native_call" in ln or "setjmp" in ln or "ct_longjmp" in ln):
+            st = {}
+            continue
+        for am in _ASG_RE.finditer(ln):
+            d = int(am.group(1)); rhs = am.group(2).strip()
+            while rhs.startswith("(") and rhs.endswith(")") and rhs.count("(") == rhs.count(")"):
+                rhs = rhs[1:-1].strip()
+            v = None
+            m = re.fullmatch(r'0x([0-9A-Fa-f]+)U', rhs)
+            if m: v = int(m.group(1), 16)
+            else:
+                m = re.fullmatch(r'r\[(\d+)\] \| 0x([0-9A-Fa-f]+)U', rhs)
+                if m and int(m.group(1)) in st: v = st[int(m.group(1))] | int(m.group(2), 16)
+                else:
+                    m = re.fullmatch(r'r\[(\d+)\] \+ (-?\d+)U?', rhs)
+                    if m and int(m.group(1)) in st: v = (st[int(m.group(1))] + int(m.group(2))) & 0xFFFFFFFF
+                    else:
+                        m = re.fullmatch(r'r\[(\d+)\]', rhs)
+                        if m and int(m.group(1)) in st: v = st[int(m.group(1))]
+            if v is None: st.pop(d, None)
+            else: st[d] = v
+    return out, n_ok, n_all
+
 def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None, parts=1, keep=None):
     funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
     func_set = {s for s, _ in funcs}
@@ -287,6 +342,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     ]
 
     for f_start, f_end in funcs:
+        _fs_idx = len(lines_c)
         lines_c.append(f"/* {name.upper()} 0x{f_start:08X} */")
         if name == "slus" and f_start == 0x80046754:
             # tick do sequenciador AKAO: o corpo roda na cadencia de tempo real (CT_AKAO_HZ), nao na do quadro do jogo
@@ -408,6 +464,9 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         if i >= i_e and f_end in func_set:
             lines_c.append(f"    {name}_fn_{f_end:08X}();")
         lines_c.append("}\n")
+        _new, _ok, _all = prove_ram_accesses(lines_c[_fs_idx:])
+        lines_c[_fs_idx:] = _new
+        PROVEN_STATS[0] += _ok; PROVEN_STATS[1] += _all
 
     def write_if_changed(path, text):
         if os.path.exists(path):
@@ -548,7 +607,7 @@ def main():
     _write_if_changed(os.path.join(args.out, "ct_indirect_dispatch.c"), "\n".join(L) + "\n")
 
     summary = ", ".join(f"{n}={len(f)}" for n, f in mods.items())
-    print(f"Generated native C: {summary} funcs")
+    print(f"Generated native C: {summary} funcs; acessos a RAM provados por constante (sem CT_ISRAM): {PROVEN_STATS[0]}/{PROVEN_STATS[1]}")
 
 
 if __name__ == "__main__":

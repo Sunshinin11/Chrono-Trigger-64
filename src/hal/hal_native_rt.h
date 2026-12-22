@@ -230,4 +230,12 @@ typedef struct {
 ct_jmpbuf_t *ct_get_jmpbuf(uint32_t psx_addr);
 void ct_longjmp(uint32_t psx_addr, int val);
 
+
+/* Variantes sem CT_ISRAM: o gerador (tools/mips2native.py, prove_ram_accesses) so as emite quando o endereco e uma constante provada em RAM. */
+static inline uint32_t ct_rd8u(uint32_t a){return *ct_rb(a);}
+static inline uint32_t ct_rd16u(uint32_t a){return (a&1U)?(*ct_rb(a)|((uint32_t)*ct_rb(a+1U)<<8)):*ct_rh(a);}
+static inline uint32_t ct_rd32u(uint32_t a){return (a&3U)?ct_rd32(a):*ct_rw(a);}
+static inline void ct_wr8u(uint32_t a,uint8_t v){*ct_rb(a)=v;}
+static inline void ct_wr16u(uint32_t a,uint16_t v){if(a&1U){*ct_rb(a)=(uint8_t)v;*ct_rb(a+1U)=(uint8_t)(v>>8);}else *ct_rh(a)=v;}
+static inline void ct_wr32u(uint32_t a,uint32_t v){if(a&3U)ct_wr32(a,v);else *ct_rw(a)=v;}
 #endif /* CT_NATIVE_RT_H */
