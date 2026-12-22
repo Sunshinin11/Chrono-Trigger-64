@@ -1,4 +1,5 @@
 #include <math.h>
+#include "hal.h"
 #include "hal_native_rt.h"
 #include "hal_psyq_direct.h"
 #include "hal_mcard.h"
@@ -7,6 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <dlfcn.h>
+#include <malloc.h>
 
 ct_state_t g_ct;
 uint32_t   g_ct_dbg_frames;
@@ -31,7 +33,12 @@ void ct_ovl_swap(void) {
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
     g_ct_active_ovl = id;
     if (id == CT_OVL_NONE || id >= sizeof(path) / sizeof(path[0])) return;
+    { heap_stats_t hs; sys_get_heap_stats(&hs); struct mallinfo mi = mallinfo(); debugf("[OVL] f=%lu map=%04lX mode=%lu ra=%08lX antes do dlopen %s: heap total=%d usado=%d; arena=%d uordblks=%d fordblks=%d keepcost=%d\n", (unsigned long)g_ct_dbg_frames, (unsigned long)ct_rd16(0x8002E100U), (unsigned long)ct_rd32(g_ct_regs.r[28]), (unsigned long)g_ct_regs.r[31], path[id], hs.total, hs.used, mi.arena, mi.uordblks, mi.fordblks, mi.keepcost); }
+    /* O DSO precisa do modulo residente + a tabela temporaria de relocacao ao mesmo tempo (kok: ~1,7 MB); a folga do heap e de ~0,1 MB.
+     * Os caches/anel de textura do desenho (~832 KiB) sao devolvidos durante o dlopen e recriados depois (mesmo mecanismo do FMV). */
+    hal_gfx_suspend();
     s_ovl_handle = dlopen(path[id], RTLD_LOCAL);
+    hal_gfx_resume();
     if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
     g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
