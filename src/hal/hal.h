@@ -38,6 +38,7 @@ typedef struct {
     uint32_t worst_us;
     uint32_t over16_count;
     uint64_t sum_total_us;
+    uint64_t win_logic_us, win_draw_us;   /* janela de 60 quadros (medicao A/B) */
     uint32_t uploads_per_frame;
     uint32_t prims_per_frame;
     uint32_t wram_hash;

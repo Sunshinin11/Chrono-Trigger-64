@@ -967,6 +967,8 @@ void hal_diag_update(uint32_t logic_us, uint32_t draw_us) {
     g_hal_diag.draw_us = draw_us;
     g_hal_diag.total_us = total_us;
     g_hal_diag.sum_total_us += total_us;
+    g_hal_diag.win_logic_us += logic_us;
+    g_hal_diag.win_draw_us += draw_us;
     if (total_us > g_hal_diag.worst_us) {
         g_hal_diag.worst_us = total_us;
     }
@@ -978,6 +980,9 @@ void hal_diag_update(uint32_t logic_us, uint32_t draw_us) {
 void hal_diag_print(void) {
     if (g_hal_diag.frames == 0) return;
     uint32_t avg_us = (uint32_t)(g_hal_diag.sum_total_us / g_hal_diag.frames);
+    debugf("[WIN] f=%lu logic=%.2f draw=%.2f sum=%.2f\n", (unsigned long)g_hal_diag.frames,
+           g_hal_diag.win_logic_us / 60000.0, g_hal_diag.win_draw_us / 60000.0, (g_hal_diag.win_logic_us + g_hal_diag.win_draw_us) / 60000.0);
+    g_hal_diag.win_logic_us = g_hal_diag.win_draw_us = 0;
     debugf("[NATIVE_DIAG] frames=%lu avg=%.2fms worst=%.2fms over16=%lu logic=%.2fms draw=%.2fms prims=%lu uploads=%lu wram_hash=%08lX\n",
            (unsigned long)g_hal_diag.frames,
            avg_us / 1000.0,
