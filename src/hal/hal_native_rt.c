@@ -571,12 +571,10 @@ void ct_psyq_800518AC(void) {
             s_vsync_cb = r[4];
 }
 
-/* origem: 0x8005324C (SLUS/PsyQ) ClearImage(rect, r, g, b) - chamada direta */
+/* origem: 0x8005324C (SLUS/PsyQ) ClearImage(rect, r, g, b) (string "ClearImage" em 0x80035D04 no disassembly; 0x800532DC e a "ClearImage2"): preenche o RETANGULO da VRAM, nao a tela inteira (antes chamava hal_gfx_clear_screen) */
+void ct_psyq_ClearImage(void);
 void ct_psyq_8005324C(void) {
-    uint32_t *r = g_ct_regs.r; (void)r;
-    /* ClearImage(rect, r, g, b) */
-            hal_gfx_clear_screen((uint8_t)r[5], (uint8_t)r[6], (uint8_t)r[7]);
-            r[2] = 0;
+    ct_psyq_ClearImage();
 }
 
 /* origem: 0x800533D4 (SLUS/PsyQ) StoreImage(rect, dst) - chamada direta */
@@ -593,14 +591,13 @@ void ct_psyq_800533D4(void) {
             }
 }
 
-/* origem: 0x80053434 (SLUS/PsyQ) MoveImage(rect, dx, dy) - chamada direta */
+/* origem: 0x80053434 (SLUS/PsyQ) MoveImage(rect, dx, dy): string "MoveImage" em 0x80035D34 (disassembly: se rect.w ou rect.h for 0 devolve -1; senao enfileira o comando 0x14 do GPU com (dx|dy<<16) e o rect) */
 void ct_psyq_80053434(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
-    { /* MoveImage(rect, dx, dy) */
-            hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
-                              (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
-            r[2] = 0;
-            }
+    if ((int16_t)ct_rd16(r[4] + 4) == 0 || (int16_t)ct_rd16(r[4] + 6) == 0) { r[2] = 0xFFFFFFFFU; return; }
+    hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
+                      (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
+    r[2] = 0;
 }
 
 /* origem: 0x8004AB4C (SLUS/PsyQ) BIOS A0:2A memcpy(dst, src, n) - chamada direta */
