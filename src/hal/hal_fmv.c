@@ -20,12 +20,13 @@ static void osd(void *ctx, int frame_idx, float time_sec, fmv_control_t *ctrl) {
     (void)ctx; (void)frame_idx; (void)time_sec;
     joypad_poll();
     joypad_buttons_t b = joypad_get_buttons_pressed(JOYPAD_PORT_1);
-    /* pular com Start so depois de 3 s e depois de o botao ter sido solto (evita Start preso/residual cortar a abertura) */
+    /* Pular SOMENTE com Start, nunca automatico e sem timeout: o Start tem de ser solto (apos 3 s) e apertado de novo (borda de subida);
+     * Start preso/residual do menu anterior nao conta. Nenhum outro botao pula. */
     static int s_armed;
     if (frame_idx == 0) s_armed = 0;
     joypad_buttons_t h = joypad_get_buttons_held(JOYPAD_PORT_1);
     if (time_sec > 3.0f && !h.start) s_armed = 1;
-    (void)b; /* pular a abertura desativado: algo no emulador cortava o filme em ~3 s */
+    if (s_armed && b.start) ctrl->stop(ctrl);
 #ifdef CT_DEV_FMV_SECS
     if (time_sec > CT_DEV_FMV_SECS) ctrl->stop(ctrl);   /* so para testes: corta o filme para ver o que vem depois */
 #endif
