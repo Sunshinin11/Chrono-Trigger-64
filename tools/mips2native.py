@@ -201,6 +201,67 @@ def translate_insn_native(insn, pc):
 _ACC_RE = re.compile(r'ct_(rd|wr)(8|16|32)\(r\[(\d+)\] \+ (-?\d+)U?\b')
 _ASG_RE = re.compile(r'r\[(\d+)\] = (.*?);')
 PROVEN_STATS = [0, 0]
+_PIDX = 0
+_HOT = None
+def _hot_funcs():
+    global _HOT
+    if _HOT is None:
+        _HOT = set()
+        _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'promote_hot.txt')
+        if os.path.exists(_p):
+            _HOT = {l.strip() for l in open(_p) if l.strip() and not l.startswith('#')}
+    return _HOT
+PROMOTE_LOOPS_ONLY = True
+_R_RE = re.compile(r'\br\[(\d+)\]')
+_CALL_MARK = ("_fn_", "ct_native_call", "ct_unresolved", "setjmp", "ct_longjmp", "ct_get_jmpbuf", "ct_psyq_", "ct_loop_tick", "ct_dev_", "ct_akao", "ct_rom_trace", "ct_cmp_trace", "ct_endclamp")
+def promote_regs(fn_lines):
+    """Registros do MIPS viram variaveis locais (qN) dentro da funcao: com o arquivo de registradores em memoria global, toda
+    escrita de byte/meia-palavra pode aliasar r[] e o compilador recarrega/regrava a cada instrucao. Antes de qualquer chamada
+    (e de qualquer return) os locais sao gravados em g_ct_regs.r e depois da chamada sao relidos; a semantica e a mesma.
+    Funcoes com setjmp/longjmp ficam como estao."""
+    if os.environ.get("CT_NOPROMOTE"): return fn_lines
+    global _PIDX
+    _PIDX += 1
+    _lo, _hi = (int(x) for x in os.environ.get("CT_PROMOTE_RANGE", "0,99999999").split(","))
+    if not (_lo <= _PIDX < _hi): return fn_lines
+    body = "\n".join(fn_lines)
+    if "setjmp" in body or "ct_longjmp" in body or "g_ct_regs = " in body: return fn_lines
+    _hm = re.search(r'void (\w+_fn_[0-9A-Fa-f]{8})\(void\)', body)
+    if not _hm or _hm.group(1) not in _hot_funcs(): return fn_lines
+    used = sorted({int(m.group(1)) for m in _R_RE.finditer(body)} - {0})
+    if not used: return fn_lines
+    spill = " ".join(f"r[{k}] = q{k};" for k in used)
+    reload_ = " ".join(f"q{k} = r[{k}];" for k in used)
+    def loc(s):
+        s = re.sub(r'\br\[0\]', '0U', s)
+        return _R_RE.sub(lambda m: f"q{m.group(1)}", s)
+    out = []
+    seen = False
+    for _i, ln in enumerate(fn_lines):
+        s = ln.strip()
+        if not seen and s != "uint32_t * const r = g_ct_regs.r;":
+            out.append(ln); continue
+        if s == "uint32_t * const r = g_ct_regs.r;": seen = True
+        if s == "uint32_t * const r = g_ct_regs.r;":
+            out.append(ln)
+            out.append("    uint32_t " + ", ".join(f"q{k} = r[{k}]" for k in used) + ";")
+            continue
+        if s == "r[0] = 0;":
+            out.append(ln); continue
+        if s.startswith("void ") or s.startswith("/*") or s.startswith("#"):
+            out.append(ln); continue
+        if (s == "}") and _i == len(fn_lines) - 1:
+            out.append("    " + spill); out.append(ln); continue
+        if s == "return;" or s.startswith("return; /*"):
+            out.append("    { " + spill + " return; }"); continue
+        if any(m in ln for m in _CALL_MARK):
+            # modo memoria: a linha original usa r[]; gravar antes, reler depois (e antes de qualquer goto da propria linha)
+            l2 = re.sub(r'goto (\w+);', lambda m: "{ " + reload_ + " goto " + m.group(1) + "; }", ln)
+            out.append("    { " + spill + " " + l2.strip() + " " + reload_ + " }")
+            continue
+        out.append(loc(ln))
+    return out
+
 def prove_ram_accesses(fn_lines):
     """Troca ct_rdN/ct_wrN por variantes sem a checagem CT_ISRAM apenas quando o endereco e uma constante provada na mesma
     sequencia linear (lui/ori/addiu sobre constante, sem rotulo nem chamada no meio) e cai inteiro em RAM 0x80000000..0x801FFFFF.
@@ -465,7 +526,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
             lines_c.append(f"    {name}_fn_{f_end:08X}();")
         lines_c.append("}\n")
         _new, _ok, _all = prove_ram_accesses(lines_c[_fs_idx:])
-        lines_c[_fs_idx:] = _new
+        lines_c[_fs_idx:] = promote_regs(_new)
         PROVEN_STATS[0] += _ok; PROVEN_STATS[1] += _all
 
     def write_if_changed(path, text):

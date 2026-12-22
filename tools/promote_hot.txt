@@ -1,0 +1,15 @@
+# funcoes quentes do campo (CT_DIAG_FNPROF, ares-64): promovidas a variaveis locais por mips2native.py
+slus_fn_80035F5C
+kok_fn_800F86A0
+kok_fn_8010951C
+kok_fn_800F8FCC
+kok_fn_800FE5D0
+kok_fn_800D40A4
+kok_fn_800F9BDC
+kok_fn_800E62AC
+kok_fn_800FB144
+kok_fn_800CC198
+slus_fn_80043D3C
+slus_fn_80042878
+kok_fn_800CC448
+kok_fn_800FEB00
