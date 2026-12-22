@@ -64,7 +64,7 @@ static inline uint16_t vreg(int v, int off) { return s_reg[(v * 16 + off) / 2]; 
 #ifdef CT_DIAG_SPU
 /* medicao por componente (us acumulados): so diagnostico, desligado por padrao */
 static uint32_t d_hist[SPU_NVOICES + 1], d_hn, d_hmax, d_hgt6, d_hsum, d_mixus;
-static uint32_t d_prep, d_wait, d_calls, d_frames, d_bufs, d_act, d_cpu;
+static uint32_t d_skip, d_prep, d_wait, d_calls, d_frames, d_bufs, d_act, d_cpu;
 #define DT(v) uint32_t v = TICKS_READ()
 #define DA(acc, v) ((acc) += TICKS_READ() - (v))
 #else
@@ -451,6 +451,7 @@ static void spu_mix_ref(int16_t *ref, int nframes, const int *act, int nact, con
 }
 #endif
 
+static rspq_syncpoint_t s_sp; static int s_busy;
 static int s_pend_fill, s_pend_nact, s_pend_nseg, s_pend_nframes;
 static int s_pend_gl[SPU_NVOICES], s_pend_gr[SPU_NVOICES], s_pend_gmx[SPU_NVOICES], s_pend_act[SPU_NVOICES];
 void ct_spu_update(void) {
@@ -461,7 +462,17 @@ void ct_spu_update(void) {
 #ifdef CT_DIAG_SPU
     DT(tu0); d_calls++;
 #endif
-    /* 1. espera o RSP terminar o que ja foi enfileirado (buffers anteriores e eventos de voz) */
+    /* 1. so segue quando o RSP ja terminou a mistura anterior (sem a CPU esperar); depois sincroniza o resto (eventos curtos) */
+    s_pend_fill = 0;
+    if (s_busy) {
+        if (!rspq_syncpoint_check(s_sp)) {
+#ifdef CT_DIAG_SPU
+            d_skip++;
+#endif
+            return;
+        }
+        s_busy = 0;
+    }
     {
         DT(tw0);
         rsp_sync();
@@ -539,9 +550,9 @@ done:
     DA(d_cpu, tu0);
     if (++d_frames % 120 == 0) {
         uint32_t hn = d_hn ? d_hn : 1;
-        debugf("[SPU] /chamada: cpu=%lu us (espera do RSP=%lu, preparo=%lu) bufs=%lu vozes/buf=%lu\n",
+        debugf("[SPU] /chamada: cpu=%lu us (espera do RSP=%lu, preparo=%lu) bufs=%lu vozes/buf=%lu puladas=%lu\n",
             (unsigned long)(d_cpu / 47 / d_calls), (unsigned long)(d_wait / 47 / d_calls), (unsigned long)(d_prep / 47 / d_calls),
-            (unsigned long)d_bufs, (unsigned long)(d_bufs ? d_act / d_bufs : 0));
+            (unsigned long)d_bufs, (unsigned long)(d_bufs ? d_act / d_bufs : 0), (unsigned long)d_skip);
         debugf("[SPUH] bufs=%lu vozes: media=%lu.%02lu max=%lu >6vozes=%lu%% | hist:", (unsigned long)d_hn, (unsigned long)(d_hsum / hn), (unsigned long)((d_hsum * 100 / hn) % 100), (unsigned long)d_hmax, (unsigned long)(d_hgt6 * 100 / hn));
         for (int q = 0; q <= SPU_NVOICES; q++) if (d_hist[q]) debugf(" %d:%lu", q, (unsigned long)d_hist[q]);
         debugf("\n");
@@ -610,6 +621,7 @@ void ct_spu_submit(void) {
             s_st_cnt++;
         }
     s_pend_fill = 0;
+    s_sp = rspq_syncpoint_new(); rspq_flush(); s_busy = 1;
 }
 
 /* Quantos ticks do AKAO estao devidos no tempo real. O jogo roda abaixo de 60 quadros/s, mas o
