@@ -24,4 +24,4 @@ for (const it of String(plan).split(",")) {
   else { const [b, d] = it.split(":"); c.hold(b); waitS(Number(d || 0.2)); c.release(b); waitS(0.3); }
 }
 const lg = String(ares.log()).split("\n");
-console.log(lg.filter(l => /WIN\]|OVL\]|PSXHW|UNRES|CRASH|assert|SP\]/.test(l)).join("\n"));
+console.log(lg.filter(l => /WIN\]|PADLOG|RDPWAIT|OVL\]|PSXHW|UNRES|CRASH|assert|SP\]/.test(l)).join("\n"));

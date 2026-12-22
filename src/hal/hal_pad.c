@@ -48,8 +48,21 @@ out:;
 #define autopad_psx padseq_psx
 #endif
 #endif
+#ifdef CT_DEV_REPLAY
+/* so medicao: reproduz a mascara bruta do PadRead por numero de quadro (tabela {quadro, mascara} em build/generated/replay_pad.inc, gerada de um log
+ * [PADLOG] por tools/icache_layout/mkreplay.py), para duas builds viverem a mesma trajetoria do jogo (hash e capturas comparaveis) */
+#include "replay_pad.inc"
+static uint32_t replay_mask(void) {
+    extern uint32_t g_ct_dbg_frames; static unsigned k; static uint32_t cur;
+    while (k < sizeof(g_replay) / sizeof(g_replay[0]) && g_replay[k][0] <= g_ct_dbg_frames) cur = g_replay[k++][1];
+    return cur;
+}
+#endif
 uint32_t hal_pad_read(int port) {
     if (port != 0) return 0;
+#ifdef CT_DEV_REPLAY
+    return replay_mask();
+#endif
     joypad_poll();
     joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1);
 
