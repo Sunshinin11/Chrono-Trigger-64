@@ -1,3 +1,6 @@
+#ifndef CT_LEAN_PAD
+#define CT_LEAN_PAD 1   /* 1 = caminho enxuto tambem com stride preenchido (largura nao multipla de 8/16); 0 = referencia */
+#endif
 #ifndef CT_TEX_GENERIC
 #define CT_TEX_GENERIC 0   /* 1 = usa rdpq_tex_upload da libdragon (referencia para comparar pixels) */
 #endif
@@ -725,7 +728,7 @@ void hal_gfx_end_frame(void) {
                 DIAG_ACC(g_tfill, t_a);
                 DIAG_T(t_b);
                 if (need_fill) { if (sl_buf[0] == buf) sl_buf[0] = NULL; if (sl_buf[1] == buf) sl_buf[1] = NULL; }
-                const int lean = !rep && !CT_TEX_GENERIC && (mode ? tw : (tw >> 1)) == stride && stride <= 80 && stride * th <= 2048;
+                const int lean = !rep && !CT_TEX_GENERIC && (CT_LEAN_PAD || (mode ? tw : (tw >> 1)) == stride) && stride <= 80 && stride * th <= 2048;
                 const int small = lean && stride * th <= 1024;
                 int hit = -1;
                 if (lean && !need_fill) for (int i = 0; i < 2; i++) if (sl_buf[i] == buf && sl_tw[i] == tw && sl_th[i] == th && sl_mode[i] == mode) hit = i;
@@ -760,14 +763,15 @@ void hal_gfx_end_frame(void) {
                         sl_buf[s] = buf; sl_tw[s] = tw; sl_th[s] = th; sl_mode[s] = mode;
                         if (s == 0) sl_big0 = !small;
                         cur_slot = s;
-                        uint32_t nt = (uint32_t)tw * th;
-                        rdpq_set_texture_image_raw(0, PhysicalAddr(buf), FMT_RGBA16, mode ? (tw >> 1) : (tw >> 2), th);
+                        uint32_t nt = (uint32_t)tw * th; (void)nt;
+                        const uint32_t ntx = ((uint32_t)stride * th) >> 1;   /* texels RGBA16 = bytes/2 (com stride == largura util e o mesmo valor de antes) */
+                        rdpq_set_texture_image_raw(0, PhysicalAddr(buf), FMT_RGBA16, stride >> 1, th);
                         if (cfg_mode != mode || cfg_stride != stride || cfg_slot != s) {
                             rdpq_set_tile(TILE1, FMT_RGBA16, s * 1024, 0, NULL);
                             rdpq_set_tile(TILE0, mode ? FMT_CI8 : FMT_CI4, s * 1024, stride, NULL);
                             cfg_mode = mode; cfg_stride = stride; cfg_slot = s; cfg_tw = cfg_th = 0;
                         }
-                        rdpq_load_block(TILE1, 0, 0, mode ? (nt >> 1) : (nt >> 2), stride);
+                        rdpq_load_block(TILE1, 0, 0, ntx, stride);
                         if (cfg_tw != tw || cfg_th != th) { rdpq_set_tile_size_fx(TILE0, 0, 0, tw * 4, th * 4); cfg_tw = tw; cfg_th = th; }
                     } else {
                         sl_buf[0] = sl_buf[1] = NULL; cur_slot = 0;
