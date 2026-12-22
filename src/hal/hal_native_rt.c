@@ -583,6 +583,10 @@ void ct_psyq_800533D4(void) {
     { /* StoreImage(rect, dst) */
             int16_t sx = (int16_t)ct_rd16(r[4] + 0), sy = (int16_t)ct_rd16(r[4] + 2);
             int16_t sw = (int16_t)ct_rd16(r[4] + 4), sh = (int16_t)ct_rd16(r[4] + 6);
+#ifdef CT_DIAG_VRAMIO
+            { static uint32_t seen[64]; static int ns; uint32_t k = ((uint32_t)(uint16_t)sx << 16) ^ ((uint32_t)(uint16_t)sy << 8) ^ (uint32_t)(uint16_t)sw ^ ((uint32_t)(uint16_t)sh << 20); int f = 0; for (int i = 0; i < ns; i++) if (seen[i] == k) f = 1;
+              if (!f && ns < 64) { seen[ns++] = k; debugf("[VRAMIO] StoreImage x=%d y=%d w=%d h=%d dst=%08lX ra=%08lX\n", sx, sy, sw, sh, (unsigned long)r[5], (unsigned long)r[31]); } }
+#endif
             if (sw > 0 && sh > 0 && sw <= 1024) {
                 static uint8_t row[2048];
                 for (int y = 0; y < sh; y++) { hal_gfx_store_vram(sx, sy + y, sw, 1, row); ct_ram_write(r[5] + (uint32_t)y * (uint32_t)sw * 2U, row, (uint32_t)sw * 2U); }
@@ -595,6 +599,10 @@ void ct_psyq_800533D4(void) {
 void ct_psyq_80053434(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     if ((int16_t)ct_rd16(r[4] + 4) == 0 || (int16_t)ct_rd16(r[4] + 6) == 0) { r[2] = 0xFFFFFFFFU; return; }
+#ifdef CT_DIAG_VRAMIO
+    { static uint32_t seen[64]; static int ns; uint32_t k = ((uint32_t)(uint16_t)ct_rd16(r[4]) << 16) ^ ((uint32_t)(uint16_t)ct_rd16(r[4] + 2) << 8) ^ (uint32_t)(uint16_t)ct_rd16(r[4] + 4) ^ ((uint32_t)(uint16_t)r[5] << 22) ^ ((uint32_t)(uint16_t)r[6] << 11); int f = 0; for (int i = 0; i < ns; i++) if (seen[i] == k) f = 1;
+      if (!f && ns < 64) { seen[ns++] = k; debugf("[VRAMIO] MoveImage x=%d y=%d w=%d h=%d -> %d,%d ra=%08lX\n", (int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4), (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6], (unsigned long)r[31]); } }
+#endif
     hal_gfx_move_vram((int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4] + 2), (int16_t)ct_rd16(r[4] + 4),
                       (int16_t)ct_rd16(r[4] + 6), (int16_t)r[5], (int16_t)r[6]);
     r[2] = 0;
@@ -1024,6 +1032,7 @@ void ct_dev_enter_field(void) {
     ct_wr16(0x8002E100U, (uint16_t)CT_BOOT_MAP);
     debugf("[DEV] CT_BOOT_FIELD: FMV pulada, entrando no campo (modo 1, mapa 0x%04X)\n", (unsigned)CT_BOOT_MAP);
 }
+
 
 void ct_native_init(void) {
     memset(&g_ct, 0, sizeof(g_ct));
