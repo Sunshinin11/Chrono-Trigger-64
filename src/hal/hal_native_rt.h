@@ -33,10 +33,10 @@ extern uint32_t g_ct_n_rd, g_ct_n_wr;
 /* RAM principal em "palavras nativas": a palavra de 32 bits do PSX (little-endian) fica guardada como uint32_t do host (big-endian),
  * entao lw/sw alinhados sao um acesso simples, sem bswap. O byte do endereco a esta em g_ct_ram[(a&mask)^3] e a meia palavra
  * em g_ct_ram[(a&mask)^2]. A scratchpad (g_ct_scratch) continua em bytes little-endian (caminho frio). */
-#define CT_ISRAM(a) (((a) & 0xFFE00000U) == 0x80000000U)
+#define CT_ISRAM(a) (((a) & 0x5FE00000U) == 0U)   /* RAM do PSX: KUSEG 0x00000000, KSEG0 0x80000000 e KSEG1 0xA0000000 (espelhos dos 2 MiB) */
 #ifdef CT_DIAG_MAPW
 void ct_diag_mapw(uint32_t addr, uint32_t v);
-#define CT_MAPW(a, v) do { if ((a) == 0x8002E100U || (a) == 0x8002E101U) ct_diag_mapw((a), (v)); } while (0)
+#define CT_MAPW(a, v) do { if ((a) == 0x8002E100U || (a) == 0x8002E101U || (a) == g_ct_regs.r[28]) ct_diag_mapw((a), (v)); } while (0)
 #else
 #define CT_MAPW(a, v) ((void)0)
 #endif

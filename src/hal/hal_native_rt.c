@@ -19,6 +19,17 @@ static void *s_ovl_handle;
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
+#ifndef CT_DIAG_SNAPN
+#define CT_DIAG_SNAPN 1
+#endif
+#ifdef CT_DIAG_SNAPOVL   /* diagnostico: snapshot de RAM/regs na entrada do overlay CT_DIAG_SNAPOVL (para o Unicorn) */
+static void ct_diag_snap_now(void) {
+    data_cache_hit_writeback(g_ct_ram, sizeof g_ct_ram); data_cache_hit_writeback(g_ct_scratch, sizeof g_ct_scratch);
+    data_cache_hit_writeback(&g_ct_regs, sizeof g_ct_regs); data_cache_hit_writeback(&g_ct, sizeof g_ct);
+    debugf("[SNAP_PRE] ram=%08lX scr=%08lX regs=%08lX ct=%08lX ctsz=%lu p=%02X\n", (unsigned long)((uintptr_t)g_ct_ram & 0x1FFFFFFFu), (unsigned long)((uintptr_t)g_ct_scratch & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct_regs & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct & 0x1FFFFFFFu), (unsigned long)sizeof g_ct, (unsigned)g_ct.p);
+    uint32_t t0 = TICKS_READ(); while (TICKS_READ() - t0 < 120000000U) { }
+}
+#endif
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
                                         "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
@@ -43,6 +54,9 @@ void ct_ovl_swap(void) {
     g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
     else debugf("[OVL] overlay %u carregado, dispatch=%p\n", (unsigned)id, (void *)g_ct_ovl_dispatch);
+#ifdef CT_DIAG_SNAPOVL
+    { static int nth; if (id == CT_DIAG_SNAPOVL && ++nth == CT_DIAG_SNAPN) ct_diag_snap_now(); }
+#endif
 }
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
@@ -372,7 +386,7 @@ void ct_endclamp(uint32_t a0, uint32_t a1) {
     uint16_t p = (uint16_t)ct_rd16(a0), e = (uint16_t)ct_rd16(a1), d = (uint16_t)(p - e);
     if (d != 0 && d <= 16) { ct_wr16(a0, e);
 #ifdef CT_DIAG_CMP
-        debugf("[ENDCLAMP] ptr=%04X -> end=%04X\n", (unsigned)p, (unsigned)e);
+        debugf("[ENDCLAMP] ptr=%04X -> end=%04X f=%lu ra=%08lX a0=%08lX\n", (unsigned)p, (unsigned)e, (unsigned long)g_ct_dbg_frames, (unsigned long)g_ct_regs.r[31], (unsigned long)a0);
 #endif
     }
 }
@@ -1130,6 +1144,9 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
 #ifndef CT_DIAG_SNAP_FRAME
 #define CT_DIAG_SNAP_FRAME 317
 #endif
+#ifndef CT_DIAG_SNAP_OVL
+#define CT_DIAG_SNAP_OVL -1
+#endif
 #ifndef CT_DIAG_SNAP_SKIP
 #define CT_DIAG_SNAP_SKIP 0
 #endif
@@ -1151,7 +1168,7 @@ ct_prof_guard_t ct_prof_enter(uint32_t addr) {
     if (addr == 0x8004703CU) { uint32_t *q = g_ct_regs.r; debugf("[LZ] a0=%08lX a1=%08lX ra=%08lX hdr=%08lX in=%08lX %08lX %08lX\n", (unsigned long)q[4], (unsigned long)q[5], (unsigned long)q[31], (unsigned long)(ct_rd16(q[4]) + (ct_rd16(q[4] + 2U) << 16)), (unsigned long)ct_rd32(q[4] + 4U), (unsigned long)ct_rd32(q[4] + 8U), (unsigned long)ct_rd32(q[4] + 12U)); }
 #endif
     { extern uint32_t g_ct_dbg_frames;
-      if (addr == CT_DIAG_SNAP_ADDR && g_ct_dbg_frames >= CT_DIAG_SNAP_FRAME) { s_inv++; if (s_snap_state == 0 && s_inv - 1 == s_snap_skip) { snap_dump("PRE"); s_snap_state = 1; } } }
+      if (addr == CT_DIAG_SNAP_ADDR && g_ct_dbg_frames >= CT_DIAG_SNAP_FRAME && (CT_DIAG_SNAP_OVL < 0 || (int)g_ct_active_ovl == CT_DIAG_SNAP_OVL)) { s_inv++; if (s_snap_state == 0 && s_inv - 1 == s_snap_skip) { snap_dump("PRE"); s_snap_state = 1; } } }
 #endif
     if (s_fp_depth < 150) s_fp_depth++;
     s_fp_child[s_fp_depth] = 0; s_fp_stk[s_fp_depth] = addr;
