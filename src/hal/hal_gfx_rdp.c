@@ -117,7 +117,8 @@ static uint16_t  s_dirty_gen = 1; /* muda a cada LoadImage/MoveImage (so para o 
  * quadros. Invalidada por escrita: cada LoadImage/MoveImage incrementa a geracao das linhas de VRAM que toca (s_row_gen);
  * o objeto guarda a geracao da linha da CLUT. A leitura de volta (StoreImage) continua na imagem s_vram. */
 #define PAL_ENTRIES 128
-typedef struct { uint32_t key; uint32_t rowgen; uint32_t frame; uint8_t stp; } pal_obj_t;
+typedef struct { uint32_t key; uint32_t rowgen; uint32_t frame; uint8_t stp; uint8_t a5; } pal_obj_t;
+static int s_semi_a5;                     /* a5 (peso 0..31 da cor nova) da ultima paleta semi (sel >= 4) devolvida por pal_get */
 static pal_obj_t s_pal[PAL_ENTRIES];
 static uint16_t *s_pal_buf;               /* PAL_ENTRIES * 256 halfwords, memoria uncached */
 static uint32_t  s_row_gen[512];
@@ -140,20 +141,53 @@ static const uint16_t *pal_get(int cx, int cy, int mode, int sel, int *stp) {
     uint32_t key = 0x80000000u | ((uint32_t)(sel + 1) << 28) | ((uint32_t)cy << 12) | ((uint32_t)cx << 1) | (uint32_t)mode;
     pal_obj_t *e = &s_pal[(key * 2654435761u) >> 25];
     uint16_t *dst;
-    if (s_pal_buf && e->key == key && e->rowgen == s_row_gen[cy]) { e->frame = s_tc_frame; if (stp) *stp = e->stp; return s_pal_buf + (e - s_pal) * 256; }
+    if (s_pal_buf && e->key == key && e->rowgen == s_row_gen[cy]) { e->frame = s_tc_frame; if (stp) *stp = e->stp; s_semi_a5 = e->a5; return s_pal_buf + (e - s_pal) * 256; }
     int reg = s_pal_buf && e->frame != s_tc_frame;
     dst = reg ? s_pal_buf + (e - s_pal) * 256 : (uint16_t *)pool_alloc(ncol * 2);
     if (!dst) return NULL;
     const uint16_t *src = s_vram + cy * 1024 + cx;
-    int has = 0;
+    int has = 0, a5 = 0;
+    if (sel >= 4) {
+        /* ABR 1/2/3 so com os texels STP (preto STP = F 0: B+0, B-0, B+0/4 nao alteram o fundo -> transparente).
+         * ABR1 (B+F) e ABR3 (B+F/4): o blender do RDP so faz (P*a + M*(32-a))/32 (sem soma saturada: B+F estoura e da a volta a 0),
+         * entao desenha (1-k)B + T com T = F (ou F/4) e k = a5/32 o MENOR possivel que deixa T caber em 8 bits (k >= max(T)/255):
+         * a paleta ja guarda T*32/a5 (sem estouro, erro de arredondamento <= 1 nivel de 8 bits). ABR2 (B-F): o RDP nao tem
+         * coeficiente negativo; aproxima por B*(1-alfa) com alfa = 2*media(F)/255 (preto na cor, alfa por texel na paleta IA16). */
+        int abr = sel - 3, m = 0;
+        for (int k = 1; k < ncol; k++) {
+            uint16_t c = src[k];
+            if (!(c & 0x8000) || !(c & 0x7FFF)) continue;
+            int r = (c & 31), g = (c >> 5) & 31, b = (c >> 10) & 31;
+            int mx = r > g ? r : g; if (b > mx) mx = b;
+            mx = (mx << 3) | (mx >> 2);
+            if (abr == 3) mx >>= 2;
+            if (mx > m) m = mx;
+            has = 1;
+        }
+        a5 = (m * 32 + 254) / 255; if (a5 < 1) a5 = 1; if (a5 > 31) a5 = 31;
+        for (int k = 0; k < ncol; k++) {
+            uint16_t c = src[k];
+            if (k == 0 || !(c & 0x8000) || !(c & 0x7FFF)) { dst[k] = 0; continue; }
+            int r = (c & 31), g = (c >> 5) & 31, b = (c >> 10) & 31;
+            r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
+            if (abr == 2) { int al = (r + g + b) * 2 / 3; if (al > 255) al = 255; dst[k] = (uint16_t)al; continue; }   /* IA16: I=0, A */
+            if (abr == 3) { r >>= 2; g >>= 2; b >>= 2; }
+            r = r * 32 / a5; g = g * 32 / a5; b = b * 32 / a5;
+            if (r > 255) r = 255;
+            if (g > 255) g = 255;
+            if (b > 255) b = 255;
+            dst[k] = (uint16_t)(((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | 1);
+        }
+    } else {
     for (int k = 0; k < ncol; k++) {
         uint16_t c = src[k];
         if (k && (c & 0x8000)) has = 1;
-        dst[k] = (sel == 2) ? (((c & 0x8000) && (c & 0x7FFF)) ? bgr555_to_rgba5551(c) : 0)   /* semi ABR1/2/3: preto com STP nao altera o fundo (B+0, B-0, B+0/4) */
-                 : (sel >= 0 && ((c >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(c);
+        dst[k] = (sel >= 0 && ((c >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(c);
     }
-    if (reg) { e->key = key; e->rowgen = s_row_gen[cy]; e->frame = s_tc_frame; e->stp = (uint8_t)has; }
+    }
+    if (reg) { e->key = key; e->rowgen = s_row_gen[cy]; e->frame = s_tc_frame; e->stp = (uint8_t)has; e->a5 = (uint8_t)a5; }
     if (stp) *stp = has;
+    s_semi_a5 = a5;
     return dst;
 }
 
@@ -387,25 +421,34 @@ static int cmp_prim_z(const void *a, const void *b) {
 }
 
 
-/* PSX semi-transparencia (ABR 0..3): aproximada com mistura constante no blender do RDP.
- * 0: 0.5B+0.5F  1: B+F (aprox. 0.5/0.5)  2: B-F (aprox. 0.5/0.5)  3: B+0.25F */
-static void set_blend(int sel) {
-    if (sel == 0) { rdpq_mode_blender(0); return; }
-    int abr = sel - 1;
-    uint8_t a = (abr == 3) ? 64 : 128;
-    rdpq_set_fog_color(RGBA32(0, 0, 0, a));
+/* PSX semi-transparencia (ABR 0..3). O blender do RDP (forcado, 1 ciclo, hardware real = angrylion) calcula
+ * (P*a5 + M*(32-a5)) >> 5 por canal (a5 0..31; 8 bits sem saturar: soma > 255 da a volta). Nao existe B+F saturado nem B-F.
+ *  ABR0 B/2+F/2: exato (a5 = 16).  ABR1 B+F e ABR3 B+F/4: (1-k)B + T, T = F (ou F/4) pre-escalado por 1/k, k = a5/32 o menor que
+ *  nao estoura (erro vs. exato: k*B por baixo, k = max(T)/255; B+F saturado em branco vira B*(1-k)+F).  ABR2 B-F: B*(1-alfa),
+ *  alfa = min(1, 2*F/255) (erro <= F). Os ids de blend: 0 = sem mistura, 1..31 = mistura constante a5 (alfa da cor de neblina),
+ *  40 = alfa do pixel (combiner) como peso da cor (ABR2). */
+#define BLEND_ALPHA 40
+static void set_blend_id(int id) {
+    if (id == 0) { rdpq_mode_blender(0); return; }
+    if (id == BLEND_ALPHA) { rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, IN_ALPHA, MEMORY_RGB, INV_MUX_ALPHA))); return; }
+    rdpq_set_fog_color(RGBA32(0, 0, 0, id * 8));
     rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, FOG_ALPHA, MEMORY_RGB, INV_MUX_ALPHA)));
 }
 
-/* Sem textura (poly/tile): ABR1 (B+F) ~ 0.75B + 0.25*(4F); ABR2 (B-F) ~ 0.75B; ABR3 (B+0.25F) ~ 0.875B + 0.125*(2F).
- * Devolve o multiplicador a aplicar na cor da primitiva (0 = preto). */
-static int set_blend_flat(int sel) {
-    if (sel <= 1) { set_blend(sel); return 1; }
-    int abr = sel - 1;
-    uint8_t a = (abr == 3) ? 32 : 64;
-    rdpq_set_fog_color(RGBA32(0, 0, 0, a));
-    rdpq_mode_blender(RDPQ_BLENDER((IN_RGB, FOG_ALPHA, MEMORY_RGB, INV_MUX_ALPHA)));
-    return abr == 1 ? 4 : abr == 2 ? 0 : 2;
+/* Primitiva sem textura (flat/gouraud/tile) com ABR 0..3 e cor maxima mx (0..255, maior canal de qualquer vertice).
+ * Devolve 0 se a primitiva nao altera nada (B+0, B-0, B+0/4); senao liga o blend e devolve em *mul o fator a aplicar nas
+ * cores (ABR1/3: 32/(a5) [/4 no ABR3]) e em *ia = 1 se a cor deve ir a preto com o alfa = 2*media (ABR2). */
+static int semi_flat_setup(int abr, int mx, float *mul, int *ia) {
+    *mul = 1.0f; *ia = 0;
+    if (abr == 0) { set_blend_id(16); return 1; }
+    if (mx <= 0) return 0;
+    if (abr == 2) { *ia = 1; set_blend_id(BLEND_ALPHA); return 1; }
+    int t = abr == 3 ? (mx >> 2) : mx;
+    if (t <= 0) return 0;
+    int a5 = (t * 32 + 254) / 255; if (a5 < 1) a5 = 1; if (a5 > 31) a5 = 31;
+    *mul = (abr == 3 ? 0.25f : 1.0f) * 32.0f / (float)a5;
+    set_blend_id(a5);
+    return 1;
 }
 
 /* Funde sprites adjacentes da mesma textura (imagens grandes desenhadas em blocos de 8x8). Preserva a ordem:
@@ -500,7 +543,7 @@ void hal_gfx_end_frame(void) {
 
     int cur_clut_idx = -1;
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
-    int cur_blend = 0;
+    int cur_blend = 0, cur_tlut = 0, cur_a5 = 0;
     int cur_mod = 0; uint32_t cur_modrgb = 0xFFFFFFFFu;
     const uint8_t *last_buf = NULL; int last_tw = 0, last_th = 0, last_mode = -1; int cfg_mode = -1, cfg_stride = 0, cfg_tw = 0, cfg_th = 0;
     const uint8_t *sl_buf[2] = {NULL, NULL}; int sl_tw[2] = {0,0}, sl_th[2] = {0,0}, sl_mode[2] = {0,0}, sl_big0 = 0, cur_slot = 0, cfg_slot = 0;   /* dois lugares de TMEM (0 e 1024) para texturas pequenas */   /* textura ja no TMEM */
@@ -524,16 +567,18 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = -1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1; sl_buf[0] = sl_buf[1] = NULL;
+            cur_mode = -1; cur_blend = 0; cur_tlut = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1; sl_buf[0] = sl_buf[1] = NULL;
             int has_stp = 0;
             if (p->semi_trans) pal_get(cx, cy, mode, -1, &has_stp);
             int npass = has_stp ? 2 : 1;
             for (int pass = 0; pass < npass; pass++) {
-                int sel = has_stp ? ((pass == 1 && ((p->tpage >> 5) & 3) != 0) ? 2 : pass) : -1;
-                int want = (has_stp ? (pass == 1) : p->semi_trans) ? 1 + ((p->tpage >> 5) & 3) : 0;
-                set_blend(want); cur_blend = want;
+                const int abr = (p->tpage >> 5) & 3;
+                int sel = has_stp ? (pass == 0 ? 0 : (abr == 0 ? 1 : 3 + abr)) : -1;
                 const uint16_t *pal = pal_get(cx, cy, mode, sel, NULL);
                 if (!pal) continue;
+                { int want = (has_stp && pass == 1) ? (abr == 0 ? 16 : abr == 2 ? BLEND_ALPHA : s_semi_a5) : 0;
+                  set_blend_id(want); cur_blend = want;
+                  rdpq_mode_tlut(want == BLEND_ALPHA ? TLUT_IA16 : TLUT_RGBA16); }
                 rdpq_tex_upload_tlut((uint16_t *)pal, 0, ncol); cfg_mode = -1;
                 int maxw = mode ? 64 : 128;
                 for (int ty = 0; ty < H; ty += 32) {
@@ -570,6 +615,7 @@ void hal_gfx_end_frame(void) {
                     }
                 }
             }
+            rdpq_mode_tlut(TLUT_RGBA16); cur_tlut = 0;
             continue;
         }
         if (p->type == PRIM_POLY) {
@@ -577,16 +623,25 @@ void hal_gfx_end_frame(void) {
             if (cur_mode != 2) {
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
-                cur_mode = 2; cur_blend = 0;
+                cur_mode = 2; cur_blend = 0; cur_tlut = 0;
             }
-            int cmul = 1;
-            { int want = p->semi_trans ? 1 + ((p->tpage >> 5) & 3) : 0;
-              if (want || cur_blend) { cmul = set_blend_flat(want); cur_blend = want ? -1 : 0; } }
+            float cmul = 1.0f; int ia = 0;
+            if (p->semi_trans) {
+                int mx = 0;
+                for (int k = 0; k < p->nv; k++) for (int c = 0; c < 3; c++) if (p->pc[k][c] > mx) mx = p->pc[k][c];
+                if (!semi_flat_setup((p->tpage >> 5) & 3, mx, &cmul, &ia)) continue;
+                cur_blend = -1;
+            } else if (cur_blend) { set_blend_id(0); cur_blend = 0; }
             float v[4][6];
             for (int k = 0; k < p->nv; k++) {
                 v[k][0] = p->px[k] * HAL_XSCALE; v[k][1] = (float)p->py[k];
-                for (int c = 0; c < 3; c++) { float f = p->pc[k][c] * cmul / 255.0f; v[k][2 + c] = f > 1.0f ? 1.0f : f; }
-                v[k][5] = 1.0f;
+                if (ia) {
+                    float al = (p->pc[k][0] + p->pc[k][1] + p->pc[k][2]) * 2.0f / 3.0f / 255.0f;
+                    v[k][2] = v[k][3] = v[k][4] = 0.0f; v[k][5] = al > 1.0f ? 1.0f : al;
+                } else {
+                    for (int c = 0; c < 3; c++) { float f = p->pc[k][c] * cmul / 255.0f; v[k][2 + c] = f > 1.0f ? 1.0f : f; }
+                    v[k][5] = 1.0f;
+                }
             }
             rdpq_triangle(&TRIFMT_SHADE, v[0], v[1], v[2]);
             if (p->nv == 4) rdpq_triangle(&TRIFMT_SHADE, v[1], v[2], v[3]);
@@ -598,9 +653,12 @@ void hal_gfx_end_frame(void) {
             if (p->semi_trans) {
                 rdpq_set_mode_standard();
                 rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-                int cm = set_blend_flat(1 + ((p->tpage >> 5) & 3));
-                { int rr = p->r * cm, gg = p->g * cm, bb = p->b * cm; rdpq_set_prim_color(RGBA32(rr > 255 ? 255 : rr, gg > 255 ? 255 : gg, bb > 255 ? 255 : bb, 255)); }
-                cur_mode = -1; cur_blend = 0;
+                cur_mode = -1; cur_blend = 0; cur_tlut = 0;
+                int mx = p->r > p->g ? p->r : p->g; if (p->b > mx) mx = p->b;
+                float cm; int ia;
+                if (!semi_flat_setup((p->tpage >> 5) & 3, mx, &cm, &ia)) continue;
+                if (ia) { int al = (p->r + p->g + p->b) * 2 / 3; rdpq_set_prim_color(RGBA32(0, 0, 0, al > 255 ? 255 : al)); }
+                else { int rr = (int)(p->r * cm + 0.5f), gg = (int)(p->g * cm + 0.5f), bb = (int)(p->b * cm + 0.5f); rdpq_set_prim_color(RGBA32(rr > 255 ? 255 : rr, gg > 255 ? 255 : gg, bb > 255 ? 255 : bb, 255)); }
                 rdpq_fill_rectangle(p->x * HAL_XSCALE, p->y, (p->x + p->w) * HAL_XSCALE, p->y + p->h);
                 DIAG_ACC(g_ttile, t_tile);
                 continue;
@@ -629,7 +687,7 @@ void hal_gfx_end_frame(void) {
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_tlut(TLUT_RGBA16);
             rdpq_mode_alphacompare(1);
-            cur_mode = 1; cur_blend = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1; sl_buf[0] = sl_buf[1] = NULL;
+            cur_mode = 1; cur_blend = 0; cur_tlut = 0; cur_clut_idx = -1; cur_mod = 0; last_buf = NULL; cfg_mode = -1; sl_buf[0] = sl_buf[1] = NULL;
         }
         int has_stp = 0;
         if (p->semi_trans) pal_get(cx, cy, mode, -1, &has_stp);
@@ -648,18 +706,22 @@ void hal_gfx_end_frame(void) {
           } }
         int npass = has_stp ? 2 : 1;
         for (int pass = 0; pass < npass; pass++) {
-        int sel = has_stp ? ((pass == 1 && ((p->tpage >> 5) & 3) != 0) ? 2 : pass) : -1;
-        { int want = (has_stp && pass == 1) ? 1 + ((p->tpage >> 5) & 3) : 0;
-          if (want != cur_blend) { set_blend(want); cur_blend = want; } }
+        const int abr = (p->tpage >> 5) & 3;
+        int sel = has_stp ? (pass == 0 ? 0 : (abr == 0 ? 1 : 3 + abr)) : -1;
         int key = (cy << 12) | (cx << 1) | mode | ((sel + 1) << 28);
         if (key != cur_clut_idx) {
             DIAG_T(t_p); DIAG_NP;
             const uint16_t *pal = pal_get(cx, cy, mode, sel, NULL);
             if (!pal) continue;
+            cur_a5 = s_semi_a5;
             rdpq_tex_upload_tlut((uint16_t *)pal, 0, ncol); cfg_mode = -1;
             cur_clut_idx = key;
             DIAG_ACC(g_tpal, t_p);
         }
+        { int want = (has_stp && pass == 1) ? (abr == 0 ? 16 : abr == 2 ? BLEND_ALPHA : cur_a5) : 0;
+          if (want != cur_blend) { set_blend_id(want); cur_blend = want; }
+          int tl = (want == BLEND_ALPHA);
+          if (tl != cur_tlut) { rdpq_mode_tlut(tl ? TLUT_IA16 : TLUT_RGBA16); cur_tlut = tl; } }
 
         int maxw = mode ? 64 : 128;
         const int rep = (p->rw && (p->w > p->rw || p->h > p->rh));   /* bloco-base so uma vez; o RDP repete (wrap) pela area toda */
@@ -826,15 +888,33 @@ void hal_gfx_end_frame(void) {
         }
     }
 
+#ifndef CT_DIAG_SEMIN
+#define CT_DIAG_SEMIN 1
+#endif
+#ifndef CT_DIAG_SEMIS
+#define CT_DIAG_SEMIS 1
+#endif
 #ifdef CT_DIAG_SEMI   /* dev: despeja as primitivas semitransparentes (e todas as grandes) do quadro CT_DIAG_SEMI */
-    if (g_hal_diag.frames == CT_DIAG_SEMI) {
+    if (g_hal_diag.frames >= CT_DIAG_SEMI && g_hal_diag.frames < CT_DIAG_SEMI + CT_DIAG_SEMIN && (g_hal_diag.frames % CT_DIAG_SEMIS) == 0) {
         { int my = -9999, mn = 9999, c = 0; for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (q->type == PRIM_POLY) continue; c++; if (q->y + q->h > my) my = q->y + q->h; if (q->y < mn) mn = q->y;
             if (q->y + q->h > 200 && q->y + q->h <= 232) debugf("[BAND] i=%d type=%d x=%d y=%d w=%d h=%d tp=%04X\n", i, (int)q->type, q->x, q->y, q->w, q->h, q->tpage); }
           debugf("[BAND] F=%lu nprims=%d nonpoly=%d miny=%d maxbottom=%d\n", (unsigned long)g_hal_diag.frames, s_prim_count, c, mn, my); }
         for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i];
             if (q->semi_trans || (q->type != PRIM_POLY && q->w >= 64) )
                 debugf("[SEMI] i=%d type=%d x=%d y=%d w=%d h=%d tp=%04X abr=%d cl=%04X rgb=%d,%d,%d semi=%d z=%d tex=%d\n", i, (int)q->type, q->x, q->y, q->w, q->h, q->tpage, (q->tpage >> 5) & 3, q->clut, q->r, q->g, q->b, q->semi_trans, q->z_order, (int)q->tex); }
+        { static uint16_t seen[64]; static int ns; for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (!q->semi_trans || q->type == PRIM_POLY || !s_vram) continue; int dup = 0; for (int k = 0; k < ns; k++) if (seen[k] == q->clut) dup = 1; if (dup || ns >= 64) continue; seen[ns++] = q->clut;
+            int cx = (q->clut & 0x3F) * 16, cy = (q->clut >> 6) & 0x1FF; int mode = (q->tpage >> 7) & 3; int n = mode ? 32 : 16;
+            debugf("[PAL] cl=%04X abr=%d mode=%d:", q->clut, (q->tpage >> 5) & 3, mode); for (int k = 0; k < n; k++) debugf(" %04X", s_vram[cy * 1024 + cx + k]); debugf("\n"); } }
+        for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (q->type == PRIM_POLY && q->semi_trans) debugf("[PV] i=%d nv=%d abr=%d tex=%d v=(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)\n", i, q->nv, (q->tpage >> 5) & 3, (int)q->tex, (int)q->px[0], (int)q->py[0], q->pc[0][0], q->pc[0][1], q->pc[0][2], (int)q->px[1], (int)q->py[1], q->pc[1][0], q->pc[1][1], q->pc[1][2], (int)q->px[2], (int)q->py[2], q->pc[2][0], q->pc[2][1], q->pc[2][2], (int)q->px[3], (int)q->py[3], q->pc[3][0], q->pc[3][1], q->pc[3][2]); }
     }
+#endif
+#ifdef CT_DIAG_ABRSTAT   /* dev: lista cada combinacao (tipo, tex, ABR, STP na paleta) vista pela 1a vez, com o quadro */
+    { static uint8_t seen[3][2][4][2]; for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (!q->semi_trans) continue;
+        int stp = 0, cxx = (q->clut & 0x3F) * 16, cyy = (q->clut >> 6) & 0x1FF, md = (q->tpage >> 7) & 3;
+        int tx = q->type == PRIM_POLY ? (q->tex ? 1 : 0) : (q->type == PRIM_TILE ? 0 : 1);
+        if (tx && md < 2 && s_vram) for (int k = 1; k < (md ? 256 : 16); k++) if (s_vram[cyy * 1024 + cxx + k] & 0x8000) stp = 1;
+        int ty = q->type == PRIM_POLY ? 2 : (q->type == PRIM_TILE ? 1 : 0), ab = (q->tpage >> 5) & 3;
+        if (!seen[ty][tx][ab][stp]) { seen[ty][tx][ab][stp] = 1; debugf("[ABRSTAT] F=%lu type=%d tex=%d abr=%d stp=%d tp=%04X cl=%04X rgb=%d,%d,%d\n", (unsigned long)g_hal_diag.frames, ty, tx, ab, stp, q->tpage, q->clut, q->r, q->g, q->b); } } }
 #endif
     if (s_dbg_font && g_hal_diag.frames > 0) {
         uint32_t avg_us = (uint32_t)(g_hal_diag.sum_total_us / g_hal_diag.frames);
