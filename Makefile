@@ -132,7 +132,7 @@ $(foreach n,$(NOVL_NAMES),$(eval $(call NDSO_RULE,$(n))))
 
 $(NDSO_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
-	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DCT_NATIVE_FIELD -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+	$(N64_CC) $(patsubst -O2,-Os,$(N64_CFLAGS)) -G 0 -DN64_DSO -DCT_NATIVE_FIELD -DCT_GEN_CODE -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
 
 $(BUILD_DIR)/ct64_native.externs: $(NDSOS)
 	@mkdir -p $(dir $@)
@@ -147,7 +147,7 @@ $(NATIVE_BUILD)/%.o: src/%.c
 
 $(NATIVE_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(patsubst -O2,-Os,$(CFLAGS)) -DCT_NATIVE_FIELD -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
+	$(CC) $(patsubst -O2,-Os,$(CFLAGS)) -DCT_NATIVE_FIELD -DCT_GEN_CODE -Isrc -Ibuild/generated -Wno-unused-label -Wno-unused-variable -Wno-infinite-recursion -Wno-stringop-overflow -Wno-array-bounds -c $< -o $@
 
 $(BUILD_DIR)/ct64_native.elf: $(NATIVE_OBJS) $(BUILD_DIR)/ct64_native.externs
 $(BUILD_DIR)/ct64_native.dfs: $(NDSOS) $(LOGO_SPRITES) $(DFS_MEDIA)

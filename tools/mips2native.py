@@ -262,6 +262,101 @@ def promote_regs(fn_lines):
         out.append(loc(ln))
     return out
 
+_SP_ACC_RD = re.compile(r'\bct_rd(8|16|32)\(r\[29\] \+ (-?\d+)\)')
+_SP_ACC_WR = re.compile(r'\bct_wr(8|16|32)\(r\[29\] \+ (-?\d+), ')
+_SP_SET = re.compile(r'r\[29\] = \(([^;]*)\);')
+_SP_ADJ = re.compile(r'^r\[29\] \+ (-?\d+)$')
+# modulos em que as duas otimizacoes de acesso a RAM valem (todos; env CT_SHARED_MODS/CT_SPFAST_MODS restringem para testes A/B)
+SHARED_MODS = set(os.environ.get('CT_SHARED_MODS', 'slus,kok,minigame,movie,mc_read,mc_write,mc_systm,menu,kaz,warp,omake,staff,sysdemo').split(','))
+SPFAST_MODS = set(os.environ.get('CT_SPFAST_MODS', 'slus,kok,minigame,movie,mc_read,mc_write,mc_systm,menu,kaz,warp,omake,staff,sysdemo').split(','))
+SP_FAST_STATS = [0, 0, 0]   # funcoes convertidas, acessos convertidos, funcoes recusadas
+def sp_fast(fn_lines, mod, f_start):
+    """Acessos sp+K (a pilha do codigo do PSX: ~65% dos acessos a RAM do campo) viram ponteiro+K: o quadro de pilha da funcao e
+    resolvido uma vez na entrada (ct_sp_base: RAM ou scratchpad) e cada acesso e uma instrucao. sp so pode mudar por 'addiu sp,sp,N'
+    e o deslocamento acumulado em cada instrucao precisa ser o mesmo por todos os caminhos; senao a funcao fica como esta."""
+    if os.environ.get("CT_NOSPFAST") or mod not in SPFAST_MODS: return fn_lines
+    if mod == "slus" and f_start == 0x80046754: return fn_lines
+    n = len(fn_lines)
+    body = "\n".join(fn_lines)
+    for bad in ("setjmp", "ct_longjmp", "g_ct_regs = ", "switch (_tgt)", "ct_get_jmpbuf"):
+        if bad in body: return fn_lines
+    # primeira linha 'r[0] = 0;' (entrada)
+    try: ent = next(i for i, l in enumerate(fn_lines) if l.strip() == "r[0] = 0;")
+    except StopIteration: return fn_lines
+    delta = [0] * n; has_acc = [False] * n
+    lab = {}
+    for i, l in enumerate(fn_lines):
+        t = l.strip()
+        if t.startswith("L_") and t.endswith(":;"): lab[t[:-2]] = i
+        d = 0
+        for m in _SP_SET.finditer(l):
+            ma = _SP_ADJ.match(m.group(1).strip())
+            if not ma: SP_FAST_STATS[2] += 1; return fn_lines
+            d += int(ma.group(1))
+        delta[i] = d
+        if _SP_ACC_RD.search(l) or _SP_ACC_WR.search(l):
+            has_acc[i] = True
+            if d: SP_FAST_STATS[2] += 1; return fn_lines
+    # fim de cada "{ int _taken ... if (_taken) {" : a linha '} }' que o fecha
+    succ = [None] * n
+    close_of = {}
+    for i, l in enumerate(fn_lines):
+        t = l.strip()
+        if t.startswith("{ int _taken") and t.endswith("{"):
+            j = i + 1
+            while j < n and fn_lines[j].strip() != "} }": j += 1
+            if j >= n: return fn_lines
+            close_of[i] = j
+    for i, l in enumerate(fn_lines):
+        t = l.strip()
+        if i in close_of:
+            succ[i] = [i + 1, close_of[i] + 1]
+        elif t.startswith("goto L_") and t.endswith(";") and t.count(";") == 1:
+            if t[5:-1] not in lab: return fn_lines
+            succ[i] = [lab[t[5:-1]]]
+        elif t == "return;" or t.endswith("return;") or t.endswith("return; }"):
+            succ[i] = []
+        else:
+            succ[i] = [i + 1] if i + 1 < n else []
+    A = [None] * n
+    A[ent] = 0
+    work = [ent]
+    while work:
+        i = work.pop()
+        out = A[i] + delta[i]
+        for j in succ[i]:
+            if j >= n: continue
+            if A[j] is None: A[j] = out; work.append(j)
+            elif A[j] != out: SP_FAST_STATS[2] += 1; return fn_lines
+    lo, hi, cnt = 0, 0, 0
+    new = list(fn_lines)
+    for i, l in enumerate(fn_lines):
+        if not has_acc[i]: continue
+        if A[i] is None: continue    # codigo morto (nao alcancavel)
+        a = A[i]
+        def rd(m):
+            nonlocal lo, hi, cnt
+            w = int(m.group(1)) // 8; k = a + int(m.group(2))
+            if (k % w) != 0: return m.group(0)
+            kk = k ^ (3 if w == 1 else 2 if w == 2 else 0)
+            lo = min(lo, k); hi = max(hi, k + w); cnt += 1
+            return f"CT_SPR{m.group(1)}(spp, {kk})"
+        def wr(m):
+            nonlocal lo, hi, cnt
+            w = int(m.group(1)) // 8; k = a + int(m.group(2))
+            if (k % w) != 0: return m.group(0)
+            kk = k ^ (3 if w == 1 else 2 if w == 2 else 0)
+            lo = min(lo, k); hi = max(hi, k + w); cnt += 1
+            return f"CT_SPW{m.group(1)}(spp, {kk}, "
+        l2 = _SP_ACC_RD.sub(rd, l)
+        l2 = _SP_ACC_WR.sub(wr, l2)
+        new[i] = l2
+    if cnt < 3:
+        SP_FAST_STATS[2] += 1; return fn_lines
+    SP_FAST_STATS[0] += 1; SP_FAST_STATS[1] += cnt
+    new.insert(ent + 1, f"    uint8_t * const spp = ct_sp_base(r[29], {lo}, {hi}, 0x{f_start:08X}U);")
+    return new
+
 def prove_ram_accesses(fn_lines):
     """Troca ct_rdN/ct_wrN por variantes sem a checagem CT_ISRAM apenas quando o endereco e uma constante provada na mesma
     sequencia linear (lui/ori/addiu sobre constante, sem rotulo nem chamada no meio) e cai inteiro em RAM 0x80000000..0x801FFFFF.
@@ -383,6 +478,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
     lines_h = [
         f"#ifndef NATIVE_{name.upper()}_H",
         f"#define NATIVE_{name.upper()}_H",
+        ("#define CT_ACC_SHARED 1" if name in SHARED_MODS else ""),
         '#include "hal/hal_native_rt.h"',
         '#include "hal/hal_psyq_direct.h"',
         '#include "hal/hal_mcard.h"',
@@ -526,6 +622,7 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
             lines_c.append(f"    {name}_fn_{f_end:08X}();")
         lines_c.append("}\n")
         _new, _ok, _all = prove_ram_accesses(lines_c[_fs_idx:])
+        _new = sp_fast(_new, name, f_start)
         lines_c[_fs_idx:] = promote_regs(_new)
         PROVEN_STATS[0] += _ok; PROVEN_STATS[1] += _all
 
@@ -668,7 +765,7 @@ def main():
     _write_if_changed(os.path.join(args.out, "ct_indirect_dispatch.c"), "\n".join(L) + "\n")
 
     summary = ", ".join(f"{n}={len(f)}" for n, f in mods.items())
-    print(f"Generated native C: {summary} funcs; acessos a RAM provados por constante (sem CT_ISRAM): {PROVEN_STATS[0]}/{PROVEN_STATS[1]}")
+    print(f"Generated native C: {summary} funcs; acessos a RAM provados por constante (sem CT_ISRAM): {PROVEN_STATS[0]}/{PROVEN_STATS[1]}; pilha direta: {SP_FAST_STATS[0]} funcoes, {SP_FAST_STATS[1]} acessos, {SP_FAST_STATS[2]} recusadas")
 
 
 if __name__ == "__main__":

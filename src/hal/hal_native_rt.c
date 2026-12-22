@@ -60,7 +60,11 @@ void ct_ovl_swap(void) {
 }
 ct_regs_t  g_ct_regs;
 uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
-uint8_t    g_ct_scratch[0x400];
+uint8_t    g_ct_scratch[0x404];
+#if defined(CT_LAYOUT_PAD) && CT_LAYOUT_PAD > 0
+/* so ajuste de posicao (cache de instrucoes/dados de mapeamento direto): desloca o fim do BSS e, com ele, a base dos overlays */
+uint8_t    g_ct_layout_pad[CT_LAYOUT_PAD] __attribute__((used, aligned(32)));
+#endif
 
 uint32_t s_heap_ptr = 0x80160000U;
 static uint32_t s_frame_t0 = 0;
@@ -1216,3 +1220,25 @@ void ct_prof_dump(void) {
 #ifdef CT_DIAG_MAPW
 void ct_diag_mapw(uint32_t addr, uint32_t v) { debugf("[MAPWR] f=%lu addr=%08lX v=%lX ra=%08lX\n", (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v, (unsigned long)g_ct_regs.r[31]); }
 #endif
+
+/* Pilha fora da RAM e da scratchpad (ou desalinhada, ou quadro maior que a regiao): nao existe no jogo; para com mensagem. */
+uint8_t *ct_sp_base_cold(uint32_t sp, int32_t lo, int32_t hi, uint32_t fn) {
+    uint32_t so = sp - 0x1F800000U;
+    if ((sp & 3U) == 0U && (uint32_t)(so + (uint32_t)lo) <= (uint32_t)(0x3D0 - (hi - lo))) {
+#ifdef CT_DIAG_SP
+        { static uint32_t n; if ((n++ & 4095U) == 0U) debugf("[SP] pilha na scratchpad: fn=%08lX sp=%08lX lo=%ld hi=%ld (ocorrencia %lu)\n", (unsigned long)fn, (unsigned long)sp, (long)lo, (long)hi, (unsigned long)n); }
+#endif
+        return g_ct_scratch + so;
+    }
+    debugf("[SP] pilha invalida sp=%08lX lo=%ld hi=%ld fn=%08lX ra=%08lX\n", (unsigned long)sp, (long)lo, (long)hi, (unsigned long)fn, (unsigned long)g_ct_regs.r[31]);
+    assertf(0, "pilha invalida sp=%08lX em %08lX", (unsigned long)sp, (unsigned long)fn);
+    return g_ct_ram;
+}
+
+/* Acessos completos a RAM/scratchpad/IO usados pelo codigo gerado (uma copia so; ver hal_native_rt.h) */
+uint32_t ct_rd8_g(uint32_t a)  { return ct_rd8_slow(a); }
+uint32_t ct_rd16_g(uint32_t a) { return ct_rd16_slow(a); }
+uint32_t ct_rd32_g(uint32_t a) { return ct_rd32_slow(a); }
+void ct_wr8_g(uint32_t a, uint8_t v)   { ct_wr8_slow(a, v); }
+void ct_wr16_g(uint32_t a, uint16_t v) { ct_wr16_slow(a, v); }
+void ct_wr32_g(uint32_t a, uint32_t v) { ct_wr32_slow(a, v); }
