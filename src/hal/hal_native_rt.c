@@ -16,6 +16,27 @@ uint8_t    g_ct_active_ovl = CT_OVL_NONE;
 uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
 extern void (*g_ct_ovl_dispatch)(uint32_t addr);
 static void *s_ovl_handle;
+/* Base do texto do overlay: a ordem do codigo dos DSO (tools/icache_layout) supoe o texto num endereco conhecido (cache de instrucoes de
+ * mapeamento direto, 16 KiB). O dlopen poe o modulo onde o heap tem espaco (deterministico para um mesmo build); a ferramenta de calibracao
+ * mede esse endereco e grava em dso_base.h (CT_DSO_BASE_X, modulo 16 KiB) e o enchimento correspondente no DSO (order/X_pad.S). Aqui so se confere:
+ * se a base nao bater, o log avisa e a ordem do codigo continua correta, apenas fora de posicao (mais recargas de cache). */
+#if !defined(CT_NO_DSO_PIN) && defined(__has_include)
+#if __has_include("../../tools/icache_layout/order/dso_base.h")
+#include "../../tools/icache_layout/order/dso_base.h"
+#endif
+#endif
+static int32_t ct_dso_expect(uint8_t id)
+{
+    switch (id) {
+#ifdef CT_DSO_BASE_KOK
+    case 1: return CT_DSO_BASE_KOK;
+#endif
+#ifdef CT_DSO_BASE_KAZ
+    case 6: return CT_DSO_BASE_KAZ;
+#endif
+    default: return -1;
+    }
+}
 
 /* Troca o overlay nativo: devolve a RAM do anterior e carrega o DSO do novo da ROM. So ocorre na proxima chamada
  * para codigo de overlay (nunca no meio de uma funcao do overlay antigo, cujo codigo na PSX tambem foi sobrescrito). */
@@ -50,6 +71,8 @@ void ct_ovl_swap(void) {
     hal_gfx_suspend();
     s_ovl_handle = dlopen(path[id], RTLD_LOCAL);
     hal_gfx_resume();
+    { const int32_t ex = ct_dso_expect(id); if (ex >= 0 && s_ovl_handle) { const uint32_t pb = (uint32_t)(uintptr_t)((void **)s_ovl_handle)[10];   /* dso_module_t.prog_base */
+        debugf("[OVL] overlay %u base do texto %08lX (esperado mod 16K %04X: %s)\n", (unsigned)id, (unsigned long)pb, (unsigned)ex, ((pb & 0x3FFFU) == (uint32_t)ex) ? "ok" : "DIFERENTE"); } }
     if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
     g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());

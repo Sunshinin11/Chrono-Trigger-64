@@ -101,6 +101,11 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/slus_native.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 
+# Ordem do codigo para o cache de instrucoes (tools/icache_layout): LAYOUT_DIR=none liga na ordem natural do linker
+LAYOUT_DIR ?= tools/icache_layout/order
+ct64_native.z64: N64_LDFLAGS += $(if $(wildcard $(LAYOUT_DIR)/main.ld),--section-ordering-file=$(LAYOUT_DIR)/main.ld)
+$(BUILD_DIR)/ct64_native.elf: $(wildcard $(LAYOUT_DIR)/main.ld)
+
 # Overlays nativos: cada um e um DSO carregado da ROM so quando ativo (so um ocupa a RAM por vez).
 NOVL_PARTS_kok      = 0 1 2 3 4 5 6 7
 NOVL_PARTS_minigame = 0 1 2 3
@@ -119,16 +124,20 @@ NDSO_BUILD := $(BUILD_DIR)/ndso
 NDSOS = $(patsubst %,$(N64_MKDFS_ROOT)/novl/%.dso,$(NOVL_NAMES))
 
 define NDSO_RULE
-NDSO_OBJS_$(1) = $$(NDSO_BUILD)/$(1)_dispatch.o $$(if $$(NOVL_PARTS_$(1)),$$(foreach o,$$(NOVL_PARTS_$(1)),$$(NDSO_BUILD)/$(1)_native_$$(o).o),$$(NDSO_BUILD)/$(1)_native.o)
-$$(N64_MKDFS_ROOT)/novl/$(1).dso: $$(NDSO_OBJS_$(1)) $$(N64_LIBDIR)/dso.ld
+NDSO_OBJS_$(1) = $$(if $$(wildcard $$(LAYOUT_DIR)/$(1)_pad.S),$$(NDSO_BUILD)/$(1)_pad.o) $$(NDSO_BUILD)/$(1)_dispatch.o $$(if $$(NOVL_PARTS_$(1)),$$(foreach o,$$(NOVL_PARTS_$(1)),$$(NDSO_BUILD)/$(1)_native_$$(o).o),$$(NDSO_BUILD)/$(1)_native.o)
+$$(N64_MKDFS_ROOT)/novl/$(1).dso: $$(NDSO_OBJS_$(1)) $$(N64_LIBDIR)/dso.ld $$(wildcard $$(LAYOUT_DIR)/$(1).ld)
 	$$(eval DSO_ELF=$$(BUILD_DIR)/ndso_elf/$(1).elf)
 	@mkdir -p $$(dir $$@) $$(dir $$(DSO_ELF))
 	@echo "    [DSO] $$@"
-	$$(N64_LD) $$(N64_DSOLDFLAGS) -Map=$$(basename $$(DSO_ELF)).map -o $$(DSO_ELF) $$(NDSO_OBJS_$(1))
+	$$(N64_LD) $$(N64_DSOLDFLAGS) $$(if $$(wildcard $$(LAYOUT_DIR)/$(1).ld),--section-ordering-file=$$(LAYOUT_DIR)/$(1).ld) -Map=$$(basename $$(DSO_ELF)).map -o $$(DSO_ELF) $$(NDSO_OBJS_$(1))
 	$$(N64_SIZE) -G $$(DSO_ELF)
 	$$(N64_DSO) -o $$(dir $$@) -c 0 $$(DSO_ELF)
 endef
 $(foreach n,$(NOVL_NAMES),$(eval $(call NDSO_RULE,$(n))))
+
+$(NDSO_BUILD)/%_pad.o: $(LAYOUT_DIR)/%_pad.S
+	@mkdir -p $(dir $@)
+	$(N64_CC) -c -o $@ $<
 
 $(NDSO_BUILD)/%.o: build/generated/%.c
 	@mkdir -p $(dir $@)
