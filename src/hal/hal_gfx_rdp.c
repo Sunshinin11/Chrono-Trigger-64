@@ -270,7 +270,7 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
     #ifdef CT_MERGE_FULL
     int depth = 16, found = 0;
 #else
-    int depth = (s_scan_miss >= 48 && (s_prim_count & 7)) ? 2 : 16, found = 0;
+    int depth = (s_scan_miss >= 48 && (s_prim_count & 31)) ? 0 : 16, found = 0;
 #endif
     {
         /* funde sprites vizinhos da mesma textura (o jogo desenha imagens grandes em blocos de 8x8).

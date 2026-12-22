@@ -144,6 +144,9 @@ static void ot_diag_dump(void) {
         if (s_ot_codes[i]) debugf("[OT_DIAG]   code 0x%02X: %lu\n", i, (unsigned long)s_ot_codes[i]);
 }
 #endif
+#ifdef CT_DIAG_WALK
+static uint32_t g_walk_spr, g_walk_nspr;
+#endif
 static void ot_submit_and_draw(uint32_t ot_addr) {
 #ifdef CT_DIAG_RDP
     uint32_t _t0 = TICKS_READ();
@@ -153,6 +156,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
     uint32_t _t1 = TICKS_READ();
 #endif
     hal_gfx_begin_frame();
+#ifdef CT_DIAG_WALK
+    uint32_t _t1w = TICKS_READ();
+#endif
 #ifdef CT_DIAG_OT
     s_ot_calls++;
     if ((s_ot_calls % 120) == 1) { debugf("[OT_DIAG] ot=0x%08lX first=0x%08lX\n", (unsigned long)ot_addr, (unsigned long)ct_rd32(ot_addr)); ot_diag_dump(); }
@@ -224,7 +230,11 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                     w = (int16_t)(wh & 0xFFFF);
                     h = (int16_t)(wh >> 16);
                 }
+#ifdef CT_DIAG_WALK
+                { uint32_t _w0 = TICKS_READ(); hal_gfx_draw_sprt(x, y, u, v, w, h, s_cur_tpage, clut, r, g, b, semi, z); g_walk_spr += TICKS_READ() - _w0; g_walk_nspr++; }
+#else
                 hal_gfx_draw_sprt(x, y, u, v, w, h, s_cur_tpage, clut, r, g, b, semi, z);
+#endif
             } else if ((code & 0xFC) == 0x60) {
                 /* TILE */
                 uint32_t xy = ct_rd32(cur + 8);
@@ -299,6 +309,9 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
 #endif
 #ifdef CT_DIAG_RDP
     uint32_t _t2 = TICKS_READ();
+#endif
+#ifdef CT_DIAG_WALK
+    { static uint32_t k; uint32_t _tw = TICKS_READ(); static uint32_t tt; tt += _tw - _t1w; if (++k % 60 == 0) { debugf("[WALK] total=%lu us sprt=%lu us n=%lu (por quadro)\n", (unsigned long)(tt / 60 / 47), (unsigned long)(g_walk_spr / 60 / 47), (unsigned long)(g_walk_nspr / 60)); tt = g_walk_spr = g_walk_nspr = 0; } }
 #endif
     hal_gfx_end_frame();
     s_draw_us = hal_gfx_last_draw_us();
