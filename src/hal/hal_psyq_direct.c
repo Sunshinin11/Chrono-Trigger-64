@@ -204,9 +204,55 @@ static void ct_hw_note(uint32_t addr, const char *what) {
     debugf("[PSXHW] 0x%08lX (%s) chamado ra=0x%08lX a0=0x%08lX: sem equivalente nativo\n", (unsigned long)addr, what,
            (unsigned long)g_ct_regs.r[31], (unsigned long)g_ct_regs.r[4]);
 }
-/* origem: 0x8005757C RotTransPers3 (RTPT do GTE sobre 3 vertices): o GTE nao existe aqui e os ctc2 de configuracao
- * (0x800574CC..0x8005756C) tambem nao guardam estado; so as telas do cartao/campo do overlay chamam. Falha visivel no log. */
-void ct_psyq_gte_rtpt_unsupported(void) { ct_hw_note(0x8005757CU, "libgte RotTransPers3/RTPT"); }
+/* ---- libgte nativa (so o que o jogo usa: matriz de rotacao/translacao, offset/tela, RotTransPers4 = RTPT + RTPS) ----
+ * origem (disassembly do SLUS): 0x800574CC TransMatrix(m,v), 0x800574FC SetRotMatrix (ctc2 0..4), 0x8005752C SetTransMatrix (ctc2 5..7),
+ * 0x8005754C SetGeomOffset (ctc2 24,25 = x<<16, y<<16), 0x8005756C SetGeomScreen (ctc2 26), 0x8005757C RotTransPers4 (RTPT sobre v0..v2,
+ * RTPS sobre v3, grava SXY0..3, IR0 e flag, devolve SZ3>>2). O GTE em si nao existe: o calculo e C inteiro. */
+static struct { int16_t rt[9]; int32_t tr[3]; int32_t ofx, ofy; uint16_t h; int16_t dqa; int32_t dqb; } s_gte;
+static int32_t gte_clamp(int64_t v, int32_t lo, int32_t hi) { return v < lo ? lo : (v > hi ? hi : (int32_t)v); }
+static uint8_t s_unr[257];
+static uint32_t gte_div(uint32_t h, uint32_t sz) {          /* UNR do GTE (divisao por tabela, como o hardware) */
+    if (h >= sz * 2U) return 0x1FFFFU;
+    static int s_unr_init; if (!s_unr_init) { for (int i = 0; i <= 256; i++) { int v = (0x40000 / (i + 0x100) + 1) / 2 - 0x101; s_unr[i] = (uint8_t)(v < 0 ? 0 : v); } s_unr_init = 1; }
+    int z = 0; { uint32_t t = sz & 0xFFFFU; while (z < 16 && !(t & 0x8000U)) { t <<= 1; z++; } }
+    uint32_t n = h << z, d = sz << z;
+    uint32_t u = (uint32_t)s_unr[(d - 0x7FC0U) >> 7] + 0x101U;
+    d = (uint32_t)(((uint64_t)0x2000080U - (uint64_t)d * u) >> 8) & 0xFFFFFFFFU;
+    d = (uint32_t)((0x0000080ULL + (uint64_t)d * u) >> 8);
+    uint64_t r = (((uint64_t)n * d) + 0x8000U) >> 16;
+    return r > 0x1FFFFU ? 0x1FFFFU : (uint32_t)r;
+}
+static void gte_rtp(uint32_t vaddr, int32_t *sx, int32_t *sy, int32_t *sz, int32_t *ir0) {
+    int32_t v[3] = { (int16_t)ct_rd16(vaddr), (int16_t)ct_rd16(vaddr + 2U), (int16_t)ct_rd16(vaddr + 4U) };
+    int32_t ir[3];
+    for (int i = 0; i < 3; i++) {
+        int64_t m = ((int64_t)s_gte.tr[i] << 12) + (int64_t)s_gte.rt[i * 3] * v[0] + (int64_t)s_gte.rt[i * 3 + 1] * v[1] + (int64_t)s_gte.rt[i * 3 + 2] * v[2];
+        ir[i] = gte_clamp(m >> 12, -0x8000, 0x7FFF);
+        if (i == 2) *sz = gte_clamp(m >> 12, 0, 0xFFFF);
+    }
+    uint32_t n = gte_div(s_gte.h, (uint32_t)*sz);
+    *sx = gte_clamp(((int64_t)s_gte.ofx + (int64_t)ir[0] * n) >> 16, -0x400, 0x3FF);
+    *sy = gte_clamp(((int64_t)s_gte.ofy + (int64_t)ir[1] * n) >> 16, -0x400, 0x3FF);
+    *ir0 = gte_clamp(((int64_t)s_gte.dqb + (int64_t)s_gte.dqa * n) >> 12, 0, 0x1000);
+}
+void ct_psyq_gte_TransMatrix(void) { uint32_t *r = g_ct_regs.r; for (int i = 0; i < 3; i++) ct_wr32(r[4] + 0x14U + 4U * i, ct_rd32(r[5] + 4U * i)); r[2] = r[4]; }
+void ct_psyq_gte_SetRotMatrix(void) {
+    uint32_t *r = g_ct_regs.r;
+    for (int i = 0; i < 9; i++) s_gte.rt[i] = (int16_t)ct_rd16(r[4] + 2U * i);
+}
+void ct_psyq_gte_SetTransMatrix(void) { uint32_t *r = g_ct_regs.r; for (int i = 0; i < 3; i++) s_gte.tr[i] = (int32_t)ct_rd32(r[4] + 0x14U + 4U * i); }
+void ct_psyq_gte_SetGeomOffset(void) { uint32_t *r = g_ct_regs.r; s_gte.ofx = (int32_t)(r[4] << 16); s_gte.ofy = (int32_t)(r[5] << 16); }
+void ct_psyq_gte_SetGeomScreen(void) { s_gte.h = (uint16_t)g_ct_regs.r[4]; }
+void ct_psyq_gte_RotTransPers4(void) {
+    uint32_t *r = g_ct_regs.r; uint32_t sp = r[29];
+    int32_t sx[4], sy[4], sz[4], ir0 = 0;
+    uint32_t va[4] = { r[4], r[5], r[6], r[7] };
+    for (int i = 0; i < 4; i++) gte_rtp(va[i], &sx[i], &sy[i], &sz[i], &ir0);
+    for (int i = 0; i < 4; i++) ct_wr32(ct_rd32(sp + 16U + 4U * i), ((uint32_t)(uint16_t)sy[i] << 16) | (uint16_t)sx[i]);
+    ct_wr32(ct_rd32(sp + 32U), (uint32_t)ir0);
+    ct_wr32(ct_rd32(sp + 36U), 0);        /* flag do GTE: saturacoes nao sao rastreadas (os chamadores nao usam) */
+    r[2] = (uint32_t)sz[3] >> 2;
+}
 
 #define CDHW(addr, name, ret) void ct_psyq_cdhw_##addr(void) { ct_hw_note(0x##addr##U, name); g_ct_regs.r[2] = (ret); }
 /* libcd por registradores do controlador de CD (CdControlB / CdReady / CdSync / CdGetSector / CdDiskReady): o motor de
@@ -247,3 +293,17 @@ void ct_psyq_strstr(void) {
         if (!ct_rd8(nd + i)) { r[2] = h; return; }
     }
 }
+
+#ifdef CT_DEV_GTETEST
+/* so medicao: rotacao identidade, H=1000, offset (160,120): v=(100,50,2000) -> SX=160+50=210, SY=120+25=145; v=(-300,90,1500) -> 160-200=-40... */
+void ct_gte_selftest(void) {
+    static const int16_t vs[4][4] = { {100,50,2000,0}, {-300,90,1500,0}, {0,0,1000,0}, {1000,-1000,4000,0} };
+    s_gte.rt[0] = s_gte.rt[4] = s_gte.rt[8] = 0x1000; s_gte.tr[0] = s_gte.tr[1] = s_gte.tr[2] = 0;
+    s_gte.ofx = 160 << 16; s_gte.ofy = 120 << 16; s_gte.h = 1000;
+    for (int i = 0; i < 4; i++) { int32_t sx, sy, sz, ir0; uint32_t a = 0x80100000U + 8U * i;
+        for (int k = 0; k < 3; k++) ct_wr16(a + 2U * k, (uint16_t)vs[i][k]);
+        gte_rtp(a, &sx, &sy, &sz, &ir0);
+        debugf("[GTE] v=(%d,%d,%d) -> sx=%ld sy=%ld sz=%ld (esperado sx=%d sy=%d)\\n", vs[i][0], vs[i][1], vs[i][2], (long)sx, (long)sy, (long)sz,
+               160 + (int)((long)vs[i][0] * 1000 / vs[i][2]), 120 + (int)((long)vs[i][1] * 1000 / vs[i][2])); }
+}
+#endif

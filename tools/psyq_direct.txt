@@ -84,7 +84,12 @@
 8005648C ct_psyq_ret1
 800564CC ct_psyq_ret1
 8004B4FC ct_psyq_StopCARD
-8005757C ct_psyq_gte_rtpt_unsupported
+800574CC ct_psyq_gte_TransMatrix
+800574FC ct_psyq_gte_SetRotMatrix
+8005752C ct_psyq_gte_SetTransMatrix
+8005754C ct_psyq_gte_SetGeomOffset
+8005756C ct_psyq_gte_SetGeomScreen
+8005757C ct_psyq_gte_RotTransPers4
 80050D5C ct_psyq_cdhw_80050D5C
 80050DCC ct_psyq_cdhw_80050DCC
 80050E2C ct_psyq_cdhw_80050E2C

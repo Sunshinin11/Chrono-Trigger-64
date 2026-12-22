@@ -1057,6 +1057,9 @@ void ct_native_boot_kok_field(void) {
 #ifdef CT_DEV_MCTEST
     { extern void ct_mc_selftest(void); ct_mc_selftest(); }
 #endif
+#ifdef CT_DEV_GTETEST
+    { extern void ct_gte_selftest(void); ct_gte_selftest(); }
+#endif
     g_ct_pending_ovl = CT_OVL_KOK;
     debugf("[NATIVE] Booting SLUS -> KOK.BIN field natively (no psx_ram/psx_vram/DSO)\n");
     slus_fn_80035E98();
