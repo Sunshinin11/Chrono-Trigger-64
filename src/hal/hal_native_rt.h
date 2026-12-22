@@ -51,6 +51,7 @@ void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n);
 void     ct_spu_init(void);
 uint32_t ct_akao_ticks_due(void);
 void     ct_spu_update(void);
+void     ct_spu_submit(void);
 void     ct_spu_silence(void);
 void     ct_spu_resume(void);
 void     ct_fmv_play(uint32_t id);

@@ -314,6 +314,7 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
     { static uint32_t k; uint32_t _tw = TICKS_READ(); static uint32_t tt; tt += _tw - _t1w; if (++k % 60 == 0) { debugf("[WALK] total=%lu us sprt=%lu us n=%lu (por quadro)\n", (unsigned long)(tt / 60 / 47), (unsigned long)(g_walk_spr / 60 / 47), (unsigned long)(g_walk_nspr / 60)); tt = g_walk_spr = g_walk_nspr = 0; } }
 #endif
     hal_gfx_end_frame();
+    ct_spu_submit();
     s_draw_us = hal_gfx_last_draw_us();
 #ifdef CT_DIAG_RDP
     { static uint32_t k; if ((++k % 60) == 0) debugf("[OTT] spu=%lu walk=%lu end=%lu us\n", (unsigned long)((_t1-_t0)/47), (unsigned long)((_t2-_t1)/47), (unsigned long)((TICKS_READ()-_t2)/47)); }

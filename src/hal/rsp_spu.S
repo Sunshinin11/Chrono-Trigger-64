@@ -21,7 +21,7 @@
 	.data
 
 RSPQ_BeginOverlayHeader
-	RSPQ_DefineCommand SpuCmd_Test,    8     # 0
+	RSPQ_DefineCommand SpuCmd_Advance, 20    # 0 (reservado)
 	RSPQ_DefineCommand SpuCmd_Voice,   32    # 1
 	RSPQ_DefineCommand SpuCmd_Finish,  12    # 2
 	RSPQ_DefineCommand SpuCmd_KeyOn,   12    # 3
@@ -93,25 +93,9 @@ WORK:		.ds.b 16
 #define V_ADV      (%lo(VARS)+0x28)
 #define V_N        (%lo(VARS)+0x2C)
 #define V_T        (%lo(VARS)+0x30)
-
-	# SpuCmd_Test: a1 = endereco RDRAM (16 bytes alinhados). Soma 1 em cada halfword.
-SpuCmd_Test:
-	move s0, a1
-	li s4, %lo(WORK)
-	jal DMAIn
-	li t0, DMA_SIZE(16, 1)
-	li t0, %lo(K_ONE)
-	lqv $v01, 0, 0,t0
-	li t0, %lo(WORK)
-	lqv $v02, 0, 0,t0
-	vadd $v02, $v02, $v01
-	sqv $v02, 0, 0,t0
-	move s0, a1
-	li s4, %lo(WORK)
-	jal DMAOut
-	li t0, DMA_SIZE(16, 1)
-	j RSPQ_Loop
-	nop
+#define V_CE       (%lo(VARS)+0x34)
+#define V_GEN      (%lo(VARS)+0x38)
+#define ST_TAG     (%lo(VSTATE)+0x78)
 
 .macro STATE_IN
 	lw s0, V_STPTR (zero)
@@ -389,6 +373,39 @@ decode_block:
 3:	addiu t4, t4, 16               # deslocamento total do nibble
 	lh a1, ST_H1 (zero)
 	lh a2, ST_H2 (zero)
+	# cache de blocos decodificados na RDRAM: chave = (endereco, h1, h2, geracao); 64 bytes = 28 amostras + etiqueta
+	lw t0, ST_ADDR (zero)
+	srl t1, t0, 4
+	sll t2, a1, 3
+	xor t1, t1, t2
+	sll t2, a2, 7
+	xor t1, t1, t2
+	andi t1, t1, 4095
+	sll t1, t1, 6
+	lw s0, %lo(SPU_STATE)+4 (zero)
+	add s0, s0, t1
+	sw s0, V_CE (zero)
+	li s4, %lo(VSTATE)+0x40
+	jal DMAIn
+	li t0, DMA_SIZE(64, 1)
+	lw t0, ST_ADDR (zero)
+	lw t1, V_GEN (zero)
+	sll t1, t1, 19
+	or t0, t0, t1                  # etiqueta 0 = endereco | geracao<<19
+	sll t1, a1, 16
+	andi t2, a2, 0xFFFF
+	or t1, t1, t2                  # etiqueta 1 = (h1<<16)|h2
+	lw t2, ST_TAG (zero)
+	bne t2, t0, db_miss
+	lw t2, (%lo(VSTATE)+0x7C) (zero)
+	bne t2, t1, db_miss
+	nop
+	lh a1, (%lo(VSTATE)+0x76) (zero)        # acerto: o bloco ja esta em ST_BLK
+	b db_done
+	lh a2, (%lo(VSTATE)+0x74) (zero)
+db_miss:
+	sw t0, ST_TAG (zero)
+	sw t1, (%lo(VSTATE)+0x7C) (zero)
 	li t7, %lo(BLKHDR)+2
 	li t8, %lo(VSTATE)+0x40
 	li t9, 14
@@ -406,6 +423,11 @@ db_byte:
 	addiu t9, t9, -1
 	bnez t9, db_byte
 	nop
+	lw s0, V_CE (zero)             # grava o bloco decodificado no cache
+	li s4, %lo(VSTATE)+0x40
+	jal DMAOut
+	li t0, DMA_SIZE(64, 1)
+db_done:
 	sh a1, ST_H1 (zero)
 	sh a2, ST_H2 (zero)
 	sb zero, ST_BPOS (zero)
@@ -570,14 +592,23 @@ fa_have:
 fa_steps:
 	lw t4, V_T (zero)
 	beqz t4, fa_scale
-	addiu t4, t4, -1
-	sw t4, V_T (zero)
+	nop
 	lw t0, ST_CNT (zero)
-	addiu t0, t0, 1
 	lw t1, ST_CYCLES (zero)
-	slt t2, t0, t1
-	bnez t2, 1f
+	sub t2, t1, t0                 # passos ate o proximo tick do envelope
+	bgtz t2, 1f
+	nop
+	li t2, 1
+1:	slt t3, t4, t2
+	beqz t3, 2f
+	nop
+	add t0, t0, t4                 # nao chega ao tick: so avanca o contador
 	sw t0, ST_CNT (zero)
+	sw zero, V_T (zero)
+	b fa_scale
+	nop
+2:	sub t4, t4, t2
+	sw t4, V_T (zero)
 	sw zero, ST_CNT (zero)
 	jal env_apply
 	nop
@@ -585,8 +616,6 @@ fa_steps:
 	bnez t0, fa_steps
 	nop
 	b fa_scale
-	nop
-1:	b fa_steps
 	nop
 fa_scale:
 	lh t0, ST_LEVEL (zero)         # lev = (level*gain*2)>>16 ; amostra = (blk*lev*2)>>16
@@ -693,6 +722,8 @@ ko_out:
 	# SpuCmd_Advance: a0 = cmd, a1 = estado, a2 = amostras a avancar, a3 = (a1<<16)|a2 ; +0x10 = pitch
 	####################################################################
 SpuCmd_Advance:
+	andi t0, a0, 0xFFFF
+	sw t0, V_GEN (zero)
 	sw a1, V_STPTR (zero)
 	STATE_IN
 	srl t0, a3, 16
@@ -744,6 +775,8 @@ SpuCmd_Advance:
 .endm
 
 SpuCmd_Voice:
+	andi t0, a0, 0xFFFF
+	sw t0, V_GEN (zero)
 	srl t0, a0, 16
 	andi t0, t0, 0x7F
 	sw t0, V_NSEG (zero)

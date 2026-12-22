@@ -10,6 +10,7 @@
  *
  * CT_SPU_CPUMIX / CT_DIAG_MIXCMP: ligam a referencia em C (mesma aritmetica do RSP), so para medir/provar equivalencia.
  */
+#include <malloc.h>
 #include <libdragon.h>
 #include <rspq.h>
 #include <string.h>
@@ -208,6 +209,9 @@ static inline int muted_calc(int level, int phase, uint16_t a2) {
 /* ==================== comandos do RSP ==================== */
 DEFINE_RSP_UCODE(rsp_spu);
 static uint32_t s_rsp_id;
+#define DCACHE_ENTRIES 4096
+static uint8_t *s_dcache;      /* cache de blocos ADPCM decodificados (RDRAM, escrito so pelo RSP) */
+static uint32_t s_gen = 1;     /* geracao do conteudo da RAM do SPU: troca quando a RAM de amostras muda */
 enum { SPUC_VOICE = 1, SPUC_FINISH = 2, SPUC_KEYON = 3, SPUC_KEYOFF = 4, SPUC_ADVANCE = 5 };
 static void rsp_spu_init(void) {
     if (s_rsp_id) return;
@@ -216,10 +220,16 @@ static void rsp_spu_init(void) {
     uint32_t *st = (uint32_t *)rspq_overlay_get_state(&rsp_spu);
     st = UncachedAddr(st);
     st[0] = PhysicalAddr(g_spu_ram);
+    s_dcache = memalign(64, (size_t)DCACHE_ENTRIES * 64U);
+    memset(UncachedAddr(s_dcache), 0, (size_t)DCACHE_ENTRIES * 64U);
+    st[1] = PhysicalAddr(s_dcache);
+}
+static void dcache_bump(void) {
+    if (++s_gen > 0x1FFF) { memset(UncachedAddr(s_dcache), 0, (size_t)DCACHE_ENTRIES * 64U); s_gen = 1; }
 }
 static inline void rsp_voice(uint32_t first, uint32_t nseg, int vi, void *acc, uint32_t step16, uint32_t gl16, uint32_t gr16,
                              uint32_t a1a2, uint32_t pitchgain) {
-    rspq_write(s_rsp_id, SPUC_VOICE, (first << 23) | (nseg << 16), PhysicalAddr(&s_rv[vi]), PhysicalAddr(acc), step16, gl16, gr16, a1a2, pitchgain);
+    rspq_write(s_rsp_id, SPUC_VOICE, (first << 23) | (nseg << 16) | s_gen, PhysicalAddr(&s_rv[vi]), PhysicalAddr(acc), step16, gl16, gr16, a1a2, pitchgain);
 }
 static inline void rsp_finish(uint32_t nseg, const void *acc, void *out) {
     rspq_write(s_rsp_id, SPUC_FINISH, nseg << 16, PhysicalAddr(acc), PhysicalAddr(out));
@@ -231,7 +241,7 @@ static inline void rsp_keyoff(int vi, uint32_t a1a2) {
     rspq_write(s_rsp_id, SPUC_KEYOFF, 0, PhysicalAddr(&s_rv[vi]), a1a2);
 }
 static inline void rsp_advance(int vi, uint32_t samples, uint32_t a1a2, uint32_t pitch) {
-    rspq_write(s_rsp_id, SPUC_ADVANCE, 0, PhysicalAddr(&s_rv[vi]), samples, a1a2, pitch);
+    rspq_write(s_rsp_id, SPUC_ADVANCE, s_gen, PhysicalAddr(&s_rv[vi]), samples, a1a2, pitch);
 }
 /* espera o RSP terminar tudo que foi enfileirado (estados das vozes ficam legiveis na RDRAM) */
 static void rsp_sync(void) {
@@ -277,6 +287,7 @@ static void dma_spu(void) {
 #endif
     if (s_chcr & 1U) {                                     /* RAM -> SPU */
         rsp_sync();                                        /* o RSP pode estar lendo a RAM de amostras */
+        dcache_bump();
         for (uint32_t i = 0; i < words; i++) {
             uint32_t w = ct_rd32(s_madr + i * 4U);
             uint32_t a = (s_taddr + i * 4U) & (SPU_RAM_SIZE - 1);
@@ -321,7 +332,7 @@ static void io_wr16(uint32_t addr, uint16_t v) {
     s_reg[o / 2] = v;
     switch (o) {
         case 0x1A6: s_taddr = ((uint32_t)v * 8U) & (SPU_RAM_SIZE - 1); break;
-        case 0x1A8: rsp_sync(); g_spu_ram[s_taddr] = (uint8_t)v; g_spu_ram[(s_taddr + 1) & (SPU_RAM_SIZE - 1)] = (uint8_t)(v >> 8);
+        case 0x1A8: rsp_sync(); dcache_bump(); g_spu_ram[s_taddr] = (uint8_t)v; g_spu_ram[(s_taddr + 1) & (SPU_RAM_SIZE - 1)] = (uint8_t)(v >> 8);
                     data_cache_hit_writeback(&g_spu_ram[s_taddr & ~15U], 32);
                     s_taddr = (s_taddr + 2) & (SPU_RAM_SIZE - 1); s_reg[0x1A6 / 2] = (uint16_t)(s_taddr >> 3); break;
         case 0x188: for (int i = 0; i < 16; i++) if (v & (1U << i)) voice_keyon(i); break;
@@ -440,6 +451,8 @@ static void spu_mix_ref(int16_t *ref, int nframes, const int *act, int nact, con
 }
 #endif
 
+static int s_pend_fill, s_pend_nact, s_pend_nseg, s_pend_nframes;
+static int s_pend_gl[SPU_NVOICES], s_pend_gr[SPU_NVOICES], s_pend_gmx[SPU_NVOICES], s_pend_act[SPU_NVOICES];
 void ct_spu_update(void) {
     if (!s_audio_ready) return;
 #ifdef CT_DIAG_NOMIX
@@ -518,54 +531,8 @@ void ct_spu_update(void) {
         d_act += (uint32_t)nact * (uint32_t)fill; DA(d_prep, tp0);
         for (int q = 0; q < fill; q++) { d_hist[nact]++; d_hn++; d_hsum += (uint32_t)nact; if ((uint32_t)nact > d_hmax) d_hmax = (uint32_t)nact; if (nact > 6) d_hgt6++; }
 #endif
-        for (int b = 0; b < fill; b++) {
-            int sidx = (s_st_head + s_st_cnt) % RSP_STAGES;
-            int16_t *st = s_stage[sidx];
-            if (!nact) {
-                memset(st, 0, (size_t)nframes * 4U);
-                data_cache_hit_writeback_invalidate(st, (size_t)nframes * 4U);
-            } else {
-                for (int a = 0; a < nact; a++) {
-                    int vi = act[a];
-                    uint32_t pit = vreg(vi, 4); if (pit > 0x2000) pit = 0x2000;
-                    uint32_t pitmix = pit < 1 ? 1 : pit;
-                    uint32_t g_l = (uint32_t)gl[a] * 2U, g_r = (uint32_t)gr[a] * 2U;
-                    if (g_l > 65535U) g_l = 65535U;
-                    if (g_r > 65535U) g_r = 65535U;
-                    rsp_voice(a == 0, nseg, vi, s_racc, SPU_STEP16(pitmix), g_l, g_r,
-                              ((uint32_t)vreg(vi, 8) << 16) | vreg(vi, 10), (pit << 16) | (uint32_t)gmx[a]);
-                }
-                data_cache_hit_writeback_invalidate(st, (size_t)nframes * 4U);
-                rsp_finish(nseg, s_racc, st);
-            }
-#ifdef CT_DIAG_MIXCMP
-            if (nact) {
-                static int16_t ref[MIX_FRAMES * 2];
-                spu_mix_ref(ref, nframes, act, nact, gl, gr, gmx);
-                rsp_sync();
-                data_cache_hit_invalidate(st, (size_t)nframes * 4U);
-                static unsigned cmp_n, cmp_bad, cmp_stbad;
-                int bad = 0, first = -1;
-                for (int k = 0; k < nframes * 2; k++) if (st[k] != ref[k]) { if (first < 0) first = k; bad++; }
-                int stbad = 0;
-                for (int i = 0; i < SPU_NVOICES; i++) {
-                    volatile rvstate_t *r = rvu(i); voice_t *v = &s_v[i];
-                    if ((int)r->on != v->on || r->level != v->level || r->addr != v->addr || r->bpos != v->bpos || r->h1 != v->h1 || r->h2 != v->h2 ||
-                        r->phase != v->phase || (int)r->frac != (int)v->frac || r->s0 != v->s0 || r->s1 != v->s1 || (int)r->cnt != v->cnt || r->macc != v->macc) {
-                        if (stbad < 2) debugf("[MIXCMP] voz %d estado: on %d/%d lev %d/%d addr %lX/%lX bpos %d/%d h1 %d/%d h2 %d/%d ph %d/%d frac %lX/%lX s0 %d/%d cnt %d/%d macc %lX/%lX\n", i, r->on, v->on, r->level, v->level,
-                            (unsigned long)r->addr, (unsigned long)v->addr, r->bpos, v->bpos, r->h1, v->h1, r->h2, v->h2, r->phase, v->phase, (unsigned long)r->frac, (unsigned long)v->frac, r->s0, v->s0, (int)r->cnt, v->cnt, (unsigned long)r->macc, (unsigned long)v->macc);
-                        if (stbad < 2) debugf("[MIXCMP]   a1=%04X a2=%04X pitch=%u sust %d/%d cycles %lu/%d delta %ld/%d expo %d/%d inc %d/%d slow %d/%d\n", r->a1, r->a2, r->pitch, r->sust, v->sustlvl, (unsigned long)r->cycles, v->cycles, (long)r->delta, v->delta, r->expo, v->expo, r->inc, v->inc, r->slow, v->slow);
-                        stbad++;
-                    }
-                }
-                cmp_n++; if (bad) cmp_bad++; if (stbad) cmp_stbad++;
-                if (bad && cmp_bad <= 3) debugf("[MIXCMP] buffer %u: %d amostras diferentes (primeira %d: rsp=%d ref=%d) nact=%d\n", cmp_n, bad, first, st[first], ref[first], nact);
-                if ((cmp_n % 60) == 0) debugf("[MIXCMP] %u buffers: %u com PCM diferente, %u com estado de voz diferente\n", cmp_n, cmp_bad, cmp_stbad);
-                mirror_from_rsp();
-            }
-#endif
-            s_st_cnt++;
-        }
+        s_pend_fill = fill; s_pend_nact = nact; s_pend_nseg = nseg; s_pend_nframes = nframes;
+        memcpy(s_pend_gl, gl, sizeof gl); memcpy(s_pend_gr, gr, sizeof gr); memcpy(s_pend_gmx, gmx, sizeof gmx); memcpy(s_pend_act, act, sizeof act);
     }
 done:
 #ifdef CT_DIAG_SPU
@@ -582,6 +549,67 @@ done:
         d_hn = d_hmax = d_hgt6 = d_hsum = d_mixus = 0; d_prep = d_wait = d_calls = d_bufs = d_act = d_cpu = 0;
     }
 #endif
+}
+
+
+/* enfileira no RSP os buffers preparados por ct_spu_update. Chamado DEPOIS do desenho do quadro: a fila do rspq e em
+ * ordem, e a mistura enfileirada antes do desenho atrasava os comandos do RDP (laco de desenho 13 -> 45 ms). */
+void ct_spu_submit(void) {
+    if (!s_pend_fill) return;
+    const int s_pend_fill_n = s_pend_fill; (void)s_pend_fill_n;
+    for (int b = 0; b < s_pend_fill; b++) {
+            int sidx = (s_st_head + s_st_cnt) % RSP_STAGES;
+            int16_t *st = s_stage[sidx];
+            if (!s_pend_nact) {
+                memset(st, 0, (size_t)s_pend_nframes * 4U);
+                data_cache_hit_writeback_invalidate(st, (size_t)s_pend_nframes * 4U);
+            } else {
+                for (int a = 0; a < s_pend_nact; a++) {
+                    int vi = s_pend_act[a];
+                    uint32_t pit = vreg(vi, 4); if (pit > 0x2000) pit = 0x2000;
+                    uint32_t pitmix = pit < 1 ? 1 : pit;
+                    uint32_t g_l = (uint32_t)s_pend_gl[a] * 2U, g_r = (uint32_t)s_pend_gr[a] * 2U;
+                    if (g_l > 65535U) g_l = 65535U;
+                    if (g_r > 65535U) g_r = 65535U;
+                    rsp_voice(a == 0, s_pend_nseg, vi, s_racc, SPU_STEP16(pitmix), g_l, g_r,
+                              ((uint32_t)vreg(vi, 8) << 16) | vreg(vi, 10), (pit << 16) | (uint32_t)s_pend_gmx[a]);
+                }
+                data_cache_hit_writeback_invalidate(st, (size_t)s_pend_nframes * 4U);
+                rsp_finish(s_pend_nseg, s_racc, st);
+            }
+#ifdef CT_DIAG_MIXCMP
+            if (s_pend_nact) {
+                static int16_t ref[MIX_FRAMES * 2];
+                spu_mix_ref(ref, s_pend_nframes, s_pend_act, s_pend_nact, s_pend_gl, s_pend_gr, s_pend_gmx);
+                rsp_sync();
+                data_cache_hit_invalidate(st, (size_t)s_pend_nframes * 4U);
+                static unsigned cmp_n, cmp_bad, cmp_stbad;
+                int bad = 0, first = -1;
+                for (int k = 0; k < s_pend_nframes * 2; k++) if (st[k] != ref[k]) { if (first < 0) first = k; bad++; }
+                int stbad = 0;
+                for (int i = 0; i < SPU_NVOICES; i++) {
+                    volatile rvstate_t *r = rvu(i); voice_t *v = &s_v[i];
+                    if ((int)r->on != v->on || r->level != v->level || r->addr != v->addr || r->bpos != v->bpos || r->h1 != v->h1 || r->h2 != v->h2 ||
+                        r->phase != v->phase || (int)r->frac != (int)v->frac || r->s0 != v->s0 || r->s1 != v->s1 || (int)r->cnt != v->cnt || r->macc != v->macc) {
+                        if (stbad < 2) debugf("[MIXCMP] voz %d estado: on %d/%d lev %d/%d addr %lX/%lX bpos %d/%d h1 %d/%d h2 %d/%d ph %d/%d frac %lX/%lX s0 %d/%d cnt %d/%d macc %lX/%lX\n", i, r->on, v->on, r->level, v->level,
+                            (unsigned long)r->addr, (unsigned long)v->addr, r->bpos, v->bpos, r->h1, v->h1, r->h2, v->h2, r->phase, v->phase, (unsigned long)r->frac, (unsigned long)v->frac, r->s0, v->s0, (int)r->cnt, v->cnt, (unsigned long)r->macc, (unsigned long)v->macc);
+                        if (stbad < 2) debugf("[MIXCMP]   a1=%04X a2=%04X pitch=%u sust %d/%d cycles %lu/%d delta %ld/%d expo %d/%d inc %d/%d slow %d/%d\n", r->a1, r->a2, r->pitch, r->sust, v->sustlvl, (unsigned long)r->cycles, v->cycles, (long)r->delta, v->delta, r->expo, v->expo, r->inc, v->inc, r->slow, v->slow);
+                        stbad++;
+                    }
+                }
+                cmp_n++; if (bad) cmp_bad++; if (stbad) cmp_stbad++;
+                if (bad && cmp_bad <= 3) debugf("[MIXCMP] buffer %u: %d amostras diferentes (primeira %d: rsp=%d ref=%d) s_pend_nact=%d\n", cmp_n, bad, first, st[first], ref[first], s_pend_nact);
+                if ((cmp_n % 60) == 0) debugf("[MIXCMP] %u buffers: %u com PCM diferente, %u com estado de voz diferente\n", cmp_n, cmp_bad, cmp_stbad);
+                mirror_from_rsp();
+            }
+#endif
+#ifdef CT_DIAG_RSPT
+            { uint32_t t0 = TICKS_READ(); rsp_sync(); static uint32_t acc, nb, nv; acc += TICKS_READ() - t0; nb++; nv += (uint32_t)s_pend_nact;
+              if (nb == 200) { debugf("[RSPT] %lu us por buffer, %lu vozes/buf, %lu us por voz\n", (unsigned long)(acc / 47 / nb), (unsigned long)(nv / nb), (unsigned long)(nv ? acc / 47 / nv : 0)); acc = nb = nv = 0; } }
+#endif
+            s_st_cnt++;
+        }
+    s_pend_fill = 0;
 }
 
 /* Quantos ticks do AKAO estao devidos no tempo real. O jogo roda abaixo de 60 quadros/s, mas o
