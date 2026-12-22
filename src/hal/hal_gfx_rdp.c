@@ -25,6 +25,11 @@
 static float s_xscale = 1.25f;
 #define HAL_XSCALE s_xscale
 void hal_gfx_set_xscale(float s) { s_xscale = s; }
+/* DRAWENV do jogo (PutDrawEnv): o campo usa area 256x224 (clip.h = 224) e menus 320x240. As linhas 0..clip.h-1 sao a imagem inteira
+ * (medido: o mapa-mundi cobre ate 240-s linhas, s = rolagem 0..15, entao so a janela 0..223 esta sempre coberta; o resto e sobra de
+ * tiles e antes aparecia como faixa preta irregular embaixo). A TV centra as 224 linhas nas 240: desloca (240-clip.h)/2 e recorta. */
+static int s_oy = 0, s_cliph = 240;
+void hal_gfx_set_drawenv(int cliph) { s_cliph = (cliph >= 64 && cliph <= 240) ? cliph : 240; s_oy = (240 - s_cliph) / 2; }
 
 typedef enum {
     PRIM_SPRT = 0,
@@ -144,7 +149,8 @@ static const uint16_t *pal_get(int cx, int cy, int mode, int sel, int *stp) {
     for (int k = 0; k < ncol; k++) {
         uint16_t c = src[k];
         if (k && (c & 0x8000)) has = 1;
-        dst[k] = (sel >= 0 && ((c >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(c);
+        dst[k] = (sel == 2) ? (((c & 0x8000) && (c & 0x7FFF)) ? bgr555_to_rgba5551(c) : 0)   /* semi ABR1/2/3: preto com STP nao altera o fundo (B+0, B-0, B+0/4) */
+                 : (sel >= 0 && ((c >> 15) & 1) != sel) ? 0 : bgr555_to_rgba5551(c);
     }
     if (reg) { e->key = key; e->rowgen = s_row_gen[cy]; e->frame = s_tc_frame; e->stp = (uint8_t)has; }
     if (stp) *stp = has;
@@ -179,12 +185,14 @@ void hal_gfx_init(void) {
     for (int i = 0; i < 32; i++) s_page_gen[i] = 1;
     memset(&g_hal_diag, 0, sizeof(g_hal_diag));
     s_prim_count = 0;
+#ifdef CT_DIAG_HUD   /* HUD de depuracao: so desenvolvimento, desligado por padrao */
     if (!s_dbg_font) {
         s_dbg_font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
         if (s_dbg_font) {
             rdpq_text_register_font(1, s_dbg_font);
         }
     }
+#endif
 }
 
 /* Cutscenes precisam de memoria: o anel de texturas e os caches (~768 KiB) sao devolvidos ao heap durante
@@ -249,6 +257,7 @@ void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
                        int16_t w, int16_t h, uint16_t tpage, uint16_t clut,
                        uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order) {
     if (s_prim_count >= MAX_HAL_PRIMS || w <= 0 || h <= 0) return;
+    y = (int16_t)(y + s_oy);
     DIAG_T(t_sp); g_nsp_inc();
 #ifdef CT_DIAG_MERGE
     { extern uint32_t g_ct_dbg_frames; static int n; if (g_ct_dbg_frames == 1100 && n++ >= 300 && n < 340) debugf("[SP] x=%d y=%d u=%d v=%d w=%d h=%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d\n", x, y, u, v, w, h, tpage, clut, r, g, b, semi_trans); }
@@ -328,7 +337,7 @@ void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
     if (s_prim_count >= MAX_HAL_PRIMS || w <= 0 || h <= 0) return;
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_TILE;
-    p->x = x; p->y = y; p->w = w; p->h = h;
+    p->x = x; p->y = y + s_oy; p->w = w; p->h = h;
     p->u = 0; p->v = 0; p->tpage = (uint16_t)((unsigned)semi_trans >> 8); p->clut = 0;
     p->r = r; p->g = g; p->b = b;
     p->semi_trans = (uint8_t)(semi_trans & 1);
@@ -344,7 +353,7 @@ void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tp
     p->tex = 0;
     p->nv = (uint8_t)n;
     for (int i = 0; i < n; i++) {
-        p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1];
+        p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1] + s_oy;
         p->pc[i][0] = rgb[i * 3]; p->pc[i][1] = rgb[i * 3 + 1]; p->pc[i][2] = rgb[i * 3 + 2];
     }
     p->tpage = tpage;
@@ -359,7 +368,7 @@ void hal_gfx_draw_tquad(const int16_t *xy, const uint8_t *uv, uint16_t tpage, ui
     if (s_prim_count >= MAX_HAL_PRIMS) return;
     hal_prim_t *p = &s_prims[s_prim_count];
     p->type = PRIM_POLY; p->tex = 1; p->nv = 4;
-    for (int i = 0; i < 4; i++) { p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1]; p->pu[i] = uv[i * 2]; p->pv[i] = uv[i * 2 + 1]; }
+    for (int i = 0; i < 4; i++) { p->px[i] = xy[i * 2]; p->py[i] = xy[i * 2 + 1] + s_oy; p->pu[i] = uv[i * 2]; p->pv[i] = uv[i * 2 + 1]; }
     p->r = r; p->g = g; p->b = b;
     p->tpage = tpage; p->clut = clut;
     p->semi_trans = (uint8_t)semi_trans;
@@ -487,6 +496,7 @@ void hal_gfx_end_frame(void) {
     uint32_t t_loop0 = TICKS_READ();
 #endif
     rdpq_clear(RGBA32(s_clear_r, s_clear_g, s_clear_b, 255));
+    rdpq_set_scissor(0, s_oy, 320, s_oy + s_cliph);
 
     int cur_clut_idx = -1;
     int cur_mode = -1; /* 0 = tile, 1 = sprt */
@@ -519,7 +529,7 @@ void hal_gfx_end_frame(void) {
             if (p->semi_trans) pal_get(cx, cy, mode, -1, &has_stp);
             int npass = has_stp ? 2 : 1;
             for (int pass = 0; pass < npass; pass++) {
-                int sel = has_stp ? pass : -1;
+                int sel = has_stp ? ((pass == 1 && ((p->tpage >> 5) & 3) != 0) ? 2 : pass) : -1;
                 int want = (has_stp ? (pass == 1) : p->semi_trans) ? 1 + ((p->tpage >> 5) & 3) : 0;
                 set_blend(want); cur_blend = want;
                 const uint16_t *pal = pal_get(cx, cy, mode, sel, NULL);
@@ -638,7 +648,7 @@ void hal_gfx_end_frame(void) {
           } }
         int npass = has_stp ? 2 : 1;
         for (int pass = 0; pass < npass; pass++) {
-        int sel = has_stp ? pass : -1;
+        int sel = has_stp ? ((pass == 1 && ((p->tpage >> 5) & 3) != 0) ? 2 : pass) : -1;
         { int want = (has_stp && pass == 1) ? 1 + ((p->tpage >> 5) & 3) : 0;
           if (want != cur_blend) { set_blend(want); cur_blend = want; } }
         int key = (cy << 12) | (cx << 1) | mode | ((sel + 1) << 28);
@@ -816,6 +826,16 @@ void hal_gfx_end_frame(void) {
         }
     }
 
+#ifdef CT_DIAG_SEMI   /* dev: despeja as primitivas semitransparentes (e todas as grandes) do quadro CT_DIAG_SEMI */
+    if (g_hal_diag.frames == CT_DIAG_SEMI) {
+        { int my = -9999, mn = 9999, c = 0; for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (q->type == PRIM_POLY) continue; c++; if (q->y + q->h > my) my = q->y + q->h; if (q->y < mn) mn = q->y;
+            if (q->y + q->h > 200 && q->y + q->h <= 232) debugf("[BAND] i=%d type=%d x=%d y=%d w=%d h=%d tp=%04X\n", i, (int)q->type, q->x, q->y, q->w, q->h, q->tpage); }
+          debugf("[BAND] F=%lu nprims=%d nonpoly=%d miny=%d maxbottom=%d\n", (unsigned long)g_hal_diag.frames, s_prim_count, c, mn, my); }
+        for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i];
+            if (q->semi_trans || (q->type != PRIM_POLY && q->w >= 64) )
+                debugf("[SEMI] i=%d type=%d x=%d y=%d w=%d h=%d tp=%04X abr=%d cl=%04X rgb=%d,%d,%d semi=%d z=%d tex=%d\n", i, (int)q->type, q->x, q->y, q->w, q->h, q->tpage, (q->tpage >> 5) & 3, q->clut, q->r, q->g, q->b, q->semi_trans, q->z_order, (int)q->tex); }
+    }
+#endif
     if (s_dbg_font && g_hal_diag.frames > 0) {
         uint32_t avg_us = (uint32_t)(g_hal_diag.sum_total_us / g_hal_diag.frames);
         rdpq_text_printf(NULL, 1, 8, 16,

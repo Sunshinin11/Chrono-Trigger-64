@@ -69,5 +69,10 @@ uint32_t hal_pad_read(int port) {
 #ifdef CT_DEV_AUTOPAD
     m |= autopad_psx();
 #endif
+#ifdef CT_DIAG_PADLOG   /* so desenvolvimento: mascara bruta do PadRead nativo e a mascara SNES do jogo (0x80032218) quando mudam */
+    { extern uint32_t g_ct_dbg_frames; static uint32_t lm = 0xFFFFFFFFu, ls = 0xFFFFFFFFu;
+      uint32_t sn = ct_rd16(0x80032218U);
+      if (m != lm || sn != ls) { debugf("[PADLOG] F=%lu raw=%04lX snes=%04lX e0f0=%04lX\n", (unsigned long)g_ct_dbg_frames, (unsigned long)m, (unsigned long)sn, (unsigned long)ct_rd16(0x8002E0F0U)); lm = m; ls = sn; } }
+#endif
     return m;
 }

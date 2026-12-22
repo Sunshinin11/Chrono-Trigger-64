@@ -23,9 +23,13 @@ void ct_psyq_GetSp(void) { g_ct_regs.r[2] = g_ct_regs.r[29]; }
  * esticamento horizontal do RDP (256 px -> 320; 320+ sem escala). */
 static void put_env(int draw) {
     uint32_t *r = g_ct_regs.r;
+#ifdef CT_DIAG_ENV
+    { static uint32_t last[2]; uint32_t cur=((uint32_t)ct_rd16(r[4]+4)<<16)|ct_rd16(r[4]+6); if (last[draw?1:0]!=cur) { last[draw?1:0]=cur; debugf("[ENV] %s rect=%d,%d,%d,%d w8=%u ofs=%d,%d clip=%d,%d,%d,%d\n", draw ? "draw" : "disp", (int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4]+2), (int16_t)ct_rd16(r[4]+4), (int16_t)ct_rd16(r[4]+6), 0u, (int16_t)ct_rd16(r[4]+8), (int16_t)ct_rd16(r[4]+10), (int16_t)ct_rd16(r[4]), (int16_t)ct_rd16(r[4]+2), (int16_t)ct_rd16(r[4]+4), (int16_t)ct_rd16(r[4]+6)); } }
+#endif
     (void)draw;
     uint32_t wpx = ct_rd16(r[4] + 4);
     if (wpx >= 200U && wpx <= 640U) hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
+    if (draw) hal_gfx_set_drawenv((int16_t)ct_rd16(r[4] + 6));
     r[2] = 0;
 }
 void ct_psyq_PutDispEnv(void) { put_env(0); }

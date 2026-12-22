@@ -313,10 +313,20 @@ static void ot_submit_and_draw(uint32_t ot_addr) {
                 }
                 hal_gfx_draw_poly(nv, xy, rgb, s_cur_tpage, semi, z);
             } else if (code == 0xE4) {
+#ifdef CT_DIAG_ENV
+                { static uint32_t l4; if (l4 != code_w) { l4 = code_w; debugf("[ENV] E4 x2=%u y2=%u\n", (unsigned)(code_w & 0x3FF), (unsigned)((code_w >> 10) & 0x3FF)); } }
+#endif
                 /* area de desenho: largura 256 (campo, esticada para 320) ou 320 (logo, titulo, menus) */
                 uint32_t wpx = (code_w & 0x3FFU) + 1U;
                 hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
+            } else if (code == 0xE3) {
+#ifdef CT_DIAG_ENV
+                { static uint32_t l3; if (l3 != code_w) { l3 = code_w; debugf("[ENV] E3 x1=%u y1=%u\n", (unsigned)(code_w & 0x3FF), (unsigned)((code_w >> 10) & 0x3FF)); } }
+#endif
             } else if (code == 0xE5) {
+#ifdef CT_DIAG_ENV
+                { static uint32_t l5; if (l5 != code_w) { l5 = code_w; debugf("[ENV] E5 ofs=%d,%d (len=%u)\n", (int)((int32_t)(code_w << 21) >> 21), (int)((int32_t)(code_w << 10) >> 21), (unsigned)len); } }
+#endif
 #ifdef CT_DIAG_STK
                 { static int n5; if (n5++ < 40) debugf("[E5] F=%lu x=%d y=%d\n", (unsigned long)g_ct_dbg_frames, (int)((int32_t)(code_w << 21) >> 21), (int)((int32_t)(code_w << 10) >> 21)); }
 #endif
