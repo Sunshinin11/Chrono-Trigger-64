@@ -96,6 +96,9 @@ void ct_ram_read(void *dst, uint32_t addr, uint32_t n) {
     while (n--) *d++ = *ct_rb(addr++);
 }
 void ct_ram_write(uint32_t addr, const void *src, uint32_t n) {
+#ifdef CT_DIAG_MAPW
+    if (addr <= 0x8002E100U && addr + n > 0x8002E100U) debugf("[MAPWR] ct_ram_write range %08lX n=%lu f=%lu ra=%08lX\n", (unsigned long)addr, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)g_ct_regs.r[31]);
+#endif
     const uint8_t *s = (const uint8_t *)src;
     if (n && (!CT_ISRAM(addr) || !CT_ISRAM(addr + n - 1U))) { while (n--) ct_wr8(addr++, *s++); return; }   /* scratchpad/IO */
     while (n && (addr & 3U)) { *ct_rb(addr++) = *s++; n--; }
@@ -103,6 +106,9 @@ void ct_ram_write(uint32_t addr, const void *src, uint32_t n) {
     while (n--) *ct_rb(addr++) = *s++;
 }
 void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n) {
+#ifdef CT_DIAG_MAPW
+    if (dst <= 0x8002E100U && dst + n > 0x8002E100U) debugf("[MAPWR] ct_ram_move range %08lX n=%lu f=%lu ra=%08lX\n", (unsigned long)dst, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)g_ct_regs.r[31]);
+#endif
     if (!n || dst == src) return;
     if (!CT_ISRAM(dst) || !CT_ISRAM(src) || !CT_ISRAM(dst + n - 1U) || !CT_ISRAM(src + n - 1U)) {   /* scratchpad/IO: byte a byte, sentido seguro */
         if (dst > src && dst < src + n) for (uint32_t i = n; i; i--) ct_wr8(dst + i - 1, (uint8_t)ct_rd8(src + i - 1));
@@ -117,6 +123,9 @@ void ct_ram_move(uint32_t dst, uint32_t src, uint32_t n) {
     else for (uint32_t i = n; i; i--) *ct_rb(dst + i - 1) = *ct_rb(src + i - 1);
 }
 void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n) {
+#ifdef CT_DIAG_MAPW
+    if (dst <= 0x8002E100U && dst + n > 0x8002E100U) debugf("[MAPWR] ct_ram_fill range %08lX n=%lu f=%lu ra=%08lX\n", (unsigned long)dst, (unsigned long)n, (unsigned long)g_ct_dbg_frames, (unsigned long)g_ct_regs.r[31]);
+#endif
     if (!CT_ISRAM(dst) || !CT_ISRAM(dst + n - 1U)) { for (uint32_t i = 0; i < n; i++) ct_wr8(dst + i, c); return; }
     while (n && (dst & 3U)) { *ct_rb(dst++) = c; n--; }
     uint32_t w = (uint32_t)c * 0x01010101U;
@@ -711,6 +720,10 @@ void ct_psyq_VSync(void) {
                 uint32_t logic = (active > s_draw_us) ? (active - s_draw_us) : active;
                 if (s_frame_t0 != 0) {
                     hal_diag_update(logic, s_draw_us);
+#ifdef CT_DIAG_MAPW
+                    { static uint32_t lm = 0xFFFFFFFFu, lmo = 0xFFFFFFFFu, lb = 0xFFFFFFFFu; uint32_t m = ct_rd16(0x8002E100U), mo = ct_rd32(g_ct_regs.r[28]), b = ct_rd32(0x8002E0F0U);
+                      if (m != lm || mo != lmo) { debugf("[MAPW] f=%lu map=%04lX mode=%lu ovl=%u\n", (unsigned long)g_ct_dbg_frames, (unsigned long)m, (unsigned long)mo, (unsigned)g_ct_active_ovl); lm = m; lmo = mo; } (void)lb; (void)b; }
+#endif
                     if ((g_hal_diag.frames % 60) == 0) {
                         g_hal_diag.wram_hash = fnv1a_wram();
                         hal_diag_print();
@@ -1171,4 +1184,8 @@ void ct_prof_dump(void) {
     for (int i = 0; i < 1024; i++) { s_fp[i].t = 0; s_fp[i].n = 0; }
     debugf("[FNP] ----\n");
 }
+#endif
+
+#ifdef CT_DIAG_MAPW
+void ct_diag_mapw(uint32_t addr, uint32_t v) { debugf("[MAPWR] f=%lu addr=%08lX v=%lX ra=%08lX\n", (unsigned long)g_ct_dbg_frames, (unsigned long)addr, (unsigned long)v, (unsigned long)g_ct_regs.r[31]); }
 #endif

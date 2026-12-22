@@ -34,6 +34,12 @@ extern uint32_t g_ct_n_rd, g_ct_n_wr;
  * entao lw/sw alinhados sao um acesso simples, sem bswap. O byte do endereco a esta em g_ct_ram[(a&mask)^3] e a meia palavra
  * em g_ct_ram[(a&mask)^2]. A scratchpad (g_ct_scratch) continua em bytes little-endian (caminho frio). */
 #define CT_ISRAM(a) (((a) & 0xFFE00000U) == 0x80000000U)
+#ifdef CT_DIAG_MAPW
+void ct_diag_mapw(uint32_t addr, uint32_t v);
+#define CT_MAPW(a, v) do { if ((a) == 0x8002E100U || (a) == 0x8002E101U) ct_diag_mapw((a), (v)); } while (0)
+#else
+#define CT_MAPW(a, v) ((void)0)
+#endif
 static inline uint8_t  *ct_rb(uint32_t a) { return &g_ct_ram[(a & 0x1FFFFFU) ^ 3U]; }
 static inline uint16_t *ct_rh(uint32_t a) { return (uint16_t *)&g_ct_ram[(a & 0x1FFFFFU) ^ 2U]; }
 static inline uint32_t *ct_rw(uint32_t a) { return (uint32_t *)&g_ct_ram[a & 0x1FFFFCU]; }
@@ -93,6 +99,7 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v);
 extern uint32_t g_stk_lo, g_stk_hi;
 #endif
 static inline void ct_wr8(uint32_t addr, uint8_t v) {
+    CT_MAPW(addr, v);
     CT_MC_WR();
 #ifdef CT_DIAG_STK
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr8", addr, v);
@@ -104,6 +111,7 @@ static inline void ct_wr8(uint32_t addr, uint8_t v) {
 }
 
 static inline void ct_wr16(uint32_t addr, uint16_t v) {
+    CT_MAPW(addr, v);
 #ifdef CT_DIAG_STK
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr16", addr, v);
 #endif
@@ -118,6 +126,7 @@ static inline void ct_wr16(uint32_t addr, uint16_t v) {
 }
 
 static inline void ct_wr32(uint32_t addr, uint32_t v) {
+    CT_MAPW(addr, v);
     CT_MC_WR();
 #ifdef CT_DIAG_STK
     if (addr >= g_stk_lo && addr < g_stk_hi) ct_diag_stack("wr32", addr, v);
@@ -236,7 +245,7 @@ void ct_longjmp(uint32_t psx_addr, int val);
 static inline uint32_t ct_rd8u(uint32_t a){return *ct_rb(a);}
 static inline uint32_t ct_rd16u(uint32_t a){return (a&1U)?(*ct_rb(a)|((uint32_t)*ct_rb(a+1U)<<8)):*ct_rh(a);}
 static inline uint32_t ct_rd32u(uint32_t a){return (a&3U)?ct_rd32(a):*ct_rw(a);}
-static inline void ct_wr8u(uint32_t a,uint8_t v){*ct_rb(a)=v;}
-static inline void ct_wr16u(uint32_t a,uint16_t v){if(a&1U){*ct_rb(a)=(uint8_t)v;*ct_rb(a+1U)=(uint8_t)(v>>8);}else *ct_rh(a)=v;}
-static inline void ct_wr32u(uint32_t a,uint32_t v){if(a&3U)ct_wr32(a,v);else *ct_rw(a)=v;}
+static inline void ct_wr8u(uint32_t a,uint8_t v){CT_MAPW(a, v);*ct_rb(a)=v;}
+static inline void ct_wr16u(uint32_t a,uint16_t v){CT_MAPW(a, v);if(a&1U){*ct_rb(a)=(uint8_t)v;*ct_rb(a+1U)=(uint8_t)(v>>8);}else *ct_rh(a)=v;}
+static inline void ct_wr32u(uint32_t a,uint32_t v){CT_MAPW(a, v);if(a&3U)ct_wr32(a,v);else *ct_rw(a)=v;}
 #endif /* CT_NATIVE_RT_H */
