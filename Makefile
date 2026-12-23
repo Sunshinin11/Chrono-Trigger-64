@@ -103,7 +103,7 @@ NATIVE_OBJS := \
 
 # Ordem do codigo para o cache de instrucoes (tools/icache_layout): LAYOUT_DIR=none liga na ordem natural do linker
 LAYOUT_DIR ?= tools/icache_layout/order
-ct64_native.z64: N64_LDFLAGS += $(if $(HEAPLOG),--wrap=malloc --wrap=memalign --wrap=calloc --wrap=free --wrap=realloc --wrap=memalign)
+ct64_native.z64: N64_LDFLAGS += $(if $(HEAPLOG),--wrap=malloc --wrap=memalign --wrap=calloc --wrap=free --wrap=realloc --wrap=memalign --wrap=malloc_uncached_aligned)
 ct64_native.z64: N64_LDFLAGS += $(if $(wildcard $(LAYOUT_DIR)/main.ld),--section-ordering-file=$(LAYOUT_DIR)/main.ld)
 $(BUILD_DIR)/ct64_native.elf: $(wildcard $(LAYOUT_DIR)/main.ld)
 

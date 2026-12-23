@@ -47,6 +47,7 @@ void ct_fmv_play(uint32_t id) {
     debugf("[FMV] id=%lu -> %s\n", (unsigned long)id, vp);
 
     { struct mallinfo mi = mallinfo(); debugf("[FMV] heap usado=%d livre(arena-usado)=%d\n", mi.uordblks, mi.arena - mi.uordblks); }
+    { extern void *g_ct_ballast; if (g_ct_ballast) { free(g_ct_ballast); g_ct_ballast = NULL; } }   /* ver ct_native_init: as alocacoes permanentes do 1o filme caem neste buraco baixo */
     ct_spu_silence();
     hal_gfx_suspend();
     { struct mallinfo mi = mallinfo(); debugf("[FMV] apos suspend: usado=%d arena=%d livre=%d fordblks=%d keepcost=%d brk=%p\n", mi.uordblks, mi.arena, mi.arena - mi.uordblks, mi.fordblks, mi.keepcost, sbrk(0)); }

@@ -912,6 +912,18 @@ void hal_gfx_end_frame(void) {
         for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (q->type == PRIM_POLY && q->semi_trans) debugf("[PV] i=%d nv=%d abr=%d tex=%d v=(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)\n", i, q->nv, (q->tpage >> 5) & 3, (int)q->tex, (int)q->px[0], (int)q->py[0], q->pc[0][0], q->pc[0][1], q->pc[0][2], (int)q->px[1], (int)q->py[1], q->pc[1][0], q->pc[1][1], q->pc[1][2], (int)q->px[2], (int)q->py[2], q->pc[2][0], q->pc[2][1], q->pc[2][2], (int)q->px[3], (int)q->py[3], q->pc[3][0], q->pc[3][1], q->pc[3][2]); }
     }
 #endif
+#ifdef CT_DIAG_BOX   /* dev: despeja TODAS as primitivas que tocam a faixa y 0..CT_DIAG_BOXY no quadro CT_DIAG_BOX (caixa de dialogo) */
+    static int box_done, box_n; int box_hit = 0;
+    if (!box_done && g_hal_diag.frames >= CT_DIAG_BOX) for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (q->type == PRIM_POLY && q->nv >= 3 && q->px[1] - q->px[0] > 150 && !q->semi_trans && q->py[0] < 100) box_hit = 1; }
+    if (box_hit && ++box_n >= 1) { box_done = 1; debugf("[BOX] frame=%lu\n", (unsigned long)g_hal_diag.frames);
+        for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i];
+            if (q->type == PRIM_POLY) { int ymin = 9999; for (int k = 0; k < q->nv; k++) if (q->py[k] < ymin) ymin = q->py[k]; if (ymin > CT_DIAG_BOXY) continue;
+                debugf("[BOX] i=%d POLY nv=%d tex=%d semi=%d tp=%04X cl=%04X z=%d v=(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)(%d,%d:%d,%d,%d)\n", i, q->nv, q->tex, q->semi_trans, q->tpage, q->clut, q->z_order, q->px[0], q->py[0], q->pc[0][0], q->pc[0][1], q->pc[0][2], q->px[1], q->py[1], q->pc[1][0], q->pc[1][1], q->pc[1][2], q->px[2], q->py[2], q->pc[2][0], q->pc[2][1], q->pc[2][2], q->nv > 3 ? q->px[3] : 0, q->nv > 3 ? q->py[3] : 0, q->nv > 3 ? q->pc[3][0] : 0, q->nv > 3 ? q->pc[3][1] : 0, q->nv > 3 ? q->pc[3][2] : 0);
+            } else if (q->y <= CT_DIAG_BOXY)
+                debugf("[BOX] i=%d %s x=%d y=%d w=%d h=%d uv=%d,%d tp=%04X cl=%04X rgb=%d,%d,%d semi=%d z=%d rw=%d\n", i, q->type == PRIM_TILE ? "TILE" : "SPRT", q->x, q->y, q->w, q->h, q->u, q->v, q->tpage, q->clut, q->r, q->g, q->b, q->semi_trans, q->z_order, q->rw);
+        }
+    }
+#endif
 #ifdef CT_DIAG_ABRSTAT   /* dev: lista cada combinacao (tipo, tex, ABR, STP na paleta) vista pela 1a vez, com o quadro */
     { static uint8_t seen[3][2][4][2]; for (int i = 0; i < s_prim_count; i++) { const hal_prim_t *q = &s_prims[i]; if (!q->semi_trans) continue;
         int stp = 0, cxx = (q->clut & 0x3F) * 16, cyy = (q->clut >> 6) & 0x1FF, md = (q->tpage >> 7) & 3;

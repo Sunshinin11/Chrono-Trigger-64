@@ -51,6 +51,10 @@ static void ct_diag_snap_now(void) {
     uint32_t t0 = TICKS_READ(); while (TICKS_READ() - t0 < 120000000U) { }
 }
 #endif
+#ifndef CT_BALLAST_SIZE
+#define CT_BALLAST_SIZE (72 * 1024)
+#endif
+void *g_ct_ballast;
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
                                         "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
@@ -796,7 +800,7 @@ void ct_psyq_VSync(void) {
             {   /* so desenvolvimento: no quadro CT_DEV_BATTLE_AT chama a MESMA funcao de entrada de batalha do campo (KOK 0x800FEF6C: carrega
                  * BTL.BIN e roda a batalha) para exercitar o overlay sem andar ate um encontro; os registradores do chamador sao preservados */
                 static int fired;
-                if (!fired && g_hal_diag.frames >= (uint32_t)CT_DEV_BATTLE_AT && ct_rd32(g_ct_regs.r[28]) == 1U) {
+                if (!fired && g_hal_diag.frames >= (uint32_t)CT_DEV_BATTLE_AT && ct_rd32(g_ct_regs.r[28]) == 1U && g_ct_active_ovl == CT_OVL_KOK) {
                     uint32_t save[32]; memcpy(save, g_ct_regs.r, sizeof save); fired = 1;
                     debugf("[DEV] CT_DEV_BATTLE_AT: chamando a entrada de batalha 0x800FEF6C\n");
                     ct_native_call(0x800FEF6CU);
@@ -1155,6 +1159,11 @@ void ct_native_init(void) {
      * (resident 1,8 MB + tabela de relocacao temporaria 0,65 MB, contiguos) nao cabia. Abrir e fechar um DSO minimo AQUI, antes das alocacoes
      * grandes, deixa esses chunks nos enderecos baixos. */
     { void *h = dlopen("rom:/novl/movie.dso", RTLD_LOCAL); if (h) dlclose(h); }
+    /* Lastro: o primeiro filme (FMV) deixa ~38 KB de alocacoes permanentes do libdragon (registro dos overlays do RSP, estado do decodificador
+     * Opus), feitas com os caches do desenho devolvidos, isto e, no MEIO do espaco livre do heap, onde partem o maior bloco contiguo
+     * (medido: 2,6 MB livres partidos em 0,6 + 1,98 MB; o dlopen do btl.dso precisa de 2,49 MB seguidos). O lastro e um buraco livre pequeno e
+     * baixo, criado aqui e devolvido logo antes do primeiro filme: o alocador serve esses pedidos pequenos a partir dele. */
+    g_ct_ballast = memalign(16, CT_BALLAST_SIZE);
     memset(&g_ct, 0, sizeof(g_ct));
     memset(&g_ct_regs, 0, sizeof(g_ct_regs));
     memset(g_ct_ram, 0, sizeof(g_ct_ram));
@@ -1317,13 +1326,15 @@ void ct_wr32_g(uint32_t a, uint32_t v) { ct_wr32_slow(a, v); }
 #ifdef CT_DIAG_HEAPLOG   /* so desenvolvimento (make HEAPLOG=1): rastreia as alocacoes vivas para ver o mapa do heap */
 extern void *__real_malloc(size_t); extern void *__real_memalign(size_t, size_t); extern void *__real_calloc(size_t, size_t); extern void __real_free(void *); extern void *__real_realloc(void *, size_t);
 #define HL_MAX 4096
-static struct { void *p; uint32_t n, ra; } s_hl[HL_MAX];
-static void hl_add(void *p, size_t n, void *ra) { if (!p) return; for (int i = 0; i < HL_MAX; i++) if (!s_hl[i].p) { s_hl[i].p = p; s_hl[i].n = (uint32_t)n; s_hl[i].ra = (uint32_t)(uintptr_t)ra; return; } }
+static struct { void *p; uint32_t n, ra, fr; } s_hl[HL_MAX];
+static void hl_add(void *p, size_t n, void *ra) { if (!p) return; for (int i = 0; i < HL_MAX; i++) if (!s_hl[i].p) { s_hl[i].p = p; s_hl[i].n = (uint32_t)n; s_hl[i].ra = (uint32_t)(uintptr_t)ra; s_hl[i].fr = (uint32_t)g_ct_dbg_frames; return; } }
 static void hl_del(void *p) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p == p) { s_hl[i].p = NULL; return; } }
-void ct_heaplog_dump(uint32_t lo, uint32_t hi) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p && (uint32_t)(uintptr_t)s_hl[i].p >= lo && (uint32_t)(uintptr_t)s_hl[i].p < hi) debugf("[HEAPLIVE] %p +%lu ra=%08lX\n", s_hl[i].p, (unsigned long)s_hl[i].n, (unsigned long)s_hl[i].ra); }
+void ct_heaplog_dump(uint32_t lo, uint32_t hi) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p && (uint32_t)(uintptr_t)s_hl[i].p >= lo && (uint32_t)(uintptr_t)s_hl[i].p < hi) debugf("[HEAPLIVE] %p +%lu ra=%08lX f=%lu\n", s_hl[i].p, (unsigned long)s_hl[i].n, (unsigned long)s_hl[i].ra, (unsigned long)s_hl[i].fr); }
 void *__wrap_malloc(size_t n) { void *p = __real_malloc(n); hl_add(p, n, __builtin_return_address(0)); return p; }
 void *__wrap_memalign(size_t a, size_t n) { void *p = __real_memalign(a, n); hl_add(p, n, __builtin_return_address(0)); return p; }
 void *__wrap_calloc(size_t c, size_t n) { void *p = __real_calloc(c, n); hl_add(p, c * n, __builtin_return_address(0)); return p; }
 void *__wrap_realloc(void *q, size_t n) { if (q) hl_del(q); void *p = __real_realloc(q, n); hl_add(p, n, __builtin_return_address(0)); return p; }
 void __wrap_free(void *p) { if (p) hl_del(p); __real_free(p); }
+extern void *__real_malloc_uncached_aligned(size_t, size_t);
+void *__wrap_malloc_uncached_aligned(size_t a, size_t n) { void *p = __real_malloc_uncached_aligned(a, n); if (p) { void *c = (void *)((uintptr_t)p & ~0x20000000UL); for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p == c) { s_hl[i].ra = (uint32_t)(uintptr_t)__builtin_return_address(0) | 1U; break; } } return p; }
 #endif
