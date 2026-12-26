@@ -1,4 +1,6 @@
 #include "hal.h"
+#include "ct_lang.h"
+#include "hal_native_rt.h"
 #include <libdragon.h>
 #include <string.h>
 #include <ctype.h>
@@ -72,6 +74,11 @@ static int pak_load(int fd, const uint32_t *hdr, uint32_t dst, int32_t nsect, in
     return total;
 }
 
+int hal_cd_load_rom(const char *rom_path, uint32_t dst) {   /* arquivo da propria ROM (nao do disco), inteiro */
+    uint32_t h[5]; const int pk = pak_open(rom_path, h); if (pk < 0) return -1;
+    const int g = pak_load(pk, h, dst, -1, 0); dfs_close(pk); return g;
+}
+
 int hal_cd_file_sectors(const char *psx_path) {   /* tamanho do arquivo em setores de 2048 */
     char p[128]; build_disc_path(psx_path, p, sizeof p);
     uint32_t h[5]; int fp = pak_open(p, h);
@@ -86,7 +93,14 @@ int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32
     char rom_path[128];
     build_disc_path(psx_path, rom_path, sizeof(rom_path));
 
-    uint32_t h[5]; const int pk = pak_open(rom_path, h);
+    uint32_t h[5];
+    if (!strncmp(rom_path + 6, "game", 4) || !strncmp(rom_path + 6, "imai", 4)) {   /* versao do arquivo no idioma escolhido, se houver */
+        char lp[144]; snprintf(lp, sizeof lp, "/lang/%s/%s", ct_lang ? "pt" : "en", rom_path + 6);
+        const int fonte = strstr(lp, "read0") != NULL;   /* o campo le a mesma imagem de letras, mas la os acentos vem de ct_lang_glifo */
+        if (fonte && g_ct_pending_ovl == CT_OVL_MC_READ) ct_lang_fonte = dst;
+        const int lk = fonte && g_ct_pending_ovl != CT_OVL_MC_READ ? -1 : pak_open(lp, h); if (lk >= 0) { const int g = pak_load(lk, h, dst, nsect, off_sect); dfs_close(lk); return g; }
+    }
+    const int pk = pak_open(rom_path, h);
     if (pk >= 0) { const int g = pak_load(pk, h, dst, nsect, off_sect); dfs_close(pk); return g; }
 
     int fp = dfs_open(rom_path);
@@ -115,4 +129,19 @@ int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32
 int hal_cd_load(const char *psx_path, uint32_t dst, uint32_t max_bytes) {
     (void)max_bytes;
     return hal_cd_load_sectors(psx_path, dst, -1, 0);
+}
+
+/* arquivo da ROM inteiro num bloco do heap (quem chama devolve com free) */
+uint8_t *hal_cd_le(const char *rom_path, uint32_t *tam) {
+    uint32_t h[5]; const int fd = pak_open(rom_path, h); if (fd < 0) return NULL;
+    uint8_t *v = calloc(1, h[4]);
+    for (uint32_t r = 0, pos = 0; v && r < h[2]; r++) {
+        uint32_t u, t[3], q = h[4] - pos; if (q > h[1] * 2048U) q = h[1] * 2048U;
+        dfs_seek(fd, (int)(20U + 4U * r), SEEK_SET); le32(fd, &u, 1); dfs_seek(fd, (int)(20U + 4U * h[2] + 12U * u), SEEK_SET); le32(fd, t, 3);
+        uint32_t cheio = t[2]; dfs_seek(fd, (int)t[0], SEEK_SET);
+        if (t[1] == t[2]) dfs_read(s_rec, 1, (int)t[1], fd);
+        else { uint8_t *o = s_rec + ((sizeof s_rec - t[1]) & ~15U); dfs_read(o, 1, (int)t[1], fd); cheio = lz4_dec(s_rec, o, t[1]); }
+        memcpy(v + pos, s_rec, cheio < q ? cheio : q); pos += q;
+    }
+    dfs_close(fd); *tam = h[4]; return v;
 }

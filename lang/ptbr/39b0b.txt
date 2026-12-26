@@ -1,0 +1,241 @@
+260|Estou criando uma pastilha que aumenta o poder mágico.§Mas meus preciosos produtos andam sumindo…§Deve ser o Nu travesso que escondeu. Eles adoram pregar peças… O que eu faço?
+261|Ops, esse aí está com defeito.§Que pena, hein? Ha ha ha.
+262|Ouvi dizer que um profeta estranho chegou ao palácio.§Não sei dos detalhes… mas dizem que tem poderes fora do comum.
+263|Pois é! Aquela grande aeronave, a “Blackbird”, que Belthasar construiu.§Quando voa no céu, parece viva! Belthasar é mesmo um gênio!
+264|A Rainha Zeal tem dois herdeiros, Schala e Janus.§Schala é uma menina incrível, com poderes mágicos extraordinários.§Com tanto talento, a vida dela será fácil.
+265|Ouvi que os poderes de Schala superam em muito os da mãe.§E há o meio-irmão dela, Janus. Tem sangue real, mas não parece ter nem um pingo de magia.
+266|Aquele que se vê no continente do sul é o Santuário do Sol. Lá ficava uma Pedra do Sol, antiga fonte do poder deste mundo.§Mas quando passamos a usar a nova energia, ele foi selado, como o palácio do norte.§Dizem que não precisamos da energia deste planeta velho e cansado.
+267|Um Guru me disse que a Pedra do Sol podia guardar a energia quase infinita do nosso sol.§Mas se essa energia acabasse, ela perderia o brilho e viraria uma Pedra da Lua.
+268|Sabia que uma Pedra da Lua se recarrega se ficar no sol?§Mas leva eras, então dificilmente veremos aquele brilho lindo de novo.
+269|Coça, coça…
+272|Hi hi…!
+274|A água chama o vento… …o vento faz o fogo dançar.
+275|/{>c}Você achou algo estranho!
+276|/{>c}Mas tem uma “Pedra Negra” dentro!
+277|Tudo começou há eras, quando os ancestrais do homem pegaram um fragmento de uma estranha pedra vermelha…§Seu poder, além da compreensão humana, cultivou sonhos… E daí nasceram o amor e o ódio…§Só o tempo dirá como tudo termina.
+280|Junte a antiga Concha Arco-Íris com a Pedra do Sol para criar armas e itens incríveis.§Mas hoje só o Guru da Vida tem essa arte. O uso do poder elemental é proibido.
+281|Ah! As plantas são tão felizes! Queria ser assim também.
+282|Este é o Palácio da Rainha, o centro do Reino de Zeal.§Ou seja, ESTE é o centro do universo.
+283|Ninguém pode entrar enquanto a Rainha estiver no Palácio do Oceano.
+284|Para abrir a porta por fora, é preciso um item como o pingente de Schala para romper o selo.
+285|S… seu pingente!! É igualzinho ao da Schala!§Ouvi que, quando Schala entra em comunhão com a Máquina Mammon, o pingente dela brilha.
+286|Nossa, que roupas estranhas! Vocês vêm de longe?§Usem a Fonte da Cura para se recuperar da viagem.
+287|Visitantes, vocês gostam de plantas?/{>07}Sim./{>07}Não.
+288|Entendo… Você é igual à Rainha.
+289|Ah, você é igual a mim!§Mas a Rainha me mandou queimar esta muda que ganhei do Guru da Vida.§Ele disse que é uma muda mágica, com o poder de curar a natureza.
+290|O que devo fazer?/{>07}Queime./{>07}Plante em segredo.
+291|Tem razão… Preciso obedecer à Rainha.
+292|Tem razão! Mesmo SENDO ordem da Rainha, foi o Guru da Vida quem me deu. Não posso queimar…§Vou cuidar dela com amor. Um dia ela pode salvar a natureza.
+293|Se eu renascer, espero que seja numa terra cheia de florestas verdes.
+294|Os dois herdeiros da Rainha, Schala e Janus, se dão tão bem.§Se ao menos Janus se abrisse com os outros…
+295|Sabia que Belthasar, o Guru da Razão, tem salas secretas em Enhasa e Kajar?
+296|Dalton, o assistente da Rainha, cuidava do Palácio do Oceano, até um profeta viajante tomar o lugar.§Ele está de mau humor, então é bom evitá-lo.
+297|Aquele homem chegou há pouco, mas suas profecias certeiras ganharam a confiança da Rainha.§É um andarilho… Não é um de nós, Iluminados, nem um dos Terrenos. Hmmm…
+298|Com o Palácio do Oceano pronto, Zeal durará para sempre!§E não haverá medo nem tristeza, só paz eterna.
+299|A fonte da nossa energia fica nas profundezas do mar.§Agora que acharam o ponto exato, o Palácio do Oceano será construído.
+300|Use o salão da Rainha para chegar ao Palácio do Oceano, que está em construção.
+301|A Rainha deve ter suportado dor e tristeza em silêncio.§Sem dor, não há glória… Zeal também nasceu de muito sacrifício e trabalho.
+302|O profeta andarilho é incrível! Todas as suas profecias se cumpriram.§É como se ele conhecesse o futuro! Que sinistro…
+303|Dizem que Gaspar, o Guru do Tempo, continua seu trabalho numa ilha deserta.§Ele está fazendo um “Chrono Trigger”, ou “Ovo do Tempo”, algo assim. Mas ninguém o vê há eras.
+304|Até Belthasar sumiu, depois de projetar a Blackbird e o Palácio do Oceano.§Que estranho: os 3 Gurus que guiam Zeal desapareceram.
+305|Os seres nascidos dos sonhos devem voltar a eles…§O poder de Lavos pode realizar esperanças e sonhos…
+306|Pergunte à Rainha ou aos Gurus sobre a Máquina Mammon e o Palácio do Oceano.§Mas, cá entre nós, ela não deve nem olhar pra sua cara.
+307|A Terra está viva e mudou ao longo das eras. De planícies a montanhas… De montanhas a oceanos…§Você pode achar O CAMINHO… Isto é, se conseguir passar eras no palácio proibido, ou no Santuário do Sol.
+308|Eu quero ser o vento, Masa!
+309|Ah, um dia você será.
+310|A mana Doreen está em Enhasa de novo.
+311|É… É que ela gosta de sonhos.
+312|Eu gosto mais do vento! Vuuush!
+313|Como será que está o velho Melchior… Humanos são tão esquisitos…
+314|Você podia…/Coçar minhas costas?/{>07}Claro!/{>07}Nem pensar!
+315|……§Que crueldade!
+316|Humm! Obrigado!
+317|Ahh… Bem aí…§Ufa…
+318|Ufa… Obrigado!
+319|Você descobriu o ponto de coçar do Nu!
+320|Esse seu pingente…§Parece o da Schala, mas não brilha.
+321|O pingente da Schala foi feito da mesma pedra vermelha da Máquina Mammon.§Quando ela entoa o canto, o pingente brilha.
+322|Adiante fica o salão da Máquina Mammon. A energia incrível de Lavos está por toda parte!
+323|O salão da Máquina Mammon fica adiante. Mas o poder se foi…
+324|A Máquina Mammon?/Veio vê-la?/{>07}Sim./{>07}Não.
+325|Foi o que pensei! Sente o fluxo do poder de Lavos? Ah… que tontura.
+326|Bem que imaginei! Infelizmente, a Máquina Mammon foi levada.
+327|Ah, mas você PRECISA sentir! As últimas emanações do grande Lavos!
+328|Que tragédia… já não sinto as últimas ondas de energia.
+329|A aura do profeta está cheia de ódio e tristeza.§Ele vai destruir a si mesmo, e a quem ama.
+330|Aqui se vai ao salão da Máquina Mammon.
+331|Aqui se chega ao salão da Rainha.
+332|Aqui se vai ao quarto.
+333|ESTA é a fonte da força de Zeal. A Máquina Mammon… ela atrai e amplia o poder infinito de Lavos.
+334|Esse pingente… Parece o da Schala.§Quando ela canta para a Máquina Mammon, o pingente brilha…§Como se fossem um só.
+335|Os 3 Gurus fizeram a Máquina Mammon com a pedra vermelha da família real.§Melchior, que estudou muito Lavos, cuidava do projeto. Mas aí ele desapareceu…
+336|Só uma magia forte, capaz de dominar a extração da energia, controla a Máquina Mammon.
+337|Quando a Máquina Mammon ficou pronta, a Rainha mudou quase da noite para o dia.§Cá entre nós, ouvi que QUALQUER UM que a contrarie, não só os Terrenos, desaparece.
+338|Melchior, que era contra os planos da Rainha, sumiu. Está pensando o mesmo que eu?
+339|Com a Máquina Mammon no Palácio do Oceano, podemos extrair ainda mais energia de Lavos.§O maior dos sonhos, juventude e vida eternas, agora é possível!§Ó, Rainha todo-poderosa, nosso reino de Zeal reinará para sempre!
+340|Esse brilho…?!§É o pingente que os Gurus fizeram para a Schala!! Como o conseguiu?
+341|Esse brilho…!? É o pingente da Schala?
+342|{M}: Hmm… Como a gente imaginou, não se mexe.
+343|{A}: Estranho. Por quê?
+344|{R}: Esta porta tem um forte mecanismo de defesa.
+345|{L}: Hmm… Esse pingente tem alguma coisa.
+346|{F}: É uma simples PORTA que nos prende pés, mãos… e língua!
+347|{M}: Isso, conseguimos!
+348|{L}: Heh, heh… Nem uma porta dessas segura a ciência!
+349|{R}: Não há dúvida. O pingente de {M} é feito da “Pedra dos Gurus”.
+350|{F}: O que nos desafia agora?
+351|{A}: {A} ir! Não medo, {c}!
+353|Ah, você voltou, Janus! Aconteceu alguma coisa?
+354|JANUS: O vento negro…
+355|SCHALA: Você também sente? Não se preocupe, vai ficar tudo bem.
+356|SCHALA: Tome, segure isto.
+357|JANUS: O que é?
+358|SCHALA: É uma espécie de amuleto. Se algo acontecer, ele vai proteger você.¶Queria poder estar sempre ao seu lado… Mas a mamãe tem outros planos.
+359|JANUS: Ela NÃO é nossa mãe! Parece a mamãe, mas por dentro ela mudou.
+360|SCHALA: ……¶Mesmo assim eu não posso… Janus, me perdoe.
+361|Com licença, Alteza.
+362|A Rainha pede sua presença imediata no Palácio do Oceano.
+363|SCHALA: Está bem.
+364|SCHALA: Bom, Janus… Eu já vou.
+365|SCHALA: Ah! Quem são vocês?
+366|Senhorita Schala, depressa. Se atrasar, eu serei punido!
+367|SCHALA: Ah, sim, desculpe.
+368|JANUS: …… Vão embora.
+369|JANUS: Não percam tempo. O Alfador só gosta de mim.
+370|PROFETA: !?
+371|DALTON: Ah! Então são vocês!
+372|RAINHA: Quem são vocês!? Como entraram aqui?
+373|PROFETA: Majestade… São os malfeitores de quem lhe avisei.
+374|RAINHA: Como OUSAM pensar em me enfrentar, seus… forasteiros! São piores que os Gurus!
+375|RAINHA: Tolos! Dalton, leve-os daqui!
+376|DALTON: Sim, senhora! Com sua licença…
+378|DALTON: Pobre Golem! Isso foi imperdoável!
+379|RAINHA: Mua, ha, ha… Não temam! Vocês não vão morrer… já, quer dizer!¶Mas quando terminarmos, vão implorar pelo fim do sofrimento.¶Que passatempo delicioso!
+380|JANUS: Hmph! Idiotas… O que vai fazer, Schala?
+381|SCHALA: Vamos salvá-los.
+382|JANUS: Acho inútil. E se eles fugirem, você vai se encrencar.
+383|SCHALA: Não se preocupe comigo.¶Talvez eles consigam salvar os Gurus.
+385|SCHALA: Vocês estão bem? Depressa, fujam do palácio!¶E, se puderem, por favor, salvem Melchior!
+386|SCHALA: Ele foi mandado ao Monte do Pesar por se opor à Rainha.¶Por favor! Vocês têm que ajudá-lo!
+387|Receio que não possa permitir…
+388|PROFETA: Sua intromissão me cansa. Vocês… vão ter que sumir!
+389|SCHALA: Não faça isso!
+390|PROFETA: ……!
+391|JANUS: Pare!
+392|PROFETA: Está bem… vou poupá-los.¶Mas em troca você VAI cooperar, Schala!
+393|PROFETA: Agora, mostrem-me como vieram parar aqui.
+394|A Máquina Mammon foi levada ao Palácio do Oceano para obter a energia pura de Lavos.
+395|O Palácio do Oceano está pronto. Zeal reinará para sempre!!
+396|Nosso reino está envolto em luz eterna.§Não há tristeza nem medo, só paz eterna.
+397|A Rainha levou Schala para o Palácio do Oceano.§Nós, Iluminados, enfim teremos a imortalidade.
+398|O caminho para o Palácio do Oceano passa pelo salão da Rainha.§Um dia todos poderão ver a nova e brilhante Máquina Mammon.
+399|DALTON: Droga! Por que o Profeta pode entrar e eu fico de guarda?
+400|DALTON: Ha! Aí estão vocês…
+401|DALTON: Deixei o Profeta ir, sabendo que ele ia falhar cedo ou tarde. Mas vocês já não me servem.
+402|DALTON: Vocês já eram!
+403|DALTON: N… nãããão! Eu vou ser imortal! NÃO posso perder agora!
+404|MUNE: A energia negra cresce… Algo assustador está acordando!
+405|RAINHA: Schala, aumente o poder da Máquina Mammon ao limite!
+407|RAINHA: Schala! Você ousa me desobedecer?!
+408|SCHALA: Está bem, mãe…
+409|PROFETA: ……
+410|RAINHA: Ah… que esplendor radiante! O incrível poder de Lavos!!!
+413|RAINHA: Ahh, eu sinto! O pulso da vida eterna!!! Ha, ha, ha…!
+414|SCHALA: F… força… negra… energia selvagem…! Aaahh!
+415|PROFETA: ……!!
+416|A, a Máquina Mammon! Majestade, é perigoso demais!
+417|SCHALA: Mãe…!
+418|RAINHA: Não pare, Schala! Estamos quase lá…¶A imortalidade será nossa! Zeal terá a glória que merece!
+419|RAINHA: Mua, ha, ha… Esperei tanto por isto…!
+420|Este é o salão da Máquina Mammon…§A hora de voltar é agora, nu…
+421|{M}: Schala! Viemos te salvar, vem!!
+422|{L}: Chegamos bem na hora!¶É uma pena, mas vou ter que desligar essa máquina!
+423|{R}: Uma força gravitacional!? Sinto uma dobra dimensional!
+424|{F}: Não permitiremos que mexais com Lavos, Rainha!
+425|{A}: {A} chegar! Onde fera forte?!
+426|SCHALA: Vocês são…!
+427|SCHALA: Socorro!!
+428|PROFETA: Schala…!
+429|RAINHA: O que está fazendo, Schala?! Preciso da sua ajuda aqui!
+430|{M}: {C}…! A Faca Vermelha!
+431|{L}: Rápido, {C}! Não há tempo!
+432|{R}: Use a faca de Melchior para parar a Máquina Mammon.
+433|{F}: {C}, usai a faca do velho para parar a Máquina!
+434|{A}: {c}! Usar Faca Vermelha!!
+435|MASA: Lá vamos nós, Mune!
+436|MUNE: Pronto, maninho!
+437|{F}: É, é… …a Masamune?!
+438|{L}: A energia da Máquina transformou a faca em espada?
+439|{M}: Uau…! Virou a Masamune!?
+440|{R}: A faca usou o poder da Máquina para virar espada?
+441|RAINHA: A, a Máquina Mammon!?
+442|PROFETA: Está vindo…!
+443|SCHALA: N, não, parem! Essa espada sozinha não vai detê-lo!
+444|Eu esperei por isto…
+445|{G}: Estava à sua espera, Lavos.
+446|{G}: Há muito tempo eu jurei… que o destruiria! A qualquer preço!¶É hora de cumprir a promessa. Sinta minha fúria, Lavos!!
+447|O que pensa que pode fazer?
+448|RAINHA: Hmph! Um falso profeta… Vai virar petisco do grande Lavos!
+449|SCHALA: Mãe, pare, por favor!¶Este poder só pode acabar em ruína!
+450|RAINHA: Saia daí, Schala!¶A força vital de Lavos vive em todos nós… Você faz parte dela!¶Agora não dá para mudar o destino! Se me desafiar, eu destruo você também!
+452|Nãããão!
+453|SCHALA: Socooorro!
+454|{G}: Oh, não…
+455|RAINHA: Venha, Profeta, sinta o poder de Lavos!
+457|{G}: Aaah!! Meus poderes estão sendo sugados!
+458|{G}: Unghh… Eu não… vou perder!¶Sobrevivi às trevas para derrotar você, Lavos!
+459|{G}: Tome isto, Lavos!¶Aaugh!!
+460|{G}: O, o quê…? Não funciona?!¶Aughhh!!
+461|RAINHA: Tolo! Seu poder insignificante não atinge Lavos!
+462|RAINHA: Isto é um presente meu! Você terá a vida eterna… …como parte de Lavos!¶Uá, ha, ha, ha…!
+463|{M}: Consegue se mexer, {C}? Por favor, ajuda a Schala!
+464|{L}: V… você está bem? Desse jeito vamos todos… Uooo!
+465|{F}: {G}! Cabe a mim derrotar-vos!
+466|{A}: Levantar, {c}! {A} não gostar de perder!
+467|{R}: A dobra dimensional está crescendo! Não podemos ficar!
+468|{M}: {C}… Não podemos deixar a Schala aqui.
+469|{F}: Aack…! Parai… {G}!
+470|{L}: A ciência finalmente me deixou na mão.
+471|{R}: Se cairmos nesse campo de energia, nossa estrutura molecular será desfeita!
+472|{A}: Errgh…! {A} não perder! Lutar agora!
+473|SCHALA: P… por favor, fujam… {C}! Humanos não têm como vencê-lo.
+474|RAINHA: Ah! Então você é {C}. Por que não faz o que Schala diz e foge, gritando de pavor?¶Sua vida não é preciosa? Mua, ha, ha!
+475|{G}: S, Schala… Você está bem?
+476|RAINHA: Ainda não desistiu? O que espera fazer?¶Vai desafiar Lavos com esse corpo em frangalhos?
+477|RAINHA: Mua, ha, ha… Veja o poder de Lavos e sinta sua fúria!
+479|{L}: Para, {C}!
+481|{F}: Desisti, {C}!!
+486|{M}: {C}? Cadê o {C}…!?¶NÃÃÃO!!!
+487|{L}: {C}…! Não pude fazer nada!
+488|{R}: O Palácio está desmoronando!¶Precisamos fugir já!
+489|{F}: Argh…!¶Precisamos fugir! O Palácio desmorona!
+490|{A}: Aqui fundo do mar! O que fazer?
+491|{G}: Eu não consigo… vencê-lo. Lavos…!
+492|SCHALA: O último poder do meu pingente vai levar vocês a um lugar seguro.
+493|SCHALA: Sei que não podem perdoá-la, mas…¶…por favor, não odeiem a mamãe, nem o nosso reino.
+494|SCHALA: Me perdoem!¶Agora, vão!
+498|{L}: O Chrono Trigger… …o Ovo do Tempo do Guru…!¶E olha a gente ali! Voltamos àquele instante!
+499|{R}: Parece que o tempo foi suspenso!
+500|{G}: O tempo congelado… Nunca pensei que fosse possível.
+501|{F}: Como estátuas de pedra. É sinistro…
+502|{A}: Só nós mexer?
+503|É só trocar o Clone pelo {C}.
+504|{M}: {C}?¶É o {C}…! {C}?! Você está vivo!!!!
+505|{L}: Temos que correr!
+506|{R}: Que alívio! {C}, você está bem!
+507|{F}: É um lugar sinistro. Retiremo-nos depressa.
+508|{A}: Rápido! Levar {c}!
+509|{G}: Deixem os abraços pra depois! Temos trabalho a fazer.
+511|{G}: Que pena…¶Não conseguimos mudar nada.
+514|RAINHA: E então, Melchior? Como vê, a Máquina Mammon funciona perfeitamente.¶Você se preocupou à toa.
+515|RAINHA: O Guru da Razão, Belthasar.
+516|RAINHA: E o Guru do Tempo, Gaspar…
+517|RAINHA: Tolos, vejam bem.¶Lavos desperta! O sol nunca se porá em Zeal!
+518|GASPAR: Hmm…! Uma dobra dimensional!§BELTHASAR: Este poder está além do controle humano!
+519|MELCHIOR: Não…! Seremos arrastados para a dobra!
+521|SCHALA: Não, Janus!! Fique longe!
+522|JANUS: M, mas!?
+523|MELCHIOR: É, é um…!!
+524|GASPAR: Um Portal do Tempo!?
+525|BELTHASAR: Não!!
+526|SCHALA: Gurus!

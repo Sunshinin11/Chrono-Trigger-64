@@ -1,0 +1,235 @@
+# mensagens de batalha, na ordem da tabela do jogo
+1|A cabeça conserta o dano.
+2|Há energia guardada nas rodas.
+3|Longe demais para contra-atacar.
+4|Perto demais para contra-atacar.
+5|Golpe mortal!
+6|NeedleSpin / Ataque de agulha de Yakra.
+7|Retrato♥♥♥ de Naga-ette / Feitiço lento!
+8|Ding-a-ling / Caos
+9|Drrrrrooooo…
+10|Atacado por um objeto em movimento.
+11|Vou te picar todo.
+12|Pane
+13|AmpliFogo
+14|O feitiço de Ozzie se quebrou.
+15|Ozzie precisa de ajuda!
+16|Sopro de Areia / Escuridão
+17|Três podem se unir num Ataque Delta.
+18|Sangue, sangue, sangue, sangue…
+19|Fim, fim, fim, fim…
+20|Rrrrrrrrrr…
+21|Vamos! Tente atacar…!
+22|Onda de água!!
+23|Revive o Bit.
+24|Breve pausa no contra-ataque.
+25|Fusão química com os outros.
+26|Guardando a energia do tornado.
+27|A energia do tornado foi anulada.
+28|Contra-ataque AmpliFogo
+29|Dor…
+30|Em que você está mirando, idiota?
+31|É isso aí!
+32|Hahahaha…
+33|Em choque!
+34|Recupera-se do choque.
+35|Matéria Negra / O maior golpe de Magus!
+36|Libera energia elétrica.
+37|Valsa do Vento ♥ / Caos
+38|Raio Prisma ♥ / Escuridão
+39|O Bit desaparece…
+40|Quebra-MP / Rouba MP!
+41|Defesa mágica LIGADA
+42|Defesa física LIGADA
+43|O Olhar ♥ / A magia♥♥ de Flea
+44|Chuva Rubra / Reduz HP
+45|Gêiser / Reduz HP
+46|A Masamune fere a magia de Magus.
+47|Magus se arrisca a lançar um feitiço!
+48|3
+49|2
+50|1
+51|0
+52|Atacar, atacar, atacar…
+53|Barreira nova / Só raio causa dano.
+54|Barreira nova / Só sombra causa dano.
+55|Barreira nova / Só fogo causa dano.
+56|Barreira nova / Só água causa dano.
+57|A defesa cai quando leva choque
+58|Telepatia / Sono
+59|Teletransporte / Traz uma rocha!
+60|Zona de destruição
+61|Arco-Íris / Vento de veneno
+62|A defesa sobe quando é atacado.
+63|Libera a energia elétrica absorvida.
+64|Descarga ultraelétrica
+65|4
+66|5
+67|Quebra de Azala / Reduz HP
+68|Baixa a defesa e acumula força.
+69|Ataque mais forte!
+70|Psicocinese…
+71|O núcleo de Lavos desliga a defesa
+72|Fugiu!
+73|Sol Nascente
+74|Imitador / Copia golpes físicos!
+75|Imitador / Copia as técnicas do inimigo!
+76|Separados, Masa e Mune não têm força.
+78|Ataque duplo:<D9><02>Mãos-Canhão / Fogo
+79|Técnica contínua / HP vai a 1
+80|Trava total / Sem técnicas nem itens!
+81|Começando a restaurar o braço…
+82|Ataque do Braço / HP pela metade
+83|O escudo de Barghest foi destruído…
+84|Revivendo a cabeça com o braço.
+85|10.000 Hz / Sono
+86|Trava / Sem técnicas!
+87|Força Delta / Técnica de 3 monstros
+88|Orbe de Ferro / HP pela metade!
+89|Rollo Kick
+90|Onda Hipnótica
+91|Emblema / Une-se a Defunct
+92|Magia de cura de HP
+93|Contra-ataque múltiplo
+94|Rancor
+95|Mau Impulso / Técnica de 3 monstros
+96|Protegido pelo escudo de Barghest
+97|Fusão de músculos com os irmãos…
+98|É feito areia, não dá para ferir!
+99|A água endurece a areia / Defesa baixa!
+100|Espada HartFire
+101|Inútil…
+102|Mother Brain em modo de ataque…
+103|Mother Brain ficou sem a tela…
+104|Memória Zerada / Trava
+105|3,2,1
+106|Ciclone / Água
+107|Ciclone de Areia
+108|Golem Boss: Hã…
+109|Fogo mais forte!
+110|Mais força!
+111|Nevasca / Caos
+112|Maré Alta / Água
+113|Ataque duplo: Plasma Negro / Sombra
+114|GaiaMagnade / Fogo
+115|Droga! Buurrrp!
+116|Conversão de Irmãos / Fusão
+117|Bluuurp! / Copiando Dalton…
+118|Foge quando o núcleo se perde…
+119|Absorvendo energia do núcleo…
+120|Vai! Golem Boss…???
+121|Napalm
+122|Ataque de magia oposta.
+123|Golpe de Asa / Caos
+124|DALTON: Tome isto!!!!
+125|Autodestruição!
+126|Ataca com a agulha de Lavos.
+127|Uma corrente fraca…
+129|NeedleSpin: Versão 13!
+130|Reprogramação / Caos
+131|Os ancestrais me contaram!
+132|Seus pontos fracos são…
+133|É agora!
+134|De…derrotado de novo…
+135|Roleta: Embaralhar
+136|Roleta: Parar
+137|Contra-ataque: Flare
+138|Erro: Contra-ataque de chamas
+139|Canto do Grilo / Sono
+140|Flare
+141|O Filho do Sol perde seu fogo…
+142|Parar o Tempo / Parado
+143|Gás Mutante / Sono
+144|Gás Mutante / Veneno
+145|Vapor de Aço / Reduz HP
+146|Zona Caótica / Caos
+147|Escurecer
+148|Point Flare
+149|Contra-ataque: Trava
+150|Ouçam, ouçam…
+151|Furacão
+152|A Queda / HP pela metade!
+153|<D1>--<D1>-<D1><D1>-- / Caos
+154|Absorver / Rouba um pouco de MP…
+155|Magia vira força / Ataque maior!
+156|Libera a energia guardada!
+157|Mammon M. altera toda a energia…
+158|Mammon M. fica imóvel…
+159|Usa o ataque para subir a defesa!
+160|Corta-Vida / HP vai a 1
+162|Bomba Negra
+163|Agulha de Lavos: Desordem
+164|Alucinação / HP vai a 1
+165|A Masamune absorve energia…
+166|Engrenagem Negra / Sombra
+167|Portal do Céu / Raio
+168|Névoa Hexagonal / Água
+169|Contra-ataque: Quebra-MP
+170|A destruição chove dos céus!
+171|Contra-ataque: Corta-Vida
+173|A parte da direita guarda energia…
+174|A parte da esquerda recupera HP…
+175|A Masamune reduz a defesa de Lavos!
+176|Lavos lança um feitiço…
+177|Ataque em dupla: Par de Canhões
+178|Ataque em dupla: Plasma Negro
+179|Começando a restaurar as partes…
+180|Revive a cabeça com as partes!
+181|Barreira nova…
+182|Enfrentando o corpo principal…
+183|Selo Protetor / Tira o status de defesa
+184|Emanação Maligna / Ataque maior!
+185|Lasers / As Portas do Fim se abrem.
+186|Obstáculo
+187|Morte Sombria
+188|Batalha de Chamas
+189|Chama Sombria do Fim
+190|Morte / O braço revive o corpo…
+191|O núcleo de Lavos se defende!
+192|Vida Ativa / Reduz a defesa.
+193|Dobra no tempo…
+194|Contra-ataca durante a batalha…
+195|Vida Ativa / Revive o Bit de Lavos!
+196|Contra-ataca com magia!
+197|A defesa do núcleo voltou!
+198|Estrela Maligna / HP pela metade
+199|Grande Pedra / Ataque físico supremo
+200|Feitiço / Status ao acaso
+201|Sem Sonhos / Magia suprema
+202|Luz Invasora / Lento
+203|Congelar / Parado
+204|Céus em Prantos / Golpe oculto
+205|Defesa baixa!
+206|EU…SOU…
+207|Bomba de Área
+208|Scouter resiste a tudo, menos raio.
+209|Red Scout resiste a tudo, menos fogo.
+210|Blue Scout resiste a tudo, menos água.
+211|Suspiro de Lavos / Sono
+212|Sal
+213|Bit Brilhante / Raio
+214|Ataque / Ataca sem o Bit central.
+215|Imitador / Copia técnicas de raio
+216|Imitador / Copia técnicas de sombra
+217|Imitador / Copia técnicas de água
+218|Imitador / Copia técnicas de fogo
+219|Golem Boss: Não! Que…m…medo!
+220|Golem Boss: ODEIO altura!
+221|Golem Boss: Engula isto!
+222|Golem Boss: 5
+223|Golem Boss: 4
+224|Golem Boss: 3
+225|Golem Boss: 2
+226|Golem Boss: 1
+v0|Ganhou <0F> pontos de exp.!
+v1|Ganhou <0F> ponto(s) de técnica!
+v2|Achou <0F>G!
+v3|Achou 1x <1F>!
+v4|<11> subiu de nível!
+v5|<11> aprendeu <12><00>!
+v6|Técnica dupla: <12><00>!
+v7|Técnica tripla: <12><00>!
+v8|Fugiu!
+v9|<11> se levantou!
+v10|Não havia nada!
+v13|Era o que se pensava…

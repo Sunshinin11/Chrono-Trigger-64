@@ -1,0 +1,186 @@
+# textos do titulo, do cartao e do arquivo de sistema (MC_READ, MC_WRITE, MC_SYSTM, SYSDEMO): ingles|portugues
+Oh! LOVE!!|Ah! O AMOR!!
+The Millennial Fair|A Feira do Milênio
+The Queen Returns|O Retorno da Rainha
+The Queen is Gone|A Rainha Sumiu
+We're Back!|Voltamos!
+The Trial|O Julgamento
+Beyond the Ruins|Além das Ruínas
+The Factory Ruins|As Ruínas da Fábrica
+The End of Time|O Fim dos Tempos
+The Village of Magic|A Vila da Magia
+The Hero Appears|Surge o Herói
+Tata and the Frog|Tata e o Sapo
+The Rare Red Rock|A Rara Rocha Rubra
+Footsteps! Follow!|Pegadas! Atrás delas!
+The Masamune!|A Masamune!
+Magus's Castle|O Castelo de Magus
+Forward to the Past|De Volta ao Passado
+Unnatural Selection?|Seleção Antinatural?
+The Magic Realm|O Reino da Magia
+Break the Seal!|Rompam o Selo!
+The Guru on Mt. Woe|O Guru do Mte. Aflição
+What Lies Beyond?|O que Há Além?
+Lavos Beckons|Lavos Chama
+The New King|O Novo Rei
+The Time Egg|O Ovo do Tempo
+The Fated Hour|A Hora Marcada
+The Final Battle|A Batalha Final
+NEW GAME|NOVO JOGO
+NEW GAME +|NOVO JOGO +
+SLOT 1|SLOT 1
+SLOT 2|SLOT 2
+EXTRAS|EXTRAS
+SAVE DATA|SALVAR
+Show|Mostrar
+SHOW DATA|VER DADOS
+You can not save new data/OK to proceed?/       Yes/       No|Não dá para salvar dados novos./Continuar assim mesmo?/       Sim/       Não
+There are no Free Blocks on/MEMORY CARD slot 1!|Não há blocos livres no/MEMORY CARD do slot 1!
+There are no Free Blocks on/MEMORY CARD slot 2!|Não há blocos livres no/MEMORY CARD do slot 2!
+No save data found on /MEMORY CARD slot 1.|Nenhum jogo salvo no/MEMORY CARD do slot 1.
+No save data found on/MEMORY CARD slot 1.|Nenhum jogo salvo no/MEMORY CARD do slot 1.
+No save data found on /MEMORY CARD slot 2.|Nenhum jogo salvo no/MEMORY CARD do slot 2.
+Checking MEMORY CARD!/Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Verificando o MEMORY CARD!/Não desligue o console.
+Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Não desligue o console.
+This save data is invalid!/Failed to load data!|Estes dados não são válidos!/Falha ao carregar!
+This data will be loaded./OK to proceed?/       Yes/       No|Este jogo será carregado./Tudo certo?/       Sim/       Não
+This data will be loaded./OK to proceed?/       Yes/       No/|Este jogo será carregado./Tudo certo?/       Sim/       Não
+Now loading./Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Carregando./Não desligue o console.
+Failed to load data…|Falha ao carregar…
+System file will be made!/OK to proceed?/       Yes/       No|O arquivo de sistema será criado!/Tudo certo?/       Sim/       Não
+Create System File?/OK to proceed?/       Yes/       No|Criar o arquivo de sistema?/Tudo certo?/       Sim/       Não
+Now making system file…/Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Criando o arquivo de sistema…/Não desligue o console.
+Now creating./Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Criando./Não desligue o console.
+System file is made.|Arquivo de sistema criado.
+System File created!|Arquivo de sistema criado!
+This is a System File./This cannot be loaded!|Este é um arquivo de sistema./Ele não pode ser carregado!
+This is data from another/game title./Data cannot be loaded!|Estes dados são de outro jogo./Não podem ser carregados!
+This is data from another/game title.  /Data cannot be saved here!|Estes dados são de outro jogo./Não dá para salvar aqui!
+This is data from another/game title./Data cannot be saved here!|Estes dados são de outro jogo./Não dá para salvar aqui!
+This MEMORY CARD has not been/formatted!|Este MEMORY CARD não está/formatado!
+This MEMORY CARD has /not been formatted!|Este MEMORY CARD não está/formatado!
+Now formatting MEMORY CARD./Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Formatando o MEMORY CARD./Não desligue o console.
+Now formating MEMORY CARD./Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Formatando o MEMORY CARD./Não desligue o console.
+MEMORY CARDS formatted|MEMORY CARD formatado
+MEMORY CARDS formatted!|MEMORY CARD formatado!
+Finished formatting.|Formatação concluída.
+Do you want to save?/OK to proceed?/       Yes/       No|Deseja salvar?/Tudo certo?/       Sim/       Não
+/OK to save here?/       Yes/       No|/Salvar aqui?/       Sim/       Não
+Previous data will be /overwritten!OK to proceed?/       Yes/       No|O jogo salvo antes será/substituído! Tudo certo?/       Sim/       Não
+Previous data will be overwritten!/OK to proceed?/       Yes/       No|O jogo salvo antes será substituído!/Tudo certo?/       Sim/       Não
+Now saving./Please do not open the/disc cover or remove~insert/MEMORY CARDS and~or Controllers!|Salvando./Não desligue o console.
+Finished saving data.|Jogo salvo.
+Present|Presente
+Middle Age|Idade Média
+Future|Futuro
+Prehistoric|Pré-História
+Dark Age|Trevas
+Black Omen|Black Omen
+End of Time|Fim dos Tempos
+No MEMORY CARD found!|Nenhum MEMORY CARD!
+No MEMORY CARD found in slot 1.|Nenhum MEMORY CARD no slot 1.
+No MEMORY CARD found in slot 2.|Nenhum MEMORY CARD no slot 2.
+Please select a block to load.|Escolha qual bloco carregar.
+Please select a block to save to.|Escolha em qual bloco salvar.
+Please select a block to save|Escolha em qual bloco salvar
+The block is broken!/but it is sage to be overwritten!|O bloco está com defeito,/mas pode ser substituído!
+This save data is invalid!/However, it can be overwritten.|Estes dados não são válidos,/mas podem ser substituídos.
+This is a System File. /Data cannot be saved here!|Este é um arquivo de sistema./Não dá para salvar aqui!
+This is a System File./Data cannot be saved here!|Este é um arquivo de sistema./Não dá para salvar aqui!
+MEMORY CARD unformatted. Do you/want to format this MEMORY CARD?/       Yes/       No|MEMORY CARD sem formatação./Deseja formatar?/       Sim/       Não
+Do you want to format this/MEMORY CARD?/       Yes/       No|Deseja formatar este/MEMORY CARD?/       Sim/       Não
+Failed to save data…|Falha ao salvar…
+Failed to format MEMORY CARD…|Falha ao formatar o MEMORY CARD…
+Please insert a different /MEMORY CARD or delete /unused data from the console's /MEMORY CARD screen.|Não há espaço para salvar.
+Please insert a different/MEMORY CARD or delete/unused data from the console's/MEMORY CARD screen.|Não há espaço para salvar.
+Enemies will attack even/if you're not ready!|Os inimigos atacam mesmo/que você não esteja pronto!
+Take your time to choose/items and fight strategically.|Escolha com calma os itens/e lute com estratégia.
+Failed to access MEMORY CARD!/This MEMORY CARD cannot be read!  /Please insert a different MEMORY/CARD.|Falha ao acessar o MEMORY CARD!/Não foi possível ler os dados!
+Failed to access MEMORY CARD!/This MEMORY CARD cannot be read!/Please insert a different MEMORY /CARD.|Falha ao acessar o MEMORY CARD!/Não foi possível ler os dados!
+Failed to access MEMORY CARD/slot 1!|Falha ao acessar o/MEMORY CARD do slot 1!
+Failed to access MEMORY CARD/slot 2!|Falha ao acessar o/MEMORY CARD do slot 2!
+Failed to access…|Falha no acesso…
+Access failed!|Falha no acesso!
+Can't read MEMORY CARDS|Não foi possível ler o cartão
+System File|Arq. de Sistema
+Invalid File Data|Dados inválidos
+Used block|Bloco usado
+Free Block|Bloco livre
+Load data from MEMORY CARD/slot 1.|Carregar um jogo salvo/do MEMORY CARD.
+Load data from MEMORY CARD/slot 2.|Carregar um jogo salvo/do slot 2.
+Save data to MEMORY CARD/slot 1.|Salvar o jogo no/MEMORY CARD do slot 1.
+Save data to MEMORY CARD/slot 2.|Salvar o jogo no/MEMORY CARD do slot 2.
+Start game from the beginning.|Começar o jogo do início.
+View the extra features.|Ver o conteúdo extra.
+Beyond Time|Além do Tempo
+Reunion|Reencontro
+The Dream Project|O Projeto dos Sonhos
+The Successor of Guardia|O Sucessor de Guardia
+Good Night|Boa Noite
+Legendary Hero|Herói Lendário
+The Unknown Past|O Passado Desconhecido
+People of the Times|Gente dos Tempos
+The Oath|O Juramento
+Dino Age|Era dos Dinos
+What the Prophet Seeks…|O que o Profeta Busca…
+Slide Show?|Slides?
+There are no empty blocks on this/MEMORY CARD!|Não há blocos livres neste/MEMORY CARD!
+There are no empty blocks/on this MEMORY CARD!|Não há blocos livres neste/MEMORY CARD!
+System File Save|Salvar Arquivo de Sistema
+OK to save System File/here?/       Yes/       No|Salvar o arquivo de sistema/aqui?/       Sim/       Não
+OK to save System File here?/     Yes/     No|Salvar o arquivo aqui?/     Sim/     Não
+Save System File?/       Yes/       No/       What's a System File?|Salvar o arquivo de sistema?/       Sim/       Não/       O que é esse arquivo?
+Save System File?/      Yes/      No/      What's a System File?|Salvar o arquivo de sistema?/      Sim/      Não/      O que é esse arquivo?
+This will end the game./Are you sure?/       Yes/       No|Isto vai encerrar o jogo./Tem certeza?/       Sim/       Não
+Create System File on the/MEMORY CARD in slot 1.|Criar o arquivo de sistema no/MEMORY CARD do slot 1.
+Create System File on the/MEMORY CARD in slot 2.|Criar o arquivo de sistema no/MEMORY CARD do slot 2.
+Read an explanation on how/the System File works.|Ler uma explicação sobre/o arquivo de sistema.
+New Extras added!|Novos extras liberados!
+This System File already/contains the Extras gained/from this ending./Cannot overwrite.|Este arquivo já tem os extras/deste final./Não é preciso salvar de novo.
+Endings/Theater|Finais/Teatro
+Theater|Teatro
+Eindings/Monster Data/Art Gallery|Finais/Monstros/Galeria de Arte
+Eindings/Monster Data/Tech Showcase|Finais/Monstros/Mostra de Técnicas
+Endings/Treasure Map/Music Box|Finais/Mapa do Tesouro/Caixa de Música
+Endings/Music Box/Monster Data|Finais/Caixa de Música/Monstros
+Endings/Music Box|Finais/Caixa de Música
+Endings/Treasure Map/Monster Data|Finais/Mapa do Tesouro/Monstros
+Endings/Treasure Map/Tech Showcase|Finais/Mapa do Tesouro/Mostra de Técnicas
+Endings/Boss Data/Music Box/Treasure Map|Finais/Chefes/Caixa de Música/Mapa do Tesouro
+The above Extras were added!|Os extras acima foram liberados!
+new extra|novo extra
+The System File is a MEMORY CARD/file needed to enjoy the extra/features of this game.|O arquivo de sistema guarda no/MEMORY CARD o conteúdo extra/que você liberou no jogo.
+A System File can only be created/after clearing the game and it/uses one save block on your/MEMORY CARD.|Ele só pode ser criado depois de/terminar o jogo e ocupa um bloco/do MEMORY CARD.
+Oh, and you don't need to make/a System File to view the extra/features, but only a portion of /the extra sections will be open/on default.|Dá para ver os extras sem ele,/mas só uma parte das seções/fica aberta de início.
+Oh, and you don't need to make/a System File to view the extra/features, but only a portion of/the extra sections will be open/on default|Dá para ver os extras sem ele,/mas só uma parte das seções/fica aberta de início.
+The contents of the new extra/feature will vary with each/different ending.|O extra novo muda conforme/o final que você viu.
+"All right!  I've just cleared the/game, so I'm gonna make a/System File!"|Muito bem! Terminei o jogo,/então vou criar o arquivo/de sistema!
+Or so I thought…/But I didn't have enough free/blocks on my MEMORY CARD.|Era o que eu pensava…/Só que não havia bloco livre/no meu MEMORY CARD.
+We don't want you to meet such a/sad fate, so we advise you reserve /at least one free block in your /MEMORY CARD.|Para você não passar por isso,/deixe sempre pelo menos um/bloco livre no MEMORY CARD.
+By the way, you can only save one/System File per MEMORY CARD.|Aliás, só cabe um arquivo de/sistema em cada MEMORY CARD.
+You won't be making a new/System File every time you find a/new ending, so you only need to/keep the one save block reserved/for the System File.|Você não cria um arquivo novo a/cada final, então basta deixar/um bloco reservado para ele.
+Of course you want to see more/than that, don't you? Then try/and find as many endings as you/can./Good luck!|Claro que você quer ver mais/que isso, não é? Então procure/todos os finais que puder./Boa sorte!
+This ends the explanation of the/System File.|E esta foi a explicação sobre/o arquivo de sistema.
+NEW EXTRAS 1|NOVO EXTRA 1
+NEW EXTRAS 2|NOVO EXTRA 2
+Music Box|Caixa de Música
+Saved|Salvo
+The same ending|O mesmo final
+When you clear the game…|Quando você termina o jogo…
+An ending will be shown. There/are several endings, but suppose/you just saw ending A for now…|Um final é mostrado. Existem/vários, mas digamos que você/tenha visto o final A…
+After viewing the ending, a save/menu for the System File will be/displayed.|Depois do final, aparece o menu/para salvar o arquivo de/sistema.
+Since you've just seen/ending A, a new extra/feature will be added here.|Como você acabou de ver/o final A, um extra novo/é liberado aqui.
+So if you see a different ending,/say ending B…|Então, se você vir outro final,/digamos o final B…
+This time a new extra feature/section will be added here. Some/endings add new contents onto/existing sections rather than/opening a new section.|Desta vez outra seção é aberta/aqui. Alguns finais só aumentam/uma seção que já existe, em vez/de abrir uma nova.
+Ending No. 1 is already/saved in the System File.|O final n. 1 já está salvo/no arquivo de sistema.
+Ending No. 2 is already/saved in the System File.|O final n. 2 já está salvo/no arquivo de sistema.
+Ending No. 3 is already/saved in the System File.|O final n. 3 já está salvo/no arquivo de sistema.
+Ending No. 4 is already/saved in the System File.|O final n. 4 já está salvo/no arquivo de sistema.
+Ending No. 5 is already/saved in the System File.|O final n. 5 já está salvo/no arquivo de sistema.
+Ending No. 6 is already/saved in the System File.|O final n. 6 já está salvo/no arquivo de sistema.
+Ending No. 7 is already/saved in the System File.|O final n. 7 já está salvo/no arquivo de sistema.
+Ending No. 8 is already/saved in the System File.|O final n. 8 já está salvo/no arquivo de sistema.
+Ending No. 9 is already/saved in the System File.|O final n. 9 já está salvo/no arquivo de sistema.
+Ending No. 10 is already/saved in the System File.|O final n. 10 já está salvo/no arquivo de sistema.
+Ending No. 11 is already/saved in the System File.|O final n. 11 já está salvo/no arquivo de sistema.
+Ending No. 12 is already/saved in the System File.|O final n. 12 já está salvo/no arquivo de sistema.

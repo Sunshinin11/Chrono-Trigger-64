@@ -1,0 +1,175 @@
+1|Parece uma estátua.§Há um bilhete preso nela.§Atenção. Quem chegar perto do depósito será atacado!
+2|{M}: Ali! Olha ele ali!
+3|{L}: Shhh! Ele pode fugir.¶Corre com o botão {D5} e pega ele com o botão {D4}!
+4|Pegou!§Squeak!! Eu me rendo.§Eu conto tudo, squeak.§Segure os botões L1 e R1 e aperte o botão {D4} para abrir a passagem secreta, squeak.§Não erre, ou vai se arrepender!
+5|{M}: Eca! Que fedor!
+6|{L}: Está tudo podre. A refrigeração deve ter falhado…
+7|{M}: {C}, olha!!¶…¶…¶Morreu há muito tempo, acho…
+8|{M}: Ele está segurando alguma coisa. O que será isso?
+9|{L}: Parece algum tipo de semente.
+10|{M}: Uma semente? Será que ela cresce num lugar destes?
+11|Num papel sujo está escrito…§O rato não é só uma estátua! Ele sabe o segredo deste domo. Pegue-o!
+12|Executando programa…
+13|{M}: {C}! O que está acontecendo?!
+14|{L}: {M}!¶Vamos!
+15|VELHO: ……
+16|VELHO: NÃO!¶Vocês NÃO PODEM subir o Pico da Morte!¶Não iam muito longe mesmo! Tem que ser na hora certa… …e… ELES… têm que mostrar o caminho!
+17|VELHO: Schala… que saudade…
+18|VELHO: Escutem!¶Viram minhas obras-primas? O Palácio do Oceano e a Blackbird? Eu projetei e construí os dois.
+19|CRIATURA ESTRANHA: Fico feliz que me ache digno, ó, sábio! Aguardo o código final do programa!§VELHO: Ora, nada de se emocionar comigo, criatura! De volta ao trabalho!
+20|Hã…?
+21|A quem abriu a porta…§Eu sou Belthasar, o Guru da Razão. Já vivi no reino de Zeal.§Um grande desastre em Zeal me lançou nesta era.§Para minha surpresa, Lavos existe aqui e, suspeito, em outras épocas também. Há eras, Lavos desceu dos céus.§Enterrado no centro do mundo, começou a consumir a energia do planeta e a ficar mais forte.
+22|Lavos sumiu por pouco tempo quando foi invocado por um mago poderoso que vivia em Guardia, no ano 600.§Em 1999, Lavos tomou esta região, e reina do alto do Pico da Morte.§Lavos continua a se replicar… como um parasita gigante, está consumindo nosso mundo.
+23|Forçado a viver aqui, continuei minha pesquisa sobre Lavos. Mas estou envelhecendo.§E é impossível manter a sanidade em tempos assim. Então, antes de perdê-la de vez, vou proteger meus dados, e minha maior criação…
+24|Como queria voltar para casa… Mas fiquei frágil…§Então você… VOCÊ, que abriu a porta! Deixo tudo em suas mãos.§Só dominando o próprio tempo haverá chance contra Lavos.
+25|As chances serão poucas… Mas vocês são heróis de verdade. O mundo está em suas mãos.§Abram agora a última porta e levem o que há lá. Minha última invenção…§Minhas “Asas do Tempo”…
+26|{M}: Uau… que incrível…¶Como se sabe o que é frente e o que é trás?
+27|{L}: Deve ser a invenção de que o Belthasar falou.
+28|{R}: As Asas do Tempo… Creio já ter ouvido falar deste aparelho.
+29|{F}: Isto… viaja pelo tempo?
+30|{A}: !!¶Que coisa essa?
+31|Há um brasão curioso gravado aqui. Um poder desconhecido o mantém selado.
+32|O pingente cintila…!
+33|CRIATURA ESTRANHA: O programa do professor era, de certo modo, seu próprio elogio fúnebre.¶Logo eu também poderei dormir para sempre.¶Mas antes…¶Há algo que preciso fazer.¶……¶……¶……¶Erro no programa… …meus bancos de memória falharam…
+34|CRIATURA ESTRANHA: Por favor, não perturbe meu sono.
+35|CRIATURA ESTRANHA: Atenção. O Eixo do Tempo está com defeito.
+36|CRIATURA ESTRANHA: Assustei vocês, não foi?¶Sou eu…… BELTHASAR!¶Copiei minha memória para esta coisa. O que acham?¶Enfim, preciso explicar uma coisa.¶Como viajar pelo tempo!¶Aperte o botão {D6} para ver o medidor de tempo.¶Depois use os botões L1 e R1 para escolher a era.
+37|BELTHASAR: Ah, é! Antes de ir, que tal…
+38|BELTHASAR: …dar um nome à minha máquina do tempo!
+39|BELTHASAR: Todos a bordo!
+40|Nada de cochilar, hein!
+41|CRIATURA ESTRANHA: Instruções da máquina do tempo.¶O botão {D6} mostra o medidor de tempo.¶Use os botões L1 e R1 e o controle para escolher o destino no tempo.¶Aperte o botão {D4} para embarcar, desembarcar e viajar no tempo.¶Fim da mensagem do Professor.
+42|CRIATURA ESTRANHA: Digite o nome da máquina do tempo.
+43|GUARDA: Bandidos! Preciso avisar o Senhor Krawlie!
+44|CAPANGA: Tinha uma ponte aqui! Eu VI, rrrribit!
+45|CHEFE: Idiota! Grribbit! Não tem nada aqui!
+46|CAPANGA: M… mas é verdade, ribbit…
+47|CHEFE: Vem vindo alguém! Vamos dar no pé, grribbit!
+48|{M}: Isso aqui é meio assustador…
+49|{L}: Que lugar sinistro. Estou com um mau pressentimento…
+50|{A}: Lugar ruim! Muito perigo.
+51|Aviso§ Dê a volta por trás e aperte o botão!
+52|GUARDA: Os 3 estão quase chegando!
+53|SENHOR KRAWLIE: Vêm pelo esgoto como se fossem os donos! Querem morrer! Vamos dar uma lição neles!
+54|GUARDA: Vamos mostrar pra eles. HI HI!
+55|SENHOR KRAWLIE: Deixa eles passarem por aqui! Vão virar picadinho!
+56|SENHOR KRAWLIE: Hahahahahaha!§GUARDA: Hihihihihihi!§SENHOR KRAWLIE: Harharharhar!§GUARDA: HAHAHAHAHA!§SENHOR KRAWLIE: HIIIIHIIIIHIII!
+57|GUARDA: !
+58|SENHOR KRAWLIE: Hã?
+59|Cala a boca! Some daqui!
+60|A montanha é uma delícia.
+61|Isso que é vida.
+63|Cara, como você é enxerido. Toma, leva isto.
+64|AZALA: Ouvem essa bela voz?¶Logo vocês serão melhores amigos!
+65|AZALA: Estrela vermelha…¶Caia!!!!!¶Tinja a terra… de VERMELHO!
+66|AZALA: Mua ha ha! Com este Black Tyrano, finalmente posso exterminar esses macacos imundos!
+67|AZALA: Então… enfim chegaram. É agora. O confronto final. Hoje haverá uma conclusão.¶Quem dominará o mundo: os Reptites, ou vocês, macacos bobos?
+68|{A}: Forte sobreviver. {A} forte. {A} lutar!
+69|AZALA: Mesmo que nosso destino seja perecer, não entregaremos este mundo de mão beijada!
+70|AZALA: Não… Não pode ser…! Os céus ficaram mesmo do lado dos macacos?¶Ouçam, primatas, e que todos saibam. Nós, Reptites, lutamos com bravura até o fim!
+71|{A}: {A} entender…
+73|AZALA: Logo choverão pedras de fogo. As chamas queimarão a terra.¶As planícies queimadas congelarão aos poucos, trazendo uma longa e cruel era do gelo.¶Mua, ha ha… que beleza! Vocês vão desejar ter ido conosco!¶Mua ha!
+76|{L}: La… Lavos!?
+77|{R}: Lavos… Impossível!
+78|{A}: Palavra de {A}. “La” ser fogo. “Vos” ser grande…
+81|{A}: Rápido! Lavos vir logo!
+82|{A}: Todos montar Dactyl!
+83|{A}: Kino! Rápido!!
+84|KINO: {A}! O que fazer?!
+85|{A}: Vir! Azala! Vir!
+86|AZALA: De jeito nenhum! Os céus já decidiram.
+88|KINO: {A}! Rápido!!!
+89|{A}: Azala…¶…eu não esquecer…
+90|AZALA: O futuro…
+91|{A}: Futuro? O que ter futuro?
+92|AZALA: Nós… não temos futuro…
+93|NIZBEL: Azala está lá no fundo.
+94|NIZBEL: Parados.¶Este lugar é especial. Foi aqui que o grande Nizbel foi derrotado!
+95|NIZBEL: Ora, ora!¶Dando um passeiozinho, é?
+96|CAPANGA: É só apertar o botão que a ponte abre, ribbit!
+97|CHEFE: Então aperta, gribbit!
+98|CAPANGA: Riiiiiiiiibit!¶Não alcanço, ribbit!
+99|CHEFE: E você se diz um sapo, ribbit, GRIBBIT!
+100|Há um diário. Esta é a última página.§Acabou tudo. Os homens-peixe atacam ao menor barulho.§Prefiro ir ao dentista a ter que lutar com esses demônios.
+101|CRIATURA ESTRANHA: Nham, nham?/{>07}Decolar./{>07}Descer.
+102|{M}: Fomos!
+103|{L}: Vamos, {E}!
+104|{R}: Avante, {E}!
+105|{F}: Eia, {E}!!
+106|{A}: {E}, IR!
+107|{G}: Vamos.
+108|/{>c}Achou 1 {I}!
+110|CRIATURA ESTRANHA: Vou transmitir uma mensagem do professor.
+111|BELTHASAR: No “Pico da Morte” vocês encontrarão o poder de devolver a vida.¶Mas, para ativá-lo, o morto precisa ser importante para o contínuo do espaço-tempo.¶E vocês PRECISAM de um clone idêntico a essa pessoa. Só então um Chrono Trigger pode fazer sua mágica…
+112|BELTHASAR: Basta.¶Chegou a hora de tentarem o “Pico da Morte”. É a única chance de reviver seu amigo.¶O último programa que pus na memória desta criatura vai ajudar vocês a subir. Afastem-se.
+113|BELTHASAR: Sem o Clone, não adianta ir ao “Pico da Morte”! Agora, circulando!
+114|BELTHASAR: Precisam de um Clone? O mágico Norstein Bekkler faz um num piscar de olhos.¶Bekkler adora festivais. Achem um festival, e lá estará o Bekkler!
+115|Executando programa!
+116|BELTHASAR: As 3 entidades que vocês viram vão ajudar a subir o “Pico da Morte”.¶Aqui termina minha mensagem.¶Agora preciso pedir um favor.¶Esta criatura já cumpriu seu programa. Por favor, deixem-na dormir. O botão fica na barriga dela.
+117|Desligar a criatura?/{>07}Sim./{>07}Não.
+118|Esta criatura dorme além do fluxo do tempo.
+119|Vocês 3! E num lugar DESTES! Há uma longa jornada pela frente, então descansem um pouco.§E se quiserem acordar deste sonho, deve haver um jeito…
+120|O que vai fazer?/{>07}Acordar./{>07}Ficar.
+121|Ei! Temos um freguês!
+122|CAPANGA: Sobe aí, ribbit!
+123|O que vai fazer?/{>07}Comprar!/{>07}Só conversar.
+124|Tenho muita coisa boa!
+125|Volte sempre!
+126|Isto aqui não vende muito bem, ho, ho!!
+127|A gente se vê!
+128|CAPANGA: Você está começando a me irritar! Até quando vou aguentar essa conversa, ribbit?
+129|CHEFE: Cala a boca e empurra, tá, GRIBBIT!
+130|CAPANGA: Ei, chefe. Qual é o sonho da sua vida, ribbit?
+131|CHEFE: Meu sonho?¶Ser o Rei do Esgoto! Gribbit!
+132|CHEFE: Ah, tá bom…! E qual é o seu sonhozinho? Gribbit.
+133|CAPANGA: Só quero continuar sendo seu aprendiz, ribbit.
+134|CHEFE: Poxa! Assim você me faz chorar.¶Vou contar pro Krawlie o que você acabou de dizer!!
+137|{M}: O quê! Já está acabando?
+138|{L}: É o que essa palavra costuma querer dizer!
+139|{M}: Mas estava começando a ficar interessante!
+140|{L}: Bom, vamos lá, pessoal, hora do tal “final”.
+141|{M}: SOLTEM OS CRÉDITOS! Mas antes, vamos lembrar de tudo de bom que a gente fez!
+142|{L}: Tá! Que comece o maior show de slides!
+143|{M}: Primeiro, a Praça Leene de pertinho!
+144|{L}: Olha o Steel Runner.
+145|{M}: Nunca entendi por que alguém quer correr 3 horas sem parar…
+146|{L}: Deixa isso! Já imaginou o cheiro dentro daquela armadura?
+147|{M}: Que ideia adorável, {L}. Vamos continuar o show, TÁ?!
+148|{L}: Agora vamos visitar o Castelo Guardia, a sua casa.
+149|{M}: Nossa! Que vista LINDA!
+150|{L}: Mas é claro, minha cara!
+151|{M}: Você nunca deu em cima dele, né? Ei, ele não piscou pra você agora?
+152|{L}: RELAXA, {M}!!
+153|{M}: Ei! É o Pierre!
+154|{L}: Não quero nada com alguém como ELE. Muito suspeito… Ele é que devia ser julgado!
+155|{M}: Ah, {L}! Aproveita a vida! Solta o cabelo! Fica doidinha!!!
+156|{L}: É, valeu, PRINCESA. Vou pensar no assunto!!
+157|{M}: Olha a semente. Tomara que cresça…
+158|{L}: Olha o Johnny… o Seu Velocidade em pessoa!
+159|{M}: Alguém devia mandar ele parar no box pra sempre. Olha aquele cabelo!
+160|{L}: Ei, olha só! Ele é um triciclo! Ultrapassa ele!
+161|{M}: Tenta de novo quando aprender a PILOTAR.
+162|{L}: Olha o Cyrus, todo engomadinho!
+163|{M}: Mas ele É bem bonito…
+164|{L}: Mas ONDE ele compra aquelas roupas?
+165|{M}: Ei, ficou sabendo? Ele faz a sobrancelha!
+166|{L}: Só PODE ser brincadeira! Mas… ele continua um gato!
+167|{M}: Oi, Toma! ELE sim é o meu tipo!
+168|{L}: Ah, ele é só um avoado.
+169|{M}: Deve ter uma dúzia de namoradas.
+170|{L}: Na verdade, eu acho ele mais do tipo intelectual!
+171|{M}: E ele? Aquele tal de Kino?
+172|{L}: Um neandertal completo! Joga um osso pra ele!
+173|{M}: Mas ele é sincero. Isso até que é charmoso.
+174|{L}: Ele anda feito um PATO!!
+175|{M}: Bom, ele não faz mal a ninguém.
+176|{L}: No fundo ele é muito gentil, né?
+178|{C}: O QUE vocês duas estão fazendo?! Não era pra ser um showzinho de slides?
+179|{M}: Tá, a gente se empolgou um pouquinho!
+180|{L}: Aonde você quer ir agora?!
+181|{M}: Num lugar divertido!!
+182|{C}: Que tal no “agora”?!
+183|{L}: Agora, tipo o presente?
+184|{M}: Tá! De volta ao presente!
+185|{L}: Então acho que não precisamos mais da Chave do Portal, né?
+186|{L}: Ei! Espera aí!!!

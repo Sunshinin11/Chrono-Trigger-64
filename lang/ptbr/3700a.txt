@@ -1,0 +1,637 @@
+0|{C}……{3:0F}{09}{C}! {3:0F}{09}Acorde, {C}!{3:09}{3:00}
+1|MÃE: Hora de levantar e brilhar! Sonho é pra quem dorme, filho!{3:0B}{3:00}
+2|MÃE: Puxa vida! Eu tinha esquecido como é lindo o som do Sino da Leene!{3:0A}{3:00}
+3|MÃE: Você estava tão animado com a Feira do Milênio que nem dormiu direito, foi…?{3:0B}¶E vê se se comporta hoje!{3:0E}{3:00}
+4|MÃE: Agora, saia já dessa cama!{3:09}{3:00}
+5|{C}…§{C}!§Bom dia, {C}!
+6|MÃE: Vamos, dorminhoco! Levanta!
+7|MÃE: Ah, o Sino da Leene faz uma música tão bonita!
+8|MÃE: Você estava tão animado com a Feira do Milênio que nem dormiu direito, foi…?¶E vê se se comporta hoje!
+9|MÃE: Vamos andando, já!
+10|MÃE: Até que enfim! Aliás, aquela sua amiga inventora…¶Ah… você sabe…! Ai, querido, esqueci o nome dela!
+11|MÃE: Isso mesmo, {L}! Não esqueça que ela te convidou pra ver a nova invenção!
+12|MÃE: Agora vai lá, e volte antes do jantar.
+13|MÃE: Ah, quase esqueci!/Aqui está a sua mesada, querido!/Divirta-se na feira!¶/{>c}Recebeu 200G!
+14|Que tal um cochilo?/{>07}Sim./{>07}Não.
+15|/{>c}Pegou o Clone!
+16|MÃE: Oi, {C}!
+17|MÃE: Ah, olá! O {C} está bem?
+18|{M}: Ah, ele está bem. Ótimo, na verdade.
+19|{L}: É…¶…¶Está ótimo.
+20|{F}: Ah… sim!¶Ele goza de boa saúde!
+21|{R}: Senhora… {C} está… muito bem.
+22|{A}: …¶{c}… bem.
+23|MÃE: Espero que ele esteja se comportando. Diga pra ele ser bonzinho, tá?
+24|{M}: …¶Olha, é que…
+25|{L}: …¶É, olha, eu… é, quer dizer…
+26|{F}: …¶Senhora…
+28|{M}: A gente só vai pegar esse boneco emprestado, tá?
+29|{L}: Queríamos pegar esse boneco emprestado um pouquinho.
+30|{F}: Com vossa licença, podemos levar este boneco?
+31|{A}: Esse, boneco de {c}! Ayla pegar! Tá bom?
+32|MÃE: Pode levar, querida.
+33|MÃE: E nada de confusão, hein!
+35|MÃE: {C}! Você me deixou tão preocupada! Ouvi dizer que iam te executar, querido.
+36|MÃE: Para de me assustar assim!
+37|MÃE: Ora, que bom! Só vejo você com a {L}! Quem é essa sua amiga tão bonita?
+38|{M}: Oi, eu sou a {M}!
+39|MÃE: Hã?! {M}? …? Tenho certeza de que já te vi antes, querida! Mas onde foi mesmo…?
+40|{L}: Oi!
+41|MÃE: {L}! Você anda tão sumida!
+42|{L}: Tenho andado meio ocupada…
+43|MÃE: Não deixe a vida passar, querida! E mande um “oi” pros seus pais!
+44|MÃE: Minha nossa…! {L}, ISSO é uma das suas invenções?
+45|{R}: Saudações. Eu sou {R}. {C} é meu amigo.
+46|MÃE: Ora, que educado! Esquisito, mas bem-comportado! {C}, você podia aprender com ele.
+47|MÃE: Ai, meu Deus…!¶{C}! Quantas vezes já falei pra deixar seus bichos lá fora?!
+48|{F}: S, senhora…!¶Eu NÃO sou um bicho! Embora minha figura seja… estranha, sou um mestre da espada!
+49|MÃE: Ele FALA…! É… eu só pensei, quer dizer…¶Mil desculpas, é, seu Sapo!
+50|{F}: NÃO! Meu nome é…
+51|MÃE: Sim, querido?
+52|{F}: ……¶“Sapo” serve, por enquanto…
+53|MÃE: Nossa! Quem é você?
+54|{A}: Eu {A}.
+55|MÃE: {A}… Uma mocinha não se veste desse jeito, querida!
+56|{A}: Mas {A} gostar…
+57|MÃE: Diga “Sim, senhora”!
+58|{A}: {c} forte…¶Mãe de {c} forte também!
+59|MÃE: V, você é amigo do {C}?
+61|MÃE: Mais um caladão?! Não seja tímido, querido!
+62|MÃE: Que dia lindo! O Black Omen está brilhando no sol!¶Dia perfeito pra lavar roupa!
+63|{M}: Amor… você vai se atrasar pro trabalho!{3:0A}{3:00}
+64|{M}: Eu tinha esquecido como o Sino da Leene é lindo!{3:0C}{3:00}
+65|{M}: {C}! Não dá pra viver às custas do meu pai! Vai arrumar um emprego!{3:10}{3:00}
+66|Mua, ha, ha…§Está pronto! Eu consegui!
+67|{0D} porções de ração de gato.
+68|Difícil acreditar que Guardia já tem 1000 anos, e que nosso Rei é o XXXIII descendente do trono!§Mas como ele governa um reino se não controla nem a própria filha?!
+69|Antigamente havia uma catedral na floresta a oeste.§O que será que aconteceu com ela?
+70|ELAINE: Se ao menos o Fritz voltasse. Eu não pediria mais nada!
+71|ELAINE: Acho que ele se esqueceu de mim.
+72|Às vezes um redemoinho misterioso aparece no mar aqui perto. O que será que causa isso?
+73|São 10G até Porre./Quer embarcar?/{>07}Sim./{>07}Não.
+74|A diária custa 10G./{>07}Quero um quarto./{>07}Não, obrigado.
+75|Já foi à feira?/{>07}Sim./{>07}Não.
+76|Então corre!! Senão vai ter que esperar mil anos pela próxima Feira do Milênio!
+77|Não foi demais?! Gastei todos os meus Pontos de Prata na “Tenda dos Horrores”!
+78|Vai comprar?/{>07}Claro./{>07}Não vou.
+79|Lembra do terremoto de agora há pouco?/{>07}Sim./{>07}Não.
+80|Não? Cabeça de vento, hein? Bom, deixa pra lá.
+81|Tem tido terremoto demais. Tem algo errado… Tomara que o “Grandão” não esteja vindo!
+82|Os soldados dizem que o Chanceler anda esquisito.
+83|Valeu! Vou tocar uma música pra você.
+84|A gente se vê.
+85|Pode entrar! Sem pressa nenhuma…! Prefiro mesmo atender você a ir pra feira…
+86|Por que o guarda do castelo é diferente toda vez que eu vou lá?
+87|Oi!/Conhece a nossa casa?/{>07}Não./{>07}Sim.
+88|Este é o Centro de Ensino do Prefeito. Uma oficina para iniciantes!§Pode levar o que encontrar por aqui!
+89|Espalhados pelo mundo há lugares onde você pode salvar o jogo. Salve sempre que puder, ainda mais em áreas desconhecidas ou perigosas!
+90|Esse aí é só uma réplica. Registre sua jornada quando achar um de verdade!§Há mais deles nas áreas mais arriscadas.§E lembre-se: no Mapa-Múndi você pode salvar em qualquer lugar!
+91|Quer uma aula rápida sobre Armas/e Itens?/{>07}Sim./{>07}Não.
+92|As armas incluem espadas, arcos e pistolas.§Algumas só podem ser usadas por certos membros do grupo.§Há vários tipos de proteção para a cabeça e o corpo.§E há também muitos acessórios com propriedades e efeitos únicos.§Quanto maior seu Poder, mais dano as espadas causam. Arcos e pistolas ficam mais fortes conforme sua Precisão aumenta.
+93|Dá pra andar enquanto lê as mensagens. Mas se for longe demais, você perde o texto!
+94|Use o botão {D6} para mover a janela de Mensagem\Batalha para cima ou para baixo.
+95|Quer um conselho?/{>07}Sim./{>07}Não.
+96|Fale primeiro com o Prefeito.
+97|Certo, vou te ensinar sobre técnicas./Quer aprender?/{>07}Sim./{>07}Não.
+98|É mais ou menos isso. Está mais confiante?
+99|Você tem potencial! Vai aprender várias “Técnicas” conforme avançar!§“Técnicas” são ataques mágicos que também usam suas armas. Você as aprende com disciplina.
+100|Ora, ora! Quanto entusiasmo!/Use isto para começar!§/{>c}Ganhou 300G!
+101|Quer aprender sobre dano em/batalha?/{>07}Sim./{>07}Não.
+102|Conhece os “Shelters”?/São muito úteis!/{>07}Sim./{>07}Não.
+103|Use “Shelters” nos Pontos de Salvamento ou no Mapa-Múndi para recuperar todo o HP e MP.
+104|Alguns monstros têm ataques especiais.
+105|Veneno/{>03}O HP cai aos poucos./{>03}Seus ataques enfraquecem.
+106|Lentidão/{>03}Aumenta o tempo entre os ataques.
+107|Sono/{>03}Baixa a sua guarda./{>03}Uma boa pancada te acorda de novo!
+108|Caos/{>03}Confuso, você ataca os aliados!/{>03}Acaba com qualquer amizade!
+109|Cegueira/{>03}Você não enxerga direito…/{>03}É difícil acertar os inimigos!
+110|Trava/{>03}Não dá pra usar “Técnicas”.
+111|Parada/{>03}Imobiliza você por completo.
+112|Nessas situações sua guarda baixa, e você sofre mais dano.§Use “Heal”, ou espere a batalha acabar para se curar sozinho.
+113|Quer ouvir mais?/{>07}Sim./{>07}Não.
+114|Quando seu HP chega a 0, você cai. Use “Revive” para se levantar, mas se todos caírem, acabou.§Tome cuidado!
+115|Segure L1 e R1 para fugir da batalha! Saiba a hora de correr! Mas é preciso lutar para ficar forte!§Agora, o menu de Equipamento… Os números ao lado da Espada e do Escudo mostram o Ataque e a Defesa.§Quanto maior o número, maior o poder.§“M. Def.” indica sua resistência a ataques mágicos. Se for 10, o dano mágico cai 10%.§Uma estrela ao lado do atributo quer dizer que ele está no máximo.
+116|Hã, ei!
+117|FRITZ: P, Pai!
+118|Trabalhando muito?
+119|FRITZ: Mas é claro! N, não é?
+120|ELAINE: S, sim.
+121|Bom, tudo bem…
+122|{C}… Fico te devendo essa.
+123|FRITZ: Agora, {C}, aos negócios. Por favor, compre o que quiser!
+124|FRITZ: Bem-vindo, {1}!
+125|FRITZ: Obrigado!
+126|Ah! Olá! Em que posso ajudar?
+127|Visite nossa barraca na Praça Leene!
+128|A Elaine está no cais de novo? Esse Fritz! Onde ele se meteu?
+129|FRITZ: Pode entrar!!
+130|FRITZ: {C}!! Te devo uma! Você salvou a minha pele lá atrás.
+131|FRITZ: Cara, eu estava numa enrascada! Saí numa viagem de compras e acabei preso com um bando de ladrões!¶Iam me executar sem julgamento! O que deu neles?
+132|ELAINE: Seremos gratos para sempre! Obrigada, de novo!
+133|FRITZ: Tomara que meu Pai nunca/fique sabendo.§/{>c}Pegou 10 Mid Ethers!
+134|Não tem dinheiro suficiente!
+135|Muito obrigado.
+136|Feira do Milênio? O quê? Ficou maluco?! Que besteira!
+137|“Onde estou?” Você é burro? AQUI é o reino de Guardia! Estamos em guerra com o exército do {G}.
+138|Isso você SABIA, né?/{>07}Claro./{>07}Não.
+139|Então fecha essa matraca!
+140|Que beleza… Era tudo que a gente PRECISAVA: mais forasteiro ignorante por aqui…
+141|O exército do {G} destruiu a Ponte Zenan, então não dá pra chegar no continente do sul.
+142|Que alívio! Finalmente acharam a Rainha Leene perdida nas montanhas!
+143|Ela deve estar feliz de voltar pra casa!
+144|A Rainha passou por maus bocados! Anda falando cada coisa estranha.
+145|Todo mundo ficou preocupado! O Rei surtou quando a Rainha sumiu.§A gente achou que o {G} tinha levado ela. Ainda bem que está a salvo!
+146|TOMA: Você também não é daqui? Sou o Toma, o explorador. Se pagar uma bebida, eu conto uma história.
+147|Que tal?/{>07}Claro./{>07}Não.
+148|TOMA: Valeu! É sobre a Rainha desaparecida.¶Ela sumiu enquanto visitava aquela catedral a oeste, e…¶Como é que é? O QUÊ?! JÁ ACHARAM? Deixa pra lá…
+149|TOMA: Eu tinha certeza de que havia algo estranho naquela catedral…
+150|TOMA: Ah, acha que sou mendigo, é?! Então, cai fora!
+151|TOMA: Que grosseria…
+152|São 10G./Quer se hospedar?/{>07}Sim./{>07}Não.
+153|Bem-vindo!
+154|Feira do Milênio? Aqui? Do que você está FALANDO? Estamos no ano 600, e reina o Rei Guardia XXI.
+155|Estamos em guerra há anos. Quando isso vai acabar?
+156|Sou Banta, o ferreiro. Estou forjando um sino para o Rei dar à sua amada Rainha Leene!
+157|Perdi o rumo quando a Rainha sumiu. Não conseguia mais trabalhar no sino. Mas agora voltou tudo ao normal!
+158|Meu marido quer uma filha que seja tão inteligente quanto bonita.
+159|Eu estava quase terminando o sino quando o exército do {G} feriu nosso Rei. Perdi a vontade de trabalhar.
+160|Espero que este sino traga um novo mundo de paz.
+161|Se não vai comprar, circulando! O que vai querer?
+162|Valeu. Até mais.
+163|Vai enfrentar o exército do {G}? Que maravilha! Mas lembre-se de equipar as armas que comprar!
+164|{M}: Como a gente volta pra casa?
+165|{L}: Vossa Alteza, digo, Princesa… nós…
+166|{M}: Por favor, me chama de {M}!
+167|{L}: Então tá, {M}… Observe!
+168|{M}: Uau!
+169|{M}: {L}! Você é incrível!
+170|{L}: Pois é, sou mesmo!
+171|{L}: Ah, é… quer dizer…
+172|{M}: Chega de falsa modéstia! Você tem um dom! Eu trocaria meu sangue real pela sua genialidade na hora!
+173|{L}: Bom, já que você insiste…
+174|{L}: Enfim, eu chamo essa coisa de “Portal”.
+175|É uma passagem que leva ao mesmo lugar, só que em outra época.
+176|Portais são muito instáveis, então usei o princípio do meu Telepod…
+177|{L}: …para criar uma “Chave do Portal”. Agora podemos usá-los à vontade.
+178|{M}: Mas por que esse Portal apareceu do nada?
+179|{L}: Ou o Telepod teve algo a ver com isso, ou… outra coisa criou ele.
+180|{M}: Isso está ficando esquisito. Vamos pelo menos voltar pro nosso tempo!
+181|{L}: Certo! Você vem, {C}?
+182|É verdade? Ouvi que o exército do {G} tomou a ponte!
+183|Dizem que o Rei foi ferido! Será que é o fim?
+184|Não, o Herói apareceu! Ele vai nos salvar!
+185|Já soube?! O lendário Herói apareceu!§Ele foi ver o Rei. Agora o exército do {G} não tem chance!
+186|Usando a “Medalha do Herói”, o escolhido apareceu! Estamos salvos!
+187|Ouvi que o exército do {G} está na ponte. Agora estamos perdidos!
+188|{F}: Despertai, {C}!
+189|Uma sidra, por favor!
+190|O Herói nos trouxe a paz, e entreguei o sino ao Rei. O que mais podemos querer?§Viva Guardia!!! Um brinde à nossa terra!
+191|Agora teremos paz e prosperidade.
+192|Uhuuuu!! Alguém me SEGURA!!! Viva o Herói e viva Guardia!
+193|Construíram uma praça para celebrar a paz.
+194|E deram a ela o nome da Rainha Leene.
+195|Que ocasião feliz! Vamos festejar!
+196|Daqui pra frente, só paz!
+197|Meu sonho se realizou. A paz é nossa!
+199|{M}: Hmm…¶Ah…¶{C}…¶{c}…!
+200|{L}: Espera, {C}!¶{c}…!
+201|{R}: É perigoso demais, {C}.¶{c}!
+202|{F}: N… nãããão!¶{C}… {c}…!
+203|{A}: {c}! Nãããão!!!¶{c}!
+207|{F}: Hã…?
+209|Algo reage ao pingente./Pegar o item de dentro?/{>07}Sim./{>07}Não.
+210|Esta caixa está na família há gerações. Se conseguir abrir, pode ficar com o que tem dentro.
+211|/{>c}O Blue Vest ganhou poder!§/{>c}Achou o Blue Mail!
+212|/{>c}Achou um Blue Vest!
+213|/{>c}Selado por uma força misteriosa…
+215|SOLDADO: Hora de levantar e brilhar! Temos uma surpresinha pra você!{3:0B}{3:00}
+216|SOLDADO: O adiamento da sua execução foi cancelado. Agora vamos cumprir a sentença.{3:0B}{3:00}
+217|Parado aí!
+218|ROBÔS: Ei, é…!
+219|ROBÔS: …O CARA!
+220|O CARA: Pô, valeu pela apresentação, boneca!
+221|O CARA: Vocês, zé-manés, podem me chamar de Johnny.¶Agora escuta. Um trecho da velha estrada corta estas ruínas. Acha que me vence numa corrida de moto?
+222|JOHNNY: Usa essa “Jet Bike” e… não vai amarelar, boneca!
+223|ROBÔ: O Cara anda igual montanha-russa!
+224|ROBÔ: Ganhar deixa o cabelo do Johnny assim.
+225|ROBÔ: Você não presta!
+226|ROBÔ: Desiste! Vai pra casa!
+227|ROBÔ: J… Johnny perdeu!
+228|ROBÔ: Ei, até que você é bom!
+229|JOHNNY: …/Sabe pilotar?/{>07}Sim./{>07}Não.
+230|JOHNNY: Quer umas dicas?/{>07}Sim./{>07}Não.
+231|JOHNNY: Então escuta. O acelerador é automático, só tem uma velocidade… RÁPIDO!¶Use o controle pra guiar. Aperte o botão {D5} pra dar um Turbo.¶Você tem 3, mas leva um tempinho pra recarregar entre um e outro!¶Veja sua posição embaixo da tela. Agora mostra do que é capaz, boneca!
+232|JOHNNY: VOCÊ me venceu? Não entendo! Pode me desafiar quando quiser. Vamos cortar o vento, boneca!
+233|JOHNNY: Minha avó corre mais que isso! Sobe de novo, se acha que aguenta, boneca.
+234|JOHNNY: Cadê o cabeça de espinho? Só corro com ele.
+235|JOHNNY: Ha! Que perdedores! Até dá pra atravessar a pé, mas ali é a cidade dos monstros!¶Corre de novo, se acha que aguenta, mané.
+236|JOHNNY: Ei! Que aparelho maneiro você tem aí! Pergunte ao Rx-xR como usar.
+237|RX-XR: Saudações, formas de vida! Sou Rx-xR, o Guardião dos Registros. Vou gravar seus 3 melhores tempos.¶Há dois modos de correr contra o Johnny. Qual prefere?
+238|RX-XR: Um novo Recorde!! Impressionante!
+240|RX-XR: Inacreditável! Você passou da barreira dos 1500 pontos!! Isto é pra você!
+241|/{>c}Pegou um PowerTab!
+242|RX-XR: Incrível! Leve isto!
+243|/{>c}Recebeu um Full Tonic!
+244|/{>c}Recebeu um Ether!
+245|/{>c}Recebeu um Mid Ether!
+246|RX-XR: 777 da sorte!/Você merece um bônus BEM grande!§/{>c}Uau!!/{>c}Pegou 10 Mid Ethers!!!
+247|RX-XR: Pela sucuri! Você passou dos 2000 pontos! Leve estes!
+248|/{>c}Recebeu 5 Ethers!
+249|RX-XR: Lindo! Mais de 1300 pontos!/Toma uns desses aqui!§/{>c}Recebeu 5 Mid Tonics.
+250|{M}: O, o que é isso?
+251|{L}: Está em mau estado… …mas parece ser um robô humanoide! Incrível!
+252|{L}: … Acho que consigo consertar.
+253|{M}: O quê?! Ele pode nos atacar!
+254|{L}: Vou garantir que não ataque. Máquinas não são capazes de maldade…
+255|…São os humanos que as deixam assim.
+256|{M}: {L}, você… tem pena delas, não é?
+257|{L}: Agora me deixa trabalhar, tá?
+258|{L}: Pronto, é isso!¶Agora vou dar uma carga nele!
+259|ROBÔ: ……
+260|{M}: Bom dia!
+261|ROBÔ: Bo……¶Bom dia, mestra. Qual é a sua ordem?
+262|{M}: Não sou sua “mestra”. Eu sou a {M}!
+263|…e este é o {C}…
+264|…e foi a {L} aqui que te consertou!
+265|ROBÔ: Entendido. A senhora {L} me consertou.
+266|{L}: Só {L} já está bom.
+267|ROBÔ: Impossível. Seria falta de educação.
+268|{L}: Olha, eu odeio títulos formais! Você também, né, {M}?
+269|{M}: Odeio!
+270|ROBÔ: Compreendo, {L}.
+271|{L}: Muito bem! E qual é o seu nome?
+272|ROBÔ: Nome? Ah, meu número de série. É R-66Y.
+273|{L}: R-66Y? Maneiro!
+274|{M}: Não! Isso não serve!
+275|{M}: Vem, {C}, vamos dar um nome melhor pra ele!
+276|{M}: {R}… {R}… perfeito!
+277|{M}: Seu novo nome é {R}, tá bom?
+278|ROBÔ: Eu sou… {R}. Dados armazenados.
+279|{L}: Ei, {R}, por que não tem ninguém aqui?
+280|{R}: ……¶O que… O que aconteceu aqui?
+281|{R}: HAVIA muitos humanos e outros iguais a mim neste domo.
+282|{L}: Acho que algo terrível aconteceu aqui…
+283|{R}: ……¶Parece que sim…
+284|{R}: Mas como foi que vocês sobreviveram?
+285|{L}: Nós viemos do ano 1000 por uma dobra no tempo.
+286|{M}: Explorando o Domo Arris, descobrimos que havia um Portal aqui.
+287|{L}: Achamos você quando procurávamos o Portal!
+288|{M}: Mas a porta das salas internas está trancada, então demos azar…
+289|{R}: Está sem energia.
+290|{R}: Se formos à fábrica ao norte, posso passar pela segurança e ativar o gerador deste domo.
+291|{M}: Você faria isso por nós?
+292|{R}: Vocês me consertaram. Agora é minha vez de ajudar.¶Mas o gerador não funciona por muito tempo. Alguém precisa ficar aqui para abrir a porta enquanto houver energia.
+293|{L}: Então a {M} ou eu ficamos.
+294|Quem vai ficar?/{>07}{M}/{>07}{L}
+295|{M}: Tá bom. Toma cuidado, {C}!
+296|{L}: Certo! Eu cuido das coisas por aqui!
+297|{M}: Oi! Que TÉDIO aqui./Posso ir no lugar da {L}?/{>07}Sim./{>07}Não.
+298|{L}: Pelo visto precisam do/meu gênio, afinal!/{>07}Sim./{>07}Não.
+299|{M}: Tá, eu espero aqui.
+300|{L}: Ah, tudo bem…
+301|{M}: A porta não se mexe.
+302|{R}: P… pode me c… consertar?
+303|{L}: Shh, não fala.
+304|{R}: Vocês… estão tentando salvar nosso mundo?
+305|{L}: Não sei até onde vamos chegar, mas o plano é esse.
+306|Mas e você, {R}? O que vai fazer depois de consertado?
+307|{R}: O que eu… vou fazer?
+308|{L}: É. Quer dizer, que planos você tem pro futuro?
+309|{R}: {L}, ninguém nunca me perguntou isso antes!
+310|{R}: Bom dia.
+311|{M}: {R}! Você está bem!!
+312|{M}: {L}, você é incrível!
+313|{L}: Espero nunca ter que fazer isso de novo…
+314|{R}: {L}, eu me decidi. Quero ir com vocês…
+315|{M}: Como?
+316|{R}: Não me resta mais nada aqui. Juntos, talvez possamos dar uma chance a este nosso planeta.
+317|{L}: Então vamos! O Portal é logo ali!!
+318|{L}: Segurem as calças!
+319|Usar o Enertron?/{>07}Sim./{>07}Não.
+320|/{>c}HP\MP restaurados!
+321|/{>c}Mas a fome continua!
+322|RX-XR: Mudar o modo de corrida?/{>07}Sim./{>07}Não.
+323|RX-XR: Pode me desligar! Você passou de 2300 pontos. Isso merece um prêmio!
+324|Aêêê!!! 5 Full Ethers!!!
+325|Qual você prefere?/{>07}Modo 1{>03}com Turbo./{>07}Modo 2{>03}sem Turbo./{>07}L1 e R1 mudam a câmera.
+326|{>07}Modo 1{>03}com Turbo./{>07}Modo 2{>03}sem Turbo./{>07}L1 e R1 mudam a câmera.
+328|{M}: O… o que é aquilo?
+329|{L}: São todos verdes e escamosos!
+330|{R}: Metade humanos, metade dinossauros… Uma forma de vida improvável.
+331|{M}: O que a gente faz, {C}?!
+332|{L}: Eles são muitos!
+333|{M}: Nossa! Ela é durona!
+334|{L}: Quem É essa mulher?!
+335|{R}: A capacidade de luta dela supera muito a dos humanos!
+336|{M}: Oh, não… estão vindo pra cá!
+337|{R}: Agora estão atrás de nós!
+338|{M}: O… o que você quer?
+339|{L}: Mas que…!
+340|{R}: Não a irritem. Ela está um tanto agitada.
+341|{M}: Ai!
+342|{L}: Não queremos briga!
+344|{R}: A capacidade de… expressão dela também é superior.
+345|Mulher: Você forte. Que nome?¶{c}, é? Nome bom. Eu? Eu…
+346|{A}: Eu {A}. {A} gostar gente forte. Então {A} gostar {c}!
+347|{M}: Sai de perto dela, {C}!
+348|{L}: Acho que ela gostou de você, {C}…
+349|{A}: Você forte também. {A} respeitar gente forte. Homem e mulher.
+350|{M}: Ai, ai…
+351|{L}: De onde saiu essa aí?
+352|{R}: S, sim?
+353|{A}: Você diferente, mas forte também.
+354|{R}: É porque sou um robô.
+355|{A}: “Rubô?” Que isso? {A} não saber.
+356|{R}: É uma máquina que parece um homem.
+357|{A}: O que dizer?! Não falar bobagem, ou cabeça de {A} explodir!
+358|{A}: {c}, vir de onde?
+359|{M}: Ah, como a gente explica?
+360|{R}: Está além da compreensão dela.
+361|{L}: Viemos de muito depois de depois de amanhã.
+362|{M}: Viemos de muitos dias depois de amanhã.
+363|{A}: Ha ha, vocês engraçado. {A} gostar gente engraçada.
+364|{L}: Não adianta…
+365|{A}: Vir pra vila! Conversar e comer. Dançar! Comer! Festa!!
+366|{M}: Obrigada, mas não podemos. Estamos procurando uma Pedra dos Sonhos.
+367|{L}: Adoraríamos, mas agora temos que procurar a Pedra dos Sonhos.
+368|{A}: Pedra? Muita pedra! Aqui, ali, na vila. Levar muita.
+369|{c} vir, Vila Ioka por aqui.
+370|{A}: {c} muito lento!
+371|Pular?/{>07}Sim./{>07}Não.
+372|Cabana da chefe, norte da vila.
+373|Você usar pele esquisita.
+374|Você um dos Reptites? Eu bater em você!
+375|Reptites ter escama, sangue frio. Difícil vencer.
+376|Querer ver pedra vermelha bonita? Chefe ter.
+377|Você vir da montanha? Muita coisa estranha acontecer lá. Por isso chamar Montanha Mística.
+378|Achar bebê Kino chorando na montanha também. Chefe criar Kino. Agora, braço direito da chefe.
+379|Nós lutar com Reptites. Clã Laruba não lutar com Reptites.
+380|Clã Laruba se esconder na mata do norte. Sempre esconder, fugir de Reptites. Fracos!
+381|Beber Água Doce?/Ficar forte quando beber./{>07}Sim./{>07}Não.
+382|Descansar?/{>07}Sim./{>07}Não.
+383|KINO: Você de onde? Por que aqui?¶Kino não gostar de você!
+384|Você estranho! Ter coisa boa? Chefe não deixar, não poder trocar!
+385|Bem-vindo. O que ter?
+386|/{>c}Transformar!
+387|Esta casa de troca. Muita coisa pra trocar.
+388|{A}: Todos ouvir! Amigos novos aqui!
+389|Homem forte. {c}!
+390|Amigos de {c}. {2}, {3}!
+391|Todos: Ungaaaa!
+392|{A}: Agora, dançar!
+393|Uga, bunga{D1} Munga, mipo{D1} Dançar com o povo do vento {D1}{D1}
+394|Uga, bunga{D1} Munga, mipo{D1} Dançar com o povo do monte {D1}
+395|Uga, bunga{D1} Munga, munga {D1} Cantar, dançar, noite longa {D1}
+396|{A}: {c}, comer, cantar, dançar!
+397|{M}: Vem, {C}, vamos festejar!
+398|{L}: Já que insistem tanto!
+399|{R}: Não é hora de comemorar!
+400|{M}: Que fantástico!
+401|{M}: Também quero dançar!
+402|{M}: Que demais!/Vem, {C}. Vamos dançar!/{>07}Claro./{>07}Não.
+403|{L}: Hmmm./{C}, você tem que provar isso!/{>07}Manda ver!/{>07}Não, obrigado.
+404|{L}: Você é homem ou é um rato?! Engole tudo de uma vez!
+405|{L}: Buurp!
+406|{L}: Ei! Você não é um frouxo, é?!/Vai, come tudo!/{>07}Tá./{>07}Não.
+407|{R}: Que substância desagradável. E quantos insetos!
+408|KINO: Vocês, forasteiros… Mas {A} dar festa. Por quê?
+409|{A}: {c} provar?! Sopa especial de porco jurássico! Coisa boa!!
+410|{A}: {A} lutar com Reptites. Líder deles, Azala. Muito esperto.
+411|{A}: Todos da Vila Ioka lutar. Quem não lutar, ir pra Vila Laruba. Não saber onde fica. Sempre escondida.
+412|Azala querer destruir Ioka E Laruba.
+413|Mas {A} não perder. Só desistir quando {A} morrer!
+414|{A}: Chega.
+415|Hoje conhecer {c}. Dia bom! Comer, festa, cantar, dançar!
+416|{A}: {c}, procurar pedra vermelha?
+417|Pedra vermelha, rara, sinal de poder. {A} mais forte da Vila Ioka. Então pedra de {A}!¶Se querer, desafiar {A}! Se ganhar, {A} dar pra você.
+418|{A}: Desafiar {A}?/{>07}Sim./{>07}Não.
+419|{A}: {c} com medo?! {c} forte. {A} forte! Lutar!
+420|{A}: Trazer muita sopa!
+421|{A}: Agora festa, então comer! {c} e {A} fazer corrida de sopa!
+422|{A}: Começar. Apertar botão {D4} muitas vezes!
+424|{A}: O quê?!/{c} desistir?/{>07}Sim./{>07}De jeito nenhum!
+425|{A}: {c} comer mais? {A} não poder…
+426|{A}: Já parar? Você forte, mas não comer muito.
+427|{A}: Chega, {c}. Você ganhar, eu dar pedra!
+428|{A}: {c} comer muito. Comer última tigela pra saúde!
+429|{A}: Tá, comer.
+430|{A}: Talvez comer demais!
+431|Música boa! Nós passar pra muitas gerações…!
+433|{L}: Gyah ha ha!
+434|{M}: Bom dia, {C}! Foi divertido ontem à noite, né?!
+435|{L}: Ufa…¶O quê? Mentira! Fui uma perfeita dama ontem à noite! Mas por que a minha barriga dói tanto…?
+436|{R}: B… bom dia. Aquela sopa parece afetar os humanos.
+437|{M}: Q… quem fez essas pegadas?!
+438|{L}: Ei! Quem fez essas pegadas?!
+439|{M}: S, sumiu!
+440|{L}: Sumiu!
+441|{M}: Ah, não! A Chave do Portal sumiu!
+442|{L}: Levaram a Chave do Portal!
+443|{L}: Essas pegadas são do ladrão!
+444|{R}: Quem deixou estas pegadas levou a Chave do Portal!
+445|{L}: Sem ela, estamos presos aqui pra sempre!
+446|{R}: É arriscado demais usar o Portal sem ela.
+447|{M}: {C}! Vamos procurar a {A}!
+448|{L}: Isso não tem graça! Vamos falar com a {A}!
+449|{A}: Ronc… zzzz… zzzz…
+450|{A}: Hã… {c}, já acordar? Uaaah…
+451|{A}: Muita sopa! Dormir feito pedra. Burrp…
+452|{L}: Desculpa te acordar, mas fomos roubados!
+453|{M}: A gente deixaria você dormir, mas roubaram uma coisa valiosa.
+454|{A}: O, o quê? Dever ser Reptites!
+455|{A}: {c} vir com {A}! Acertar contas com Reptites!
+456|{A}: Quem mais vir?
+457|{A}: Alguém da vila ver. Ir perguntar. {c} vir!
+458|Onde Kino? Sumido manhã toda.
+459|Eu ver Reptites. Vir do Ponto de Encontro. Ir pro sul, Labirinto da Floresta.
+460|Labirinto da Floresta, lugar assustador. Muito monstro, muito caminho pra se perder. Chefe! Cuidado.
+461|Reptites forte. Chefe, levar isto.
+462|Eles deixar pegada quando correr. Seguir pegada, achar toca!
+463|Você corajoso!
+464|Chefe forte! Você forte também!
+465|Reptites não aparecer mais aqui.
+466|{A}: Bom, {c} vir. Logo noite, e festa pronta. Vir, {c}!
+467|Ainda não pronto. Esperar.
+468|Pra onde Azala correr?
+469|Admirar {c}! Forte!
+470|O que é isto?! Aqueles macacos criariam algo TÃO avançado?
+472|AZALA: Ah, os macacos chegaram! Hmm. Vocês não se parecem com {A}…¶Digam-me já o que é isto!
+473|Contar a Azala sobre a chave?/{>07}Sim./{>07}Não.
+474|AZALA: Mentirosos! Ninguém falaria tão fácil. Isto deve soltar suas línguas.
+475|AZALA: Acho que precisam de um pouco de… incentivo.
+476|AZALA: Venha, Nizbel!
+477|AZALA: O… os macacos venceram Nizbel!
+478|{A}: Devolver coisa pra {c}. AGORA!
+479|AZALA: Mas lembrem-se: NÓS, Reptites, vamos dominar o mundo!
+480|AZALA: Seus dias estão contados!
+481|{M}: A Chave do Portal está inteira?
+482|{L}: A Chave do Portal está inteira?
+483|{L}: Sem problema!
+484|{R}: Não detecto nenhum dano.
+485|{M}: Ainda bem! Parece que está tudo certo.
+486|{A}: Eu lutar quando querer, Azala! {A} não perder!
+488|{A}: Ir embora, {c}? {A} ficar sem graça!
+489|{M}: Nunca vou esquecer você! Obrigada!
+490|{L}: Obrigada, {A}. Aprendi muito com você.
+491|KINO: Desculpa, {c}. Agora eu tentar ser forte. Igual {c}!
+492|{A}: Voltar, {c}! Festa! Comer! Dançar! Lutar! Alegria!
+493|{A}: Voltar, {c}! {2} e {3} também!
+494|Aperte LRXYB pra dançar!! Aperte A pra parar.
+495|“Fang”, “Petal”, “Horn”, “Feather”… Trazer 3 de cada de 2 tipos, eu dar 1 arma ou 1 item! O que me dar?
+496|{>07}Petal  {0D} cada/{>07}Fang  {0D} cada/{>07}Horn  {0D} cada/{>07}Feather {0D} cada
+497|Que mais?
+498|Igual, não valer! Escolher 2 diferentes!
+499|Não ter nada, então não trocar!
+500|“Fang”, “Petal”, “Horn”, “Feather”… Dar 3 de cada de 2 tipos, eu dar 1 arma ou 1 item!
+501|Ainda querer trocar?/{>07}Sim./{>07}Não.
+502|Trocar por “Ruby Gun”?/{>07}Sim./{>07}Não.
+503|/{>c}Pegou uma Ruby Gun!
+504|Trocar por Sage Bow?/{>07}Sim./{>07}Não.
+505|/{>c}Pegou um Sage Bow!
+506|Trocar por “Stone Arm”?/{>07}Sim./{>07}Não.
+507|/{>c}Pegou um Stone Arm!
+508|Trocar por “Flint Edge”?/{>07}Sim./{>07}Não.
+509|/{>c}Pegou uma Flint Edge!
+510|Trocar por “Ruby Vest”?/{>07}Sim./{>07}Não.
+511|/{>c}Pegou uma Ruby Vest!
+512|Trocar por “Rock Helm”?/{>07}Sim./{>07}Não.
+513|/{>c}Pegou um Rock Helm!
+514|Trocar por “Aeon Blade”?/{>07}Sim./{>07}Não.
+515|/{>c}Pegou uma Aeon Blade!
+516|Trocar por “Magma Hand”?/{>07}Sim./{>07}Não.
+517|/{>c}Pegou uma Magma Hand!
+518|Trocar por “Dream Bow”?/{>07}Sim./{>07}Não.
+519|/{>c}Pegou um Dream Bow!
+520|Trocar por “Dream Gun”?/{>07}Sim./{>07}Não.
+521|/{>c}Pegou uma Dream Gun!
+522|Trocar pedra brilhante?!
+523|/{>c}Pegou um Tonic.
+524|Fazer armadura com muito rubi. Trocar por 10 de cada: “Petal”, “Fang”, “Horn” e “Feather”.
+525|Querer trocar?/{>07}Sim./{>07}Não.
+526|Querer mais?/{>07}Sim./{>07}Não.
+527|/{>c}Pegou uma Ruby Armor!
+528|{A}: {c} acordar?!
+531|{R}: Srta. {A}! O que significa que estamos…
+532|{A}: {A} ter sonho estranho. Ir pra Montanha Mística. Todos caídos lá, feridos.¶Eu carregar pra cabana.
+534|{A}: Sapo gostoso! Pra {A} comer?
+535|{F}: N, nem pensar, moça! A propósito, onde está aquele de cabelo azul?
+536|{A}: Só achar vocês lá. Cabelo azul mais gostoso?
+537|{F}: Nós o perdemos…
+538|{A}: Lavos? Não preocupar agora. Descansar. Muito ferido.
+539|{M}: Mas se não foi o {G} que criou Lavos, de onde… ele… veio?
+540|{R}: Se {G} não criou Lavos, então em que época ele… nasceu?
+541|{L}: O {G} disse que Lavos nasceu num passado distante…
+542|KINO: {c}, bem agora? {A} ocupada, procurar Vila Laruba.¶Lutar com Reptites juntos. Destruir Reptites ou nós não sobreviver.
+544|KINO: O que foi? Quieto! {c} descansar.
+545|Mata do norte pegar fogo!!!
+546|Chefe procurar Vila Laruba na mata do norte!! Chefe bem?
+547|Estrela vermelha no céu. Ver até de dia!
+548|Estrela vermelha crescer! Sinal ruim…
+549|Ver Reptites seguir chefe! Ir pra mata do norte!
+550|Ouvir grito estranho no campo de lava a leste. Nunca ouvir antes.
+551|Coisa estranha aparecer no campo de lava. Dever ser Azala! Mas Dactyl voar pra qualquer lugar.
+552|Trocador ter arma nova! Ir ver.
+553|Clã Laruba chamar Dactyl. Voar no céu! Nós não saber chamar, não voar.
+554|Achar “Petal”, “Fang”, “Horn” e “Feather” no campo de caça!§Quando chover, monstro raro aparecer!
+555|Mais forte virar chefe. Homem, mulher, criança, não importar. Chefe de Ioka, muito músculo!
+556|/{>c}Recuperou HP\MP!
+557|Trovão atordoar todo dinossauro! Você saber?
+558|Querer saber dos itens?/{>07}Sim./{>07}Não.
+559|“Petal” e “Fang” {D2} Ruby Gun/“Petal” e “Horn” {D2} Sage Bow/“Petal” e “Feather” {D2} Stone Arm§“Fang” e “Horn” {D2} Flint Edge/“Fang” e “Feather” {D2} Ruby Vest/“Horn” e “Feather” {D2} Rock Helm§Contar coisa boa. “Ruby Vest” forte contra fogo. Não esquentar quando usar.
+560|“Petal” e “Fang” {D2} Dream Gun/“Petal” e “Horn” {D2} Dream Bow/“Petal” e “Feather” {D2} Magma Hand§“Fang” e “Horn” {D2} Aeon Blade/“Fang” e “Feather” {D2} Ruby Vest/“Horn” e “Feather” {D2} Rock Helm§Contar coisa boa.§“Ruby Vest” forte contra fogo. Não queimar quando usar!
+561|Reptites acabar! Feliz, feliz!
+562|Todos aliviados. Paz boa. Todos felizes.
+563|Estrela vermelha cair… mau sinal. Mas Reptites acabar! Feliz!
+564|Estrela vermelha! Eu ver! Fogo grande onde Lavos cair. Eu medo!
+565|Acabar Reptites! Feliz, feliz, alegria.
+566|Reptites acabar!
+567|Viva chefe forte, e {c}!
+568|KINO: Vocês bom! Sem pressa, descansar.
+569|KINO: {A}!! {A} bem? Kino bem!
+570|KINO: Lavos cair. Reptites acabar. Bom! Mas ficar frio agora. Caça ruim…
+571|Mas Kino não desistir! {A} não preocupar, deixar com Kino!
+572|{A} deixar chefia. Kino agora chefe.
+573|Fogo claro, Lavos, cair. Ficar frio agora.
+574|Brr! Frio!
+575|Menos monstro, agora frio. Menos bicho também.
+576|Acabar Água Doce. Nunca acontecer antes.
+577|Achar pedra estranha! Mas sentir nojo quando tocar, então jogar fora.
+578|Gratos a Ioka. Quando vila queimar, eles acolher nós.
+579|Muita nuvem no céu. Não dar pra ver sol.
+580|Eu espiar loja do trocador. Item novo lá!
+581|Coisa branca e fria cair do céu. Que isso?
+587|{L}: Você não pode estar falando sério em ir só!
+588|{M}: Nem PENSE em deixar a gente pra trás!
+589|{F}: Ides sozinha?¶Não conheço vossa missão, mas quem é camarada de {C} é meu também.¶Não permitirei que encontreis vosso fim sozinha.
+590|{A}: Não! Covil Tyrano perigoso! Talvez todos morrer!
+591|{L}: Olha, a gente te deve uma!
+592|{L}: Né, {C}?
+593|{M}: Não vamos deixar você ir sozinha! {A}, você nos salvou. Agora é a nossa vez!
+594|{M}: Né, {C}?
+595|{F}: Desejais perecer? Recuso-me a assistir a mais uma morte!
+596|{F}: Prossigamos, {C}.
+597|{A}: {A} ter amigos fortes!
+598|{L}: Vamos todos pro Covil Tyrano!
+599|{M}: {A}, vamos! Próxima parada, Covil Tyrano!
+600|{R}: Prossigamos para o Covil Tyrano!
+601|MASA: A antiga Pedra Vermelha atravessou as eras. Dela foram feitos um pingente mágico e uma faca.¶Nós somos os sonhos de Melchior, selados dentro da faca…
+602|MASA: Agora corram, se querem enfrentar a Rainha. Contamos com vocês!
+603|ANCIÃO: Ah! Vocês acordaram!
+609|ANCIÃO: Vocês estavam delirando.
+610|{M}: {C}!!! Cadê o {C}?
+611|{L}: {C}!! Cadê o {C}?
+612| {R}: {C}!! Onde está {C}?
+613|{F}: {C}! O que fizestes com {C}?
+614|{A}: {c}! Onde {c}?!
+615|ANCIÃO: Não encontramos mais ninguém…
+616|{M}: Então não foi um sonho.
+617|{L}: Então não foi um sonho…
+618|{R}: Eu esperava que fosse um erro de memória…
+619|{F}: Primeiro Cyrus, e agora {C}…
+620|{A}: Não! Não verdade! {c} forte! {c} não morrer!
+621|{L}: Onde estamos? É a Vila dos Terrenos?
+622|{R}: Esta é a Vila dos Terrenos?
+623|{F}: Seria esta a Vila dos Terrenos?
+624|{A}: Onde aqui? Aqui Vila dos Terrenos?
+625|ANCIÃO: Esta ilha foi o único refúgio que restou depois do desastre no Palácio do Oceano.
+626|{L}: Que tristeza. Nenhuma época está a salvo, e não há muito futuro pra esperar.
+627|{R}: Nós falhamos… Esta era também caiu em ruínas.
+628|{F}: É uma lástima…
+629|{A}: Pássaro de metal? Lugar que flutuar no céu? Tudo acabar?
+630|{L}: Melchior! Cadê o Melchior?
+631|{R}: O senhor Melchior está aqui?
+632|{F}: Onde está o velho Melchior?
+633|{A}: Melchior! Onde Melchior!?
+634|ANCIÃO: Na hora do desastre, surgiu um portal negro e sinistro. Melchior tentou salvar Janus, mas também foi arrastado para dentro.
+635|{L}: Um “portal negro”?¶UM PORTAL!!!
+636|{R}: Um “portal negro”?¶Sem dúvida, um Portal feito por Lavos!
+637|{F}: Um “portal negro”?¶UM PORTAL!!!
+638|{A}: Um “portal negro”? Igual o que nós passar?
+639|{L}: … E a Schala?
+640|{R}: E a senhorita Schala?
+641|{F}: Aquela donzela, Schala… Que fim levou?
+642|{A}: Onde Schala? O que acontecer?
+643|ANCIÃO: Não sei. Ninguém a viu desde então.
+644|{L}: {E}! O que aconteceu com ela?
+645|{R}: {E}! Está intacta?
+646|{F}: {E}! Que destino teve?
+647|{A}: Onde {E}? {E} viva?
+648|ANCIÃO: Sua nave é bem resistente e está a salvo. É quase como se tivesse seguido vocês até aqui…
+654|{L}: Se a {E} está inteira, algo me diz que o {C} também está!!!
+655|{R}: Acalme-se, por favor. Isso não é do seu feitio.
+656|{F}: Perdestes vosso amigo diante dos olhos. Não há palavras que vos consolem…
+657|{A}: {M} chorar, deixar {c} triste. {A} não chorar!
+659|ANCIÃO: Ah, isto deve ser seu.
+660|{M}: Meu… pingente. O que o {C} guardou pra mim.
+661|{L}: O pingente da {M}… …o que o {C} guardou pra ela.
+662|{R}: O pingente do bolso de {C}. É da {M}, não é?
+663|{F}: É o pingente que {C} guardava.
+664|{A}: Olha! Pingente que {C} ter!
+665|ANCIÃO: Mocinha, achei no seu ombro, quase como se estivesse protegendo você.
+666|ANCIÃO: Estava ao seu lado, como um guardião…
+671|ANCIÃO: Descansem o tempo que precisarem. Estarei no salão.
+672|Comprar?
+673|Alguns “Iluminados” sobreviveram. Mas já não há diferença entre “Iluminados” e “Terrenos”.
+674|Como vou sobreviver nesta terra sem a minha magia?
+675|Ninguém precisa de magia pra sobreviver. Além disso, você não está só!
+676|É preciso viver o hoje!

@@ -33,6 +33,8 @@ def main():
             if not (os.path.isfile(dst) and open(dst, "rb").read() == p): open(dst, "wb").write(p)
             bruto += len(d); final += len(p)
     print(f"[ROMFS] dados do jogo: {bruto / 1048576:.2f} MiB -> {final / 1048576:.2f} MiB")
+    if a.out.rstrip("/") == "build/fs2":   # textos em portugues (lang/ptbr)
+        for t in ("traduz.py", "traduz_mod.py", "traduz_fix.py"): subprocess.run([sys.executable, os.path.join(AQUI, t)], check=True)
     if not a.sem_video: subprocess.run([sys.executable, os.path.join(AQUI, "convert_fmv.py"), "--extracted", a.extracted, "--out", os.path.join(a.out, "movie")], check=True)
 
 if __name__ == "__main__": main()

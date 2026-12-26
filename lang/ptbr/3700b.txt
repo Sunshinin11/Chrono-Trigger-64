@@ -1,0 +1,198 @@
+677|Você tem toda razão! Estamos vivos, e sempre há esperança.
+678|Um estranho procurando alguém passou por aqui depois que vocês saíram.
+679|Não pode ser! É o Palácio do Oceano!?
+680|Tudo e todos afundaram até o fundo.
+681|Puxa, ver vocês alegrou o meu dia!
+682|Mas que coisa é aquela?
+683|O mar de nuvens se abriu e a nevasca finalmente passou. Será que o longo inverno acabou?
+684|Vi uma pessoa suspeita ao norte, no cabo.
+685|Não me diga que vai acontecer mais alguma coisa!
+686|Ficamos dependentes demais de uma força perigosa.
+687|Ninguém nunca tinha visto a pessoa que veio procurar vocês. Será um amigo seu?
+688|Uma Pedra da Lua deixada no sol por milênios vira uma Pedra do Sol! O Santuário do Sol de Zeal tinha uma!§São precisas pedras muito antigas para gerar poder que preste.
+689|Sinto uma magia forte, como a de Lavos, vindo daquela nave.
+690|Zzz…
+691|Viva! Viva!
+692|Que nave enorme!
+693|Ei, moço, esse gato é seu?
+694|Deve ter chorado até dormir. Deixe ele quieto.
+695|Que bom ver todos vocês recuperados!
+696|Nunca vi nada tão sinistro.
+697|ANCIÃO: Descansaram bem?
+698|ANCIÃO: Estamos nos recuperando aos poucos. Temos que começar do zero.
+699|O que aconteceu?
+700|Isso! Justiça! Dalton teve o que merecia!
+701|ANCIÃO: Uau! Aquela nave voa!
+702|SOLDADO: Curvem-se e prestem homenagem ao nosso novo soberano, o Rei Dalton!
+703|DALTON: Vocês aí! Qual é o problema?! Têm sorte de estarem vivos!
+704|DALTON: A velha bruxa e os Gurus irritantes já eram. Agora Zeal se chama Reino de Dalton!
+705|DALTON: VOCÊS! Estão vivos!? Ah! Aquele veículo lá fora deve ser de vocês!¶É igualzinho ao que Belthasar estava construindo…
+706|DALTON: Decidi que vocês não merecem um brinquedo tão esplêndido! De agora em diante será a minha carruagem!
+707|{M}: Ei, você não pode fazer isso!
+708|{L}: Só pode ser piada!
+709|{R}: Impossível!
+710|{F}: Como dissestes, Senhor?!
+711|{A}: {E}! Ela amiga de {A}!
+712|DALTON: Vocês vêm comigo! Vai que começam uma rebelião ou coisa assim!
+713|DALTON: E agora, como prova da minha estima por vocês…
+714|…tomem isto!!
+715|DALTON: O quê!?
+718|DALTON: Que tal isto?!
+719|DALTON: Mua, ha, ha! Provem um pouquinho do meu verdadeiro poder!
+720|{G}: Então são vocês…
+724|{M}: Você é…¶…o Janus, não é?
+725|{L}: Você…!¶Você é… Janus?
+726|{F}: Então! Sois…¶…sois aquele moleque imundo!
+728|{G}: Desde que o portal de Lavos me largou na Idade Média…¶Eu esperei para acertar as contas.¶Vocês me atrapalharam bem na hora em que invoquei Lavos ao meu castelo.¶Que ironia: tragado por mais um portal, vim parar justo nesta era.¶Vindo do futuro, meu conhecimento do passado me permitiu convencer a Rainha de que eu era um grande oráculo.¶Mas nenhum livro de história me preparou para o que houve aqui.¶O poder de Lavos é inimaginável. Quem ousa enfrentá-lo… encontra a morte certa.¶Desse jeito, vocês também terão um fim horrível. Igual àquele pobre tolo, {C}!
+729|{M}: Como se atreve! É por sua causa que o {C} se foi!
+730|{L}: …! É culpa sua que o {C} não está aqui!
+731|{F}: …!¶Ousais insultá-lo?!
+732|{G}: Ele já era! Quem brinca com fogo acaba queimado.
+733|{M}: Que porco arrogante!
+734|{L}: Porco!!
+735|{F}: {G}!! Segurai vossa língua!
+736|{G}: Querem lutar comigo?/{>07}Sim./{>07}Não.
+737|{M}: Mesmo se a gente te vencer, isso não vai trazer o {C} de volta.
+738|{L}: Pobre {C}. Lutar com você não vai trazer ele de volta.
+739|{F}: Derrotar-vos não trará de volta nem {C} nem Cyrus.
+740|{G}: Esperem.
+741|{G}: Eu vou com vocês.
+742|{M}: Como é que é?
+743|{L}: O quê?!
+744|{F}: Traição!!
+745|{G}: Sabem, talvez exista um jeito de trazê-lo de volta.
+746|{M}: V… você está brincando?!
+747|{L}: Está brincando!?
+748|{F}: Bobagem…!?
+749|{G}: Gaspar, o Guru do Tempo, sabe como restaurar fluxos de tempo perdidos…
+750|{G}: Muito bem, então…¶Mas não vão me derrotar tão fácil!
+751|{G}: Derrotem-me, e quebrarão a maldição de {F}.
+752|Se… querem… trazer {C} de volta…¶achem Gaspar, o… o Guru do Tempo…
+753|/{>c}Pegou o Amulet.
+754|{F}: Afastai-vos.
+755|{G}: …¶Nunca imaginei que acertaríamos as contas nesta era velha e poeirenta. Venha, vamos acabar com esta farsa!
+756|{F}: Cyrus, eu vos vinguei!
+757|Fale com ele de vez em quando, porque as mercadorias mudam.
+758|Ele tem mais mercadorias.
+759|/{>c}Achou um Magic Tab!
+760|{G}: Vejam. Tudo está no fundo do mar.¶Acabou-se o reino mágico de Zeal, com todos os sonhos e ambições do seu povo.
+761|{G}: Eu já vivi lá… Mas na época eu era outra pessoa.
+762|{G}: O perdido Reino dos Sonhos.¶Suspiro… Ter conquistado tanto, e perder tudo de novo…
+763|Volte sempre.
+764|Vai ficar?/{>07}Sim./{>07}Não.
+766|Dalton não leva jeito para ser rei.
+767|O Sr. Dalton era duro com os empregados, e o salário também não era lá essas coisas.
+768|O Guru do Tempo me deu esta muda,/mas haverá lugar para ela neste/novo mundo desolado?§O que devo fazer?/{>07}Queime, é só lixo./{>07}Plante, com esperança.
+769|Você tem razão, não há lugar para ela aqui…
+770|Certo, vou cuidar bem dela. Quem sabe? Talvez um dia ela salve o nosso mundo.
+771|Esta muda misteriosa… Será que um dia vai ajudar a mudar nosso ambiente?!
+772|{M}: Uau, a luz do sol! Aqui deve ser o cantinho preferido do sol.
+773|{L}: Aqui nunca escurece.
+774|{R}: O sol brilha 24 horas por dia aqui.
+775|{F}: É este o lugar. É quentinho.
+776|{A}: Gostoso! Sol bom!
+777|{G}: O Santuário do Sol… Onde o sol nunca se põe.
+778|Deixar a “Pedra da Lua”?/{>07}Sim./{>07}Não.
+779|{M}: Agora, todos a bordo da {E}!
+780|{L}: Bom, de volta à {E}.
+781|{R}: Vamos voltar à minha era na {E}.
+782|{F}: Por quanto tempo a deixaremos aqui?
+783|{A}: … Não mudar.
+784|{G}: Agora, vamos.
+785|{L}: Sumiu!! A Pedra da Lua sumiu!
+786|Parece que sumiu faz muito tempo. Vamos tentar outra época.
+787|{L}: Também não está aqui.
+788|Será que alguém desta época levou?
+789|{M}: Não está aqui! A Pedra da Lua sumiu!
+790|Sumiu faz muito tempo. Vamos ver em outra época.
+791|{M}: Aqui também não…
+792|Será que alguém desta época pegou?
+793|{R}: Não está aqui!! A Pedra da Lua não está em lugar nenhum.
+794|Mas não foi levada há pouco. Vamos voltar um pouco no tempo.
+795|{R}: Parece que também não está aqui.
+796|Alguém desta era a levou?
+797|{F}: A Pedra da Lua sumiu!
+798|Mas não foi levada há pouco. Voltemos no tempo.
+799|{F}: Aqui também não…
+800|Alguém deste tempo a teria levado?
+801|{A}: … Sumir… pedra não aqui?
+802|Mas muito pó. Alguém pegar faz tempo.
+803|{A}: Aqui também não.
+804|Alguém pegar! Nós achar!
+805|{G}: … A Pedra da Lua sumiu.
+806|…¶Parece que sumiu há uns 1300 anos. Vamos voltar ao presente.
+807|{G}: Não faz muito tempo que sumiu. Vamos dar uma olhada por aí.
+808|{L}: Incrível! Com TANTA energia, posso criar uma arma poderosa! Vamos já pra minha casa!
+809|{L}: É mesmo a Pedra do Sol! Com essa energia, posso criar uma arma incrível! Vamos logo pra minha casa!
+810|{M}: Nossa! Que incrível! A {L} com certeza vai saber usar isso! Vamos mostrar pra ela!
+811|{R}: Meus sensores indicam muita energia. {L} talvez possa usá-la. Vamos mostrar a ela.
+812|{F}: É, é espantoso…! O que {L} poderia criar com isto? Ela precisa ver!
+813|{A}: Uau! O sol! {L} talvez usar? Trazer {L} aqui!
+814|{G}: A Pedra do Sol recuperou o brilho, mas…¶Como aproveitar sua energia?
+815|{R}: Análise concluída.¶Sigam-me, por favor.
+816|Quem entra aqui sem convite? Ah…§Bem-vindo ao lar, R-66Y. Ou devo dizer, Prometheus?! Ousa profanar este lugar com humanos?§Não os vejo há eras. Vou… dar as boas-vindas. Cheguem mais perto…
+817|Vamos ver do que vocês são capazes…
+818|Nada mal… para humanos. Mas conseguem chegar até mim?
+819|Há 300 anos, o desastre de Lavos mudou muito o planeta. Desse jeito, os humanos vão morrer de puro desespero.
+820|Não entendem? Este planeta teria paz se não houvesse humanos por perto.§E mesmo assim ainda querem lutar? Por quê?
+821|Ouçam bem, humanos.§Um dia os filhos de Lavos terão de partir em busca de novos planetas, e de novas presas.§Este mundo PODERIA sustentá-los… se não houvesse humanos…§Nós, robôs, criaremos uma nova ordem… Uma nação de aço e pura lógica. Um verdadeiro paraíso!§Nossa “Espécie” vai substituir vocês…§Então parem com essa luta tola e entreguem-se ao sono da eternidade…
+822|Fizeram bem em chegar até aqui. Eu sou a Mother Brain da fábrica da série R-Y.§Venha, Prometheus, você precisa voltar para nós.§Vou reiniciar seus circuitos e apagar suas memórias.§Depois nos livraremos desses humanos imundos.
+824|{R}: Sinto muito, mas… não posso perder mais nada…¶Nem minhas memórias preciosas, nem meus amigos insubstituíveis.
+825|Você ME trairia para ficar com esses humanos? Ficaria contra a família dos robôs?
+826|{R}: Os humanos me ensinaram muito. {C}, {M}, {L}, {F} e {A}…¶Não vou trair meus amigos.
+827|Ho…!§Fu, hu, hu…
+828|Essa é boa…! Não me faça rir! VOCÊ, com emoções?!§Vou mostrar o quanto você ficou “humano”!
+829|P… Pro… me… theus… P… por… quê…?
+830|{R}: Este computador pode nos dar dados sobre o Domo Geno.
+831|{>07}Porta/{>07}Esteira/{>07}Máquina de Guarda/{>07}Boneca
+832|Entrar no “Duto de Lixo”?/{>07}Sim./{>07}Não.
+833|/{>c}Achou um Power Tab!
+834|/{>c}Achou um Magic Tab!
+835|{R}: O que vamos examinar primeiro?
+836|Para abrir portas trancadas, basta carregar as cápsulas de energia ao lado delas.§Primeiro carregue-se na cápsula à esquerda, depois entre na que fica ao lado da porta trancada.
+837|O robô que guarda a boneca bloqueia quem tentar passar. Mas se dois guardas ficarem frente a frente, eles entram em curto.§Devolva o guarda quebrado à sala de cima.
+838|A esteira da direita pode ser invertida com um botão acima dela.
+839|Vocês precisam das 2 bonecas deste andar para enfrentar a Mother Brain. Não saiam com elas.
+840|{R}: Mais alguma coisa?/{>07}Sim./{>07}Não.
+841|{R}: É bem guardado demais. Temos que destruir o computador central.
+842|{M}: O que É isso?! Temos que fazer alguma coisa!
+843|{L}: O, o que é…?! Vamos ajudar!!
+844|{F}: O que é isto?! Precisamos salvá-los!
+845|{A}: !! Gente ali! Ajudar!
+846|{G}: Hmm… Uma usina de processar humanos?
+847|{R}: Vamos parar a máquina!
+852|{R}: Todas as máquinas da fábrica foram desligadas de vez.
+857|{G}: Hmph! Vamos embora!
+858|{R}: Vamos…!
+859|ROBÔ: Bem-vindo ao lar, Prometheus.
+861|ATROPOS: Sim, já faz um tempo, Prometheus. Pode parar de fingir e se juntar a nós.
+862|{M}: Fingir?
+863|{L}: Fingir?
+864|{F}: Isto foi um disfarce?
+867|ATROPOS: Mua, ha… Diferente dos outros da série R, Prometheus tinha uma missão especial.¶Viver entre os humanos e estudar a espécie…
+868|{M}: Não…!
+869|{L}: É mentira!
+870|{F}: Impossível…!
+871|{A}: O que dizer?! {A} não entender.
+872|{G}: Entendo…
+873|ATROPOS: Conte a eles, Prometheus…
+875|ATROPOS: Agora afaste-se, Prometheus. Vamos nos livrar desses humanos e depois ver a Mãe…
+877|ATROPOS: O que está fazendo, Prometheus?
+878|{R}: Não vou deixar que os machuque!
+879|ATROPOS: …… Está mesmo com defeito. Eles mexeram em você. Vou destruí-los e depois consertar você.
+880|{R}: Atropos… Você mudou.
+881|ATROPOS: De fato. A Mãe me refez para eliminar humanos com mais eficiência!¶Afaste-se, Prometheus!
+882|{R}: Meu nome é {R}.
+884|{R}: Esperem! Afastem-se e deixem isto comigo.
+885|Sistema fora do ar… Apagar programa…
+886|ATROPOS: P, Prometheus…? Faz… tanto tempo…!
+888|ATROPOS: Estou danificada? O que houve?
+890|ATROPOS: Meu banco de memória…¶A Mãe deve ter feito algo cruel quando me reprogramou…
+891|Memória parcial… restaurada… Desculpe… Prometheus…
+892|{L}: Poupe suas forças! Eu te conserto.
+893|ATROPOS: Não é possí… vel… Funções vitais… fa… lhando… B… banco de memória danificado…
+895|ATROPOS: Isto… é pra você… Pode… ligar isto… nos seus circuitos… Por favor… cuide… bem… A… deus… Pro… metheus…
+896|A Fita de Atropos deu a {R} +3 de Speed e +10 de Defesa Mágica.
+897|/{>c}Todas as funções pararam…
+898|  Pegou o Terra Arm e o Crisis Arm!
+899|/{>c}Achou um Speed Tab!

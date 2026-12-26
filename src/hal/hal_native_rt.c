@@ -1,5 +1,6 @@
 #include <math.h>
 #include "hal.h"
+#include "ct_lang.h"
 #include "hal_native_rt.h"
 #include "hal_psyq_direct.h"
 #include "hal_mcard.h"
@@ -680,7 +681,7 @@ void ct_psyq_800533D4(void) {
 #endif
             if (sw > 0 && sh > 0 && sw <= 1024) {
                 static uint8_t row[2048];
-                for (int y = 0; y < sh; y++) { hal_gfx_store_vram(sx, sy + y, sw, 1, row); ct_ram_write(r[5] + (uint32_t)y * (uint32_t)sw * 2U, row, (uint32_t)sw * 2U); }
+                for (int y = 0; y < sh; y++) { if (!(ct_lang && sw == 3 && ct_lang_glifo(sx, sy + y, row))) hal_gfx_store_vram(sx, sy + y, sw, 1, row); ct_ram_write(r[5] + (uint32_t)y * (uint32_t)sw * 2U, row, (uint32_t)sw * 2U); }
             }
             r[2] = 0;
             }
@@ -760,7 +761,8 @@ void ct_psyq_cd_load(void) {
             uint32_t dst = dst_addr;
             int32_t nsect = (int32_t)r[6];
             int32_t off_sect = (int32_t)r[7];
-            int got = (path && CT_ISRAM(dst)) ? hal_cd_load_sectors(path, dst, nsect, off_sect) : -1;
+            int got = (path && CT_ISRAM(dst)) ? ct_lang_load(path, dst, nsect, off_sect) : -1;
+            if (got < 0 && path && CT_ISRAM(dst)) got = hal_cd_load_sectors(path, dst, nsect, off_sect);
             debugf("[HAL_CD] '%s' -> 0x%08lX nsect=%ld off=%ld got=%d ra=0x%08lX\n",
                    path ? path : "(null)", (unsigned long)dst_addr, (long)nsect, (long)off_sect, got, (unsigned long)r[31]);
             if (path && got >= 0) {
@@ -794,6 +796,7 @@ void ct_psyq_VSync(void) {
                 return;
             }
             (void)hal_vsync(mode);
+            ct_lang_vsync();
 #ifdef CT_DEV_BATTLE_AT
             {   /* so desenvolvimento: no quadro CT_DEV_BATTLE_AT chama a MESMA funcao de entrada de batalha do campo (KOK 0x800FEF6C: carrega
                  * BTL.BIN e roda a batalha) para exercitar o overlay sem andar ate um encontro; os registradores do chamador sao preservados */

@@ -8,6 +8,7 @@
 #include "psx_aot_rt.h"
 #endif
 #include "save/sram.h"
+#include "hal/ct_lang.h"
 
 void ct64_play_intro_logo(void);
 
@@ -22,7 +23,7 @@ int main(void) {
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
     joypad_init();
-    ct_sram_init();
+    ct_sram_init(); ct_lang_init();
 
     ct64_play_intro_logo();
     debugf("[BOOT] intro_done\n");

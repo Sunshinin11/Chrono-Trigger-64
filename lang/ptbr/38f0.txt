@@ -1,0 +1,105 @@
+0|/{>c}Pegou 1 {I}!
+1|LARA: Ah, oi, {C}. A {L} foi à Praça Leene com o pai, Taban, mostrar a nova invenção dela.
+2|LARA: {L} e Taban só ligam pra esses brinquedos bobos!
+3|LARA: Que dia lindo! Vou terminar o serviço da casa e dar uma volta.
+4|{L}: Hmmm, robôs humanoides que andam em duas pernas são quase impossíveis de criar.¶Ah! {C}! Anda logo e leva a Princesa pro castelo!
+5|TABAN: Olha o que ganhamos hoje!
+6|LARA: Você é tão atencioso.
+7|TABAN: Você é amigo da {L}, né?
+8|Se encontrar a {L}, fala pra ela aparecer!
+9|TABAN: Ei, {L}!
+10|TABAN: Você devia aparecer mais vezes.
+11|TABAN: Ah, chegou bem na hora.
+12|TABAN: É minha melhor obra! A defesa definitiva pra minha filha!
+13|{L}: Será que eu voltei… àquele momento?
+14|“24\6\990 DC O papai prometeu fazer trilha comigo, mas furou de novo por causa do trabalho. Eu odeio ciência! Detesto!”
+15|LARA: O que É essa coisa? O Taban disse pra não chegar perto, mas está tão empoeirada. Vou só…
+16|LARA: Ai, meu Deus! Minha saia… está… estou PRESA! {L}! {L}, SOCORRO!
+17|{L}: Não consigo puxar.
+18|LARA: !! {L}! Digita a senha! Para esta máquina!§{L}: Mas eu não sei a senha, mamãe!
+19|LARA: Ah, não…! Socorro!!{3:04}{3:00}
+20|1\7\990 DC Queria não ter ouvido o que o médico disse pro papai.§As pernas da mamãe… estão…
+21|15\7\990 DC Se eu soubesse mais de máquinas, a mamãe ainda estaria bem. Se ao menos eu…
+22|2\7\990 DC Acho que aprendi uma coisa! Agora vou estudar máquinas. Não vai mais ter acidente por aqui.
+23|Digite a senha.
+24|{L}: Ainda bem, mamãe.§LARA: {L}… {L}…
+25|A senha é…/O nome da minha linda esposa./Use em caso de emergência./{>c}-Taban
+26|{L}: Vou modificar a Pedra do Sol para extrair a energia…
+27|{L}: …aí é só embalar a vácuo num cartucho…
+28|{L}: …e está pronto!
+29|{L}: Às vezes eu me surpreendo!
+30|TABAN: Olha só, {L}! Peguei um pedacinho da Pedra do Sol e criei uma coisa bacana!
+31|{R}: Anular Sistema de Segurança 00.
+32|{>08}Subir/{>08}Descer/{>08}Cancelar
+33|Esquerda - Laboratório Direita - Fábrica§Atenção! Não desligue a esteira da fábrica. O sistema de segurança será ativado e você correrá perigo.
+34|Abrir escotilha.
+35|{R}: Todos os sistemas desligados. Lasers de defesa desativados.
+36|Emergência! Elevadores desativados.
+37|{R}: E… esses são meus amigos!
+38|{R}: R-64Y, R-67Y e R-69Y! Que bom ver vocês!
+39|{R}: O, o que estão fazendo?!
+40|R-64Y: Você está com defeito. R-67Y: Você foi contaminado.
+41|{R}: Como?
+42|R-69Y: Esqueceu nossa missão? Todos os intrusos devem ser eliminados!
+43|{R}: ESSE era o meu propósito?
+44|{R}: Eu estou… com defeito? R-64Y: Afirmativo.
+45|{R}: Um defeito… Eu sou um defeito…
+46|R-64Y: Você nos envergonha! Deve ser destruído.
+47|{L}: O, o que vocês estão fazendo!
+48|{M}: {R}! {C}, estão batendo no {R}!
+49|{R}: Não, parem! Eles são meus irmãos!
+50|{L}: Mas eles vão te destruir!
+51|{M}: Você vai quebrar!
+52|{R}: Por favor, parem. Por… favor…
+54|R-64Y: Agora vamos cuidar dos intrusos…
+55|{L}: Não! A gente é que vai cuidar de VOCÊS!
+56|{M}: Suas latas velhas metidas! Vocês não vão se safar!
+57|Acabaram com ele!
+58|{L}: Ele está mal… Não sei se consigo consertar.
+59|{L}: Por enquanto, vamos levá-lo de volta ao Domo Proto…
+60|{M}: Buáá…! O que a gente faz?! Acabaram com o {R}!
+61|{M}: {C}, vamos levá-lo pra {L}!
+62|Para usar o guindaste, digite duas destas letras, {D4} {D5} {D7} {D6}, depois do sinal.
+63|Código da última trava de defesa: “ZABIE”. Tradução… {D7}{D5}{D4}{D6}.§Ou seja, {D7} {D5} {D4} {D6}.
+64|Código do guindaste: Código 00… …{D7} {D5} Código 01… …{D4} {D4}
+65|CHANCELER: Algum de vocês já ouviu falar da “Concha Arco-Íris”?¶Eu também não fazia ideia, até achar isto…
+66|CHANCELER: É um testamento ancestral. Diz: “Mostrem a Concha Arco-Íris ao povo na Feira do Milênio.”
+67|REI: Do que está falando?! Não temos nenhuma relíquia de família aqui!
+68|CHANCELER: Então isto é falso?¶Por que o réu nega ao povo a visão da “Concha Arco-Íris”?¶Porque ele não a TEM mais!! Vendeu a relíquia por dinheiro! Testemunha, por favor!
+69|CHANCELER: O, o que foi, Nadia? Estamos em julgamento.§{M}: Pai!
+70|REI: Nadia! O Chanceler está armando contra mim!
+71|CHANCELER: Ele lança insultos! Prove sua inocência!§{M}: Provar?§CHANCELER: Sim. Se ele não vendeu a relíquia, ela deve estar no castelo.¶Mostre-me a “Concha Arco-Íris” e aceitarei a inocência dele, heh, heh…
+72|REI: Chanceler! Que tipo de trapaça é esta?!
+73|CHANCELER: Tirem-nos daqui!
+74|MERCADOR: Eu confesso. Comprei do rei. Ele disse que precisava de dinheiro.§REI: Mentiroso!! Eu nunca vi você antes!
+75|JUIZ: Ordem no tribunal!
+76|MERCADOR: Heh heh. Fui convincente?§CHANCELER: Perfeito!
+77|JUIZ: Membros do júri… Se for culpado, fiquem à esquerda. Se for inocente, à direita.
+78|Culpado.
+79|Inocente.
+80|JUIZ: O veredito saiu! Culpado!!!
+81|CHANCELER: A linhagem Guardia acaba aqui. Este domínio será meu!¶Levem-no!
+82|Esperem!!!
+83|CHANCELER: Quem é?!
+84|{M}: PAI!!!
+85|REI: Nadia!
+86|CHANCELER: Princesa! Controle-se!
+87|CHANCELER: Tarde demais! O Rei foi declarado culpado. Até os reis obedecem às nossas leis.
+88|{M}: Não, foi uma armação!
+89|CHANCELER: Bobagem! O Rei é um ladrão!§{M}: Mas o tesouro está bem aqui!
+90|CHANCELER: IMPOSSÍVEL!!
+91|{M}: Seu planinho acabou, Chanceler!
+92|CHANCELER: Grrr… quer dizer… é…
+93|{M}: Hã?
+94|CHANCELER: Hi hi hi!¶Não é a trama que vocês pensam! Vim vingar meus ancestrais!
+95|CHANCELER: Super, ultra, presto… TRANSFORMAR!!!!!!
+96|{M}: Pai… Eu…
+97|REI: Não, não diga nada. Errei em ser tão teimoso.
+98|{M}: Não, eu nem pensei em como você se sentia.¶É que… no fundo eu sei, mas as palavras saem todas erradas.
+99|REI: Eu também sou assim. Achei que você tinha me deixado, mas percebi que fui eu que abandonei você.
+100|{M}: Mas agora eu estou aqui. Vamos conversar sobre tudo que aconteceu. Sobre o {C}, a mamãe, e…
+101|REI: Sua mãe… Que tristeza! Demorei tanto a entender as últimas palavras de Aliza.¶“Um dia, quando Nadia crescer, ela trará quem ama para conhecer você. Receba-o com carinho.¶Será um dia que você lembrará para sempre.”
+102|{M}: Você… ouviu as últimas palavras dela?§REI: Claro! Você era tão pequena!¶Corria por aí dizendo: “Papai, é tão bom ter todo mundo que eu amo aqui!”¶Ao ver você tão feliz, ela se tranquilizou, e nos deixou em paz.
+103|{M}: Então foi assim…§REI: Sim, por quê?
+104|{M}: Eu te chamava de “Papai”?§REI: Chamava.
+105|{M}: Desculpa… Papai. Desculpa mesmo por ter duvidado de você.

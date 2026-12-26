@@ -1,0 +1,48 @@
+# rotulos em letras 8x8 (sem acento na fonte original): ingles|portugues
+Items|Itens
+Weapon|Arma
+Armor|Armadura
+Acces.|Acess.
+Others|Outros
+Name|Nome
+Money|Dinheiro
+Enter|OK
+Return|Voltar
+Quit|Sair
+Cancel|Cancelar
+Tech List|Golpes
+Strategy|Dicas
+View|Ver
+Conditions|Requisitos
+Comments|Notas
+Play|Tocar
+Stop|Parar
+START Button|Tecla START
+Staff|Equipe
+Recover|Recuperar
+Zoom|Zoom
+Help|Ajuda
+BGM Test|Trilha
+Endings|Finais
+Moster|Monstros
+Boss|Chefes
+Item|Itens
+Tech|Golpes
+Movie|Filmes
+List|Lista
+Map|Mapa
+NEW GAME|NOVO JOGO
+EXTRAS MODE|EXTRAS
+SLOT 1|CARREGAR
+SLOT 2|IDIOMA
+ACTION|ATIVA
+WAIT|ESPERA
+NO DATA|VAZIO
+BROKEN|COM ERRO
+SYSTEM|SISTEMA
+USED|USADO
+World Map|Mapa Geral
+Item List|Lista de Itens
+VIEW DEFAULT EXTRAS|VER EXTRAS INICIAIS
+WHAT'S A SYSTEM FILE?|SOBRE O ARQUIVO
+None|Nada

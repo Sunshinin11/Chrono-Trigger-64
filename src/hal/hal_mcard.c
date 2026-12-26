@@ -2,6 +2,7 @@
 #include <libdragon.h>
 #include "hal_native_rt.h"
 #include "hal_mcard.h"
+#include "ct_lang.h"
 
 /* Cartao de memoria nativo: a libmcrd do jogo (SLUS 0x8004B958..0x8004E4FF, que fala com o cartao pela BIOS do PSX)
  * e substituida, no nivel da API que o MC_READ/MC_WRITE/MC_SYSTM chamam, por um cartao virtual de 32 KB na SRAM do cartucho.
@@ -92,7 +93,7 @@ static int xfer(int f, uint32_t ram, uint32_t ofs, uint32_t n, int wr) {
 static void queue(uint32_t cmd, uint32_t rslt) { s_cmd = cmd; s_rslt = rslt; g_ct_regs.r[2] = 1; }
 
 /* origem: 0x8004BA08 MemCardExist(chan): comando 1 na libmcrd. Resultado: McErrNewCard (3) ate o Accept, depois McErrNone (0). */
-void ct_mc_Exist(void) { init(); queue(1, !s_present ? 1U : (s_new ? 3U : 0U)); }
+void ct_mc_Exist(void) { init(); if ((g_ct_regs.r[4] & 0xF0U) == 0x10U && g_ct_pending_ovl == CT_OVL_MC_READ) ct_lang_troca(); queue(1, !s_present ? 1U : (s_new ? 3U : 0U)); }
 /* origem: 0x8004BD8C MemCardAccept(chan): comando 2. Confirma o cartao novo. */
 void ct_mc_Accept(void) { init(); s_new = 0; queue(2, s_present ? 0U : 1U); }
 /* origem: 0x8004C734 MemCardReadFile(chan, file, adrs, ofs, bytes): comando 3 */

@@ -38,3 +38,15 @@ _upload/
 *.h264
 *.ppm
 *.wav
+!docs/media/*.png
+tools/verificador/gen/
+tools/verificador/src/
+tools/verificador/o/
+tools/verificador/t/
+tools/verificador/Makefile
+tools/verificador/tab.inc
+tools/verificador/halset.inc
+tools/verificador/gen.log
+tools/verificador/ct
+tools/verificador/ctf
+tools/verificador/ctv

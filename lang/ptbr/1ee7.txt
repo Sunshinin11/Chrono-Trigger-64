@@ -1,0 +1,39 @@
+0|Na batalha, o efeito de cada ataque pode variar.
+1|Primeiro, alguns ataques atingem mais de um inimigo.
+2|Por exemplo, mire nesta criatura…
+3|…e seu ataque acertará outro monstro na área.
+4|Mas se mirar neste…
+5|…dá pra pegar os três de uma vez! Use isso a seu favor!
+6|Depois, dá pra atingir os inimigos na sua linha de visão.
+7|Há dois tipos de ataque. O primeiro…
+8|…permite atacar todos os inimigos alinhados em linha reta com você.
+9|Você pode pôr o cursor em qualquer um deles na linha.
+10|O outro tipo…
+11|…só acerta os inimigos em linha reta entre você e o alvo.
+12|Como no exemplo anterior, as 3 criaturas são o alvo, mas…
+13|…escolha esta, e é só ela que você acerta!
+14|Agora, use um inimigo para traçar uma linha, e os outros nela também serão atingidos.
+15|Aqui eles estão alinhados na horizontal…
+16|O último tipo põe você no centro da área de ataque.
+17|Não dá pra usar esse ataque se os inimigos estiverem fora da área.
+18|Mas ele acerta todos os inimigos dentro da área!
+19|…então você pode mirar em qualquer um.
+20|RAINHA: Contemplem, meus queridos! O destino, em sua forma mais brutal.¶Todos os sonhos que poderiam ter sido. Toda a alegria e a tristeza que poderiam ter vivido.¶Perdidas para sempre!!! Para vocês não haverá amanhã!
+21|RAINHA: O Black Omen transcende o tempo e o espaço, à espera do despertar de Lavos!¶O destino os trouxe aqui. E aqui descansarão para sempre, a menos que me derrotem e destruam o Omen!
+22|RAINHA: Venham, queridos amigos. Talvez eu convença Lavos a dividir seus sonhos com vocês!¶Eu disse sonhos? Quis dizer seu eterno pesadelo!
+23|RAINHA: Argh! Meus poderes não funcionam aqui!¶Esperem! Vou simplesmente jogar vocês dentro da Máquina Mammon!¶Serão um só com o Omen, com Lavos… e comigo!
+24|/{>c}Pegou a Pedra da Lua!
+25|{L}: Esta é a antiga Pedra do Sol? Parece que não sobrou nem um pingo de energia nela.
+26|Dá pra recarregar com a luz do sol, mas levaria eras.
+27|{R}: Esta é a antiga Pedra do Sol? Os anos devem ter roubado o brilho dela.
+28|Mas se a expusermos à luz do sol por cerca de 65,2167 milhões de anos, talvez possamos recarregá-la.
+29|{G}: Então esta é a Pedra do Sol. Seu poder se perdeu com o tempo.
+30|Com a energia do sol, ela poderia ser recarregada.¶Mas levará mais de 65 milhões de anos.
+31|{M}: Esta não é a antiga Pedra do Sol? Mas ela não brilha mais…
+32|Talvez volte a brilhar se a gente deixar no sol! Mas pode demorar um pouquinho.
+33|{F}: É a antiga Pedra do Sol! Mas falta-lhe o brilho.
+34|Talvez o sol possa reacendê-la! Mas quanto tempo levará?
+35|Aquela pestinha da {L} diz que fez a descoberta do século.
+36|Heh, heh… nunca se é velho demais pra juntar Pontos de Prata!
+37|Hmm… O desfile do Rei está demorando pra começar. Será que aconteceu alguma coisa?
+38|Estou tão feliz que podia gritar!

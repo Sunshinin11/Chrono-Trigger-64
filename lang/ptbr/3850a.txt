@@ -1,0 +1,382 @@
+0|/{>c}{0D} dia(s) até a execução…{3:0A}{3:00}
+1|/{>c}E enfim, chegou o dia…{3:0A}{3:00}
+2|CHANCELER: Este terrorista tentou derrubar nosso reino!
+3|CHANCELER: Ele foi declarado culpado, e agora você deve cumprir a sentença.
+4|SUPERVISOR: Então ESTE é o monstro que sequestrou a princesa!
+5|CHANCELER: A execução é daqui a 3 dias. NÃO tire os olhos dele!
+6|SUPERVISOR: Sim, senhor!
+7|SUPERVISOR: Execução?! Estranho, não me lembro de ouvir falar em execução nenhuma.
+8|CHANCELER: O QUÊ!!! Como OUSA me questionar! A papelada deve estar presa em algum setor!
+9|SUPERVISOR: Entendido, senhor!
+10|SUPERVISOR: Guardas!
+11|SUPERVISOR: Levem o prisioneiro!
+12|O que você está aprontando?!
+13|Uns simpatizantes trouxeram isso pra você, seu criminoso.
+14|/{>c}Pegou 6 Ethers!
+15|Silêncio aí!
+16|Para com isso! Ah! Ele vai ver só.§Abre aí!
+17|É isso que dá se comportar mal.
+18|Aonde pensa que vai?!
+19|O prisioneiro está fugindo!
+20|Então VOCÊ é o fugitivo!
+21|/{>c}Ele desmaiou!
+22|/{>c}Recebeu um Mid Tonic!
+23|/{>c}Incrível!/{>c}Achou 5 deles!!
+24|/{>c}HP e MP recuperados!
+25|Viemos levar você ao local da execução.
+26|Vem com a gente.
+27|A gente afiou bem a guilhotina…
+28|Últimas palavras?
+29|{L}: {C}! Eu vim te salvar!
+30|Quem é VOCÊ?
+31|{L}: Sai da minha frente!!
+32|{L}: Tirem uma soneca, seus manés!
+33|{L}: E aí, o que achou da minha Zonker-38? Demais, né?
+34|{L}: Vamos dar o fora daqui!
+35|SUPERVISOR: S… Socorro!!!
+36|Não me pagam o bastante pra isso!
+37|{L}: Puxa, pelo visto você nem precisava da minha ajuda!
+38|{L}: É isso que acontece com os/tolos que desafiam a poderosa/{L}!¶/{>c}Ha-hahaha!
+39|{L}: O que foi isso?
+40|CHANCELER: Avante, Tanque Dragão! Esmague esses rebeldes!
+41|CHANCELER: Pegaram o Tanque Dragão!! Consertem! Rápido!
+42|CHANCELER: Não pensem que vão se safar dessa!
+43|Deixaram um documento ultrassecreto/no chão…§Quer ler?/{>07}Sim./{>07}Não.
+44|Ao Supervisor da Prisão//{>03}“Manual do Tanque Dragão”§A Cabeça do Tanque conserta o corpo./Ela tem um escudo que bloqueia/dano de Raio e Fogo.§Sem derrubar a Cabeça, o Tanque/é imbatível./{>c}P e D de Guardia
+45|S, Socorro!§Salvar ele?/{>07}Sim./{>07}Não.
+46|Você salvou minha vida!§Sou o Fritz. Meu pai tem uma loja na vila Truce. Passe lá quando puder.
+47|Vou pra feira!
+48|Sempre quis ir a um aniversário de 1000 anos!
+49|Eba! Festa! Vamos enlouquecer!
+50|Vou abrir uma barraca na feira. Que tal dar uma passada lá!?
+51|Muito bem, pessoal! Vamos nos divertir!
+52|Esta ponte está em obras porque o exército do {G} a destruiu. Mas até Sir Cyrus voltar, vamos lutar com unhas e dentes!
+53|Aquele sapo atravessou nadando até o outro lado.
+54|Nossa comida acabou.
+55|O exército do {G} é bem treinado demais!
+56|CAPITÃO: Nossa comida acabou! Os suprimentos do Castelo Guardia já chegaram?!
+57|Formando um círculo de proteção ao redor do Herói, os melhores cavaleiros do Reino partiram para o ataque.
+58|Parece que nossos cavaleiros e as tropas do {G} estão lutando no meio da ponte. Que a vitória seja nossa!
+59|Será que o Herói sozinho tem poder para enfrentar o exército do {G}?
+60|Não podemos derrotar o exército do {G} sozinhos. Nossa única esperança é o Herói.
+61|Nunca acreditei nas histórias do Herói e da sua medalha lendária… E agora ele é nossa única esperança.
+62|CAPITÃO: O exército do {G} está em vantagem. Fiquem longe!
+63|CAPITÃO: Sir {C}!¶Isso é para nós?/{>07}Sim./{>07}Não.
+64|CAPITÃO: Comida!¶O cozinheiro… ele salvou a todos nós!
+65|CAPITÃO: Sir {C}, se eu não voltar… …agradeça ao meu irmão por mim…
+66|CAPITÃO: O QUE está acontecendo aqui?!
+67|As tropas do {G} atacaram! Estão rompendo nossas defesas!!!
+68|CAPITÃO: Parem de choramingar! É uma vergonha para os Cavaleiros da Távola Quadrada!¶Vamos DESTRUIR as tropas do {G} e honrar nosso Rei!
+69|Mas eles são muito mais!
+70|CAPITÃO: Esta é nossa última linha de defesa. Ninguém pode passar!
+71|Entendido!
+73|O Herói conseguiu atravessar a ponte, mas nossas tropas sofreram muitas baixas.
+74|Meros mortais jamais vencerão as tropas do {G}.
+75|CAPITÃO: Nossas tropas estão/sofrendo muito.¶Sir {C}, pode nos ajudar?/{>07}Sim./{>07}Não.
+76|CAPITÃO: Estamos em eterna dívida com você!¶As tropas do {G} estão do outro lado da ponte! Leve isto!
+77|CAPITÃO: As tropas do {G} são muito bem treinadas. Tome cuidado.
+78|CAPITÃO: Entendo… Nós, Cavaleiros da Távola Quadrada, não nos rendemos.¶Vamos manter a posição até o último homem!
+79|CAPITÃO: Graças a Sir {C}, seguramos a ponte! Mas sem derrotar {G}, é uma vitória vazia.
+80|Seguramos a Ponte Zenan com a ajuda de Sir {C}.
+81|As tropas do {G} são bem mansinhas quando ele não está no comando!
+82|Quando o {G} saiu, as tropas dele fugiram.
+83|{M}: Ei, espera aí!
+84|{L}: Pra fugir ele é bem rápido.
+85|{R}: Nós o pegamos.
+86|OZZIE: Grrrr! Acabou pra vocês!
+87|Sou Ozzie, o maior general do {G}! Quem desafia {G} tem que se ver comigo!
+88|OZZIE: Isso, meus filhos… Mostrem a eles o gostinho da morte!
+89|OZZIE: Esses fracotes são mais fortes do que eu pensava.
+90|OZZIE: Parece que subestimei vocês. Mas não vai acontecer de novo!
+91|OZZIE: Droga!
+92|OZZIE: CHEGA! Agora vocês já eram!
+93|{M}: Não mexe com o {C}, ou você vai se arrepender!
+94|{L}: Mau perdedor, hein?
+95|{R}: Você não pode vencer. É melhor se render.
+96|OZZIE: Vá, Zombor! Esmague os inimigos do Senhor {G}!
+97|CYRUS: Ei, Glenn… Estou pensando em virar Cavaleiro…
+98|GLENN: Eu sabia que você ia se alistar! Vai ser um grande guerreiro!
+99|CYRUS: Por que não se alista também?
+100|GLENN: Eu… acho que não levo jeito.
+101|CYRUS: Mas por quê? Você é melhor com a espada do que eu!
+102|GLENN: Não sei… Acho que eu travaria se tivesse que ferir alguém.
+103|MELCHIOR: Ah, olá!/Quer dar uma olhada nas armas?/{>07}Sim, quero comprar uma./{>07}Não, obrigado.
+104|MELCHIOR: Armas… Se não houvesse mal neste mundo, não precisaríamos delas.¶Que situação triste…
+105|MELCHIOR: É mesmo? Bom, você sabe onde me achar se precisar.
+106|MELCHIOR: Essa espada é invenção minha. É leve e muito fácil de manejar.
+107|MELCHIOR: Se quiser voltar à vila Truce, use o atalho pela caverna nas montanhas ao norte.
+108|Desculpe, mas estou na estrada/vendendo minhas mercadorias./Volte outra hora, por favor./{>c}Melchior
+109|{L}: Ué, cadê o Melchior?
+110|{L}: Um bilhete? O que diz aí?
+111|{L}: O quê!! O velhote some logo quando a gente mais precisa!
+112|{M}: Ei, parece que o Sr. Melchior não está!
+113|{M}: O que será isso? Vamos ver…
+114|{M}: Ele some logo quando a gente mais precisa!
+115|MELCHIOR: De volta? Veio ver minha coleção?
+116|MELCHIOR: E, esta espada… é a Masamune! Como a conseguiram?
+117|{M}: Por que o SEU nome está nessa espada?
+118|{L}: Por que o seu nome está gravado na espada?
+119|MELCHIOR: …¶É uma… longa história.
+120|MELCHIOR: Vocês querem mesmo ouvir, não é?
+121|{M}: Sim! Fala da Masamune pra gente!
+122|{L}: Claro! Fala da Masamune pra gente!
+123|{M}: Dá pra consertar?
+124|{L}: É possível reforjar?
+125|MELCHIOR: Hmmmm… Talvez, se conseguíssemos uma Pedra dos Sonhos, da qual a espada é feita.
+126|{M}: Pedra dos Sonhos? Onde a gente acha isso?
+127|{R}: Pedra dos Sonhos…? Não há dados dessa rocha na minha memória.
+128|MELCHIOR: Não existe mais. Era uma pedra vermelha usada como dinheiro.¶Infelizmente, faz muito tempo que ninguém vê uma.
+129|MELCHIOR: Duvido que encontrem a pedra/vermelha, mas se trouxerem uma,/eu conserto a Masamune. Até lá,/fiquem com a espada.¶Querem comprar alguma coisa?/{>07}Sim./{>07}Não.
+130|MELCHIOR: Acharam a Pedra dos Sonhos?! Então vou consertar a Masamune!
+131|MELCHIOR: COMO foi que conseguiram a Masamune… …e a Pedra dos Sonhos?
+132|MELCHIOR: Não, não me contem. Meu coração não aguentaria. Vai demorar um pouquinho pra consertar…
+133|{L}: Eu dou uma mãozinha!!
+134|{R}: Eu também vou ajudar.
+135|MELCHIOR: Olhem bem! ESTA é a Masamune!
+136|{M}: Que demais! Que arma!
+137|{R}: Que estranho. Meus sensores captam… energia espiritual vindo da Masamune.
+138|MELCHIOR: Esta arma representa um/poder considerável…/Seus atos podem salvar ou/destruir vidas.¶Use a espada sabendo bem/das consequências!¶Quer comprar alguma coisa?/{>07}Sim./{>07}Não.
+139|{M}: {C}! Aonde você vai? A Masamune ainda não está pronta!
+140|{L}: Ei, {C}! Vai largar a Masamune aqui?!
+141|{R}: Sr. {C}, a Masamune ainda não foi consertada.
+142|MELCHIOR: Então, vamos lá!
+143|{L}: Como vai consertar?
+144|{R}: Este conserto parece bem difícil.
+145|MELCHIOR: Não me interrompam enquanto faço minhas pesquisas!
+146|MELCHIOR: De qualquer forma, deixem comigo!
+147|MELCHIOR: Para consertar a Masamune, temos que refinar a Pedra dos Sonhos e ativar a espada.¶Vocês cuidam da pedra, e eu da espada.
+148|{L}: Tá! Deixa com {L}, a Grande!
+149|{R}: Entendido.
+150|{L}: Vou ter muito trabalho!
+151|{R}: Primeiro, as ferramentas…
+152|{L}: Isso é bem complicado… Vocês me desconcentram, então podem ir dar uma volta?
+153|{R}: Sem a estrutura adequada, refinar a Pedra dos Sonhos pode demorar.
+154|MELCHIOR: Para energizar esta espada, primeiro temos que revigorar a lâmina quebrada…
+155|MELCHIOR: O feitiço exige muita concentração. Podem nos deixar a sós um pouco?
+156|MELCHIOR: Certo, está pronto! Agora, tragam a Pedra dos Sonhos.
+157|{L}: Também terminei aqui.
+158|MELCHIOR: Muito bem, vamos começar.
+159|MELCHIOR: Desculpem a demora.
+160|MELCHIOR: Bom, acho que é só isso.
+161|{M}: Pronto, {C}, vamos levar a Masamune pro {F}.
+162|{R}: {C}, vamos levar a Masamune para {F}.
+163|{L}: Certo, {C}, vamos levar isso pro {F}.
+164|{L}: A Masamune… Seus poderes místicos quase me fazem acreditar no sobrenatural…
+165|Ei! Vocês saíram do armário? Fora daqui!
+166|Você sabe usar magia?! Dizem que os humanos que usavam magia morreram há muito tempo.
+167|Quem vocês pensam que são? Entrando e saindo do nosso armário a toda hora. Fora!
+168|A Vila Medina foi fundada pelos ancestrais dos Místicos, que perderam uma guerra contra os humanos.§A maioria dos Místicos guarda rancor dos humanos. Cuidado…
+169|Estão com fome?/{>07}Sim./{>07}Não.
+170|Um segundo.
+171|Ei, espera um pouco.
+172|Os humanos lutaram contra os Místicos há mais de 400 anos.§Meu lema é “perdoar e esquecer”, mas pouca gente concorda comigo.
+173|Um homem esquisito mora perto da caverna nas montanhas a oeste. Vale a pena conversar com ele.
+174|{M}: Obrigada!
+175|{L}: Muito obrigada! Mas disseram que os Místicos odeiam humanos. Por que você é tão gentil?
+176|{R}: Obrigado pela ajuda.
+177|{R}: Mas por que tanta gentileza? Dizem que os Místicos desprezam os humanos.
+178|{M}: Por que você é tão legal? Os Místicos não se dão bem com humanos.
+179|São 10G por noite. Vai ficar?/{>07}Sim./{>07}Não.
+180|Falta dinheiro, é?
+181|Não tem vaga pra humano aqui./Xô!/{>07}Desistir e ir embora./{>07}Implorar.
+182|Afff! Quietos, tá!? Peguem eles!
+183|São 200G por noite./Não quer descansar?/{>07}Sim./{>07}Não.
+184|Iiih!!! Socorro!
+185|Humano nenhum fala COMIGO!
+186|Está estragando meu almoço! Xô!
+187|Não vendo nada pra humano!/Fora daqui!/{>07}Desistir./{>07}Implorar.
+188|Seus humanos sabichões! Dá uma lição neles, chefe!
+189|Pegaram o chefe?! Monstros!
+190|Tá bom. Eu vendo alguma coisa.
+191|Ha! Acha que vou dar desconto pra HUMANO?!
+192|{M}: {C}, que cantoria esquisita é essa?
+193|{L}: Que cantoria sinistra! O que você acha que é?
+194|{R}: De onde vem este canto sinistro?
+195|Ó, grande Ozzie {D1} Ozzie, o grande {D1} Ele vai reinar sobre todos {D1}
+196|Ó, grande Ozzie {D1} Ozzie, o grande {D1} Enche nossos dias e noites de alegria{D1}
+197|Assim que a criação do {G}, o poderoso Lavos, despertar de seu longo sono, será o fim da raça humana.
+198|Já faz 400 anos que {G} comandou os Místicos na guerra contra os humanos.§Quando Lavos despertar, será o FIM dos humanos! Mua ha!
+199|Há muito tempo, o todo-poderoso {G} trouxe ao mundo o onipotente Lavos.
+200|Há uma fera na caverna da montanha a oeste. Só magia consegue feri-la.§Quem não usa magia vai ter trabalho pra passar. Bom, é melhor eu voltar a limpar antes que o Ozzie VIII me pegue.
+201|Que trabalho cruel.
+202|Hut! Senhor {G}!
+203|Hut! Senhor Ozzie…§Tut!
+204|Isso! Aposta corrida!
+205|Ei, espera!
+206|Que tempo bom.
+207|Curtindo a vida…
+208|Ei, pessoal, quanto tempo! E aí?
+209|Logo vai ter balsa entre Truce e Medina.
+210|Olá! Posso ajudar?
+211|Que paz.
+212|Ha! Tomara que o Heckran dê a esses humanos o que merecem! Ha ha ha.
+213|Sou Ozzie VIII, líder da Vila Medina! Meus ancestrais serviram ao grande {G}.§Ó, grande {G}… por que não exterminou logo a raça humana há 400 anos?
+214|OZZIE VIII: Eles ainda adoram a estátua do Ozzie na praça da vila.
+215|OZZIE VIII: Sim, senhor! Tenho orgulho de limpar. Não, não estou enrolando!
+216|Meu nome é Bandeau. Vim construir a balsa entre Medina e Truce.
+217|Sou o líder de Medina. Sinta-se em casa.
+218|Ei, isso aqui é uma delícia!
+219|Por que sempre sobra pra mim?
+220|Ozzie VIII usa a fama dos ancestrais pra mandar na gente!
+221|Morte aos inimigos dos Místicos!
+222|{M}: Meu pingente…?
+223|{L}: Seu pingente… está brilhando!
+224|{R}: Este brilho! O que é?
+225|{F}: Uma luz sai do pingente?!
+226|{A}: Brilhar feito estrela!
+227|{G}: …O pingente?
+228|O selo foi rompido. Darei a você o tesouro do Guru da Razão.
+229|À direita, uma arma que aumenta a força.
+230|À esquerda, uma proteção que guardará sua vida.
+231|Escolha a que achar necessária e leve-a consigo.
+232|13.000 anos foi muito tempo. Belthasar, logo nos veremos…
+234|Pular?/{>07}Sim./{>07}Não.
+235|Se ao menos o grande {G}, que trouxe Lavos há 400 anos, tivesse destruído a raça humana!§O mundo seria nosso, dos Místicos!
+237|{L}: Na Idade Média, {G} criou Lavos, o destruidor do futuro deste planeta!
+238|{M}: Na Idade Média, {G} criou Lavos, que destruiu o futuro deste planeta.
+239|{M}: Se a gente for à Idade Média e derrotar o {G}, dá pra mudar a história?
+240|{R}: Se formos à Idade Média e destruirmos {G}, podemos mudar a história?
+241|{L}: Podíamos usar o Portal da feira!
+242|{M}: Ei, {C}, podemos usar o Portal da feira!
+243|/{>c}Pegou 1 {I}!
+244|MELCHIOR: O Black Omen que flutua no céu. …não foi feito nem pelos Místicos nem por humanos…¶Que presságio será…?
+245|Ó, Black Omen, ó, Black Omen {D1} Vamos sorrir para o Black Omen {D1} Sempre {D1}
+246|/{>c}Hã?¶/{>c}Tem mais uma coisa aqui dentro.¶/{>c}M… mas o que é…!
+256|{A}: Kino! O que fazer?!
+257|{A}: Falar JÁ!
+258|KINO: {A}… Kino pegar coisa de {c}.
+259|{A}: Por que pegar?!
+260|KINO: Kino gostar mais de {A}. {A} gostar de {c}, mas Kino não gostar…
+261|{M}: {A}! Pega leve!
+262|{L}: Uau, isso que é ser rígida!
+263|{R}: Srta. {A}, por favor, sem violência.
+264|{A}: Kino! Saber por que eu castigar?
+265|KINO: {A} não gostar de Kino…
+266|{A}: Não! {A} gostar MAIS de Kino! Não fazer mais coisa ruim, tá?! Isso errado!
+268|KINO: Desculpa, {A}!
+269|KINO: Desculpa, {c}!
+270|{A}: Devolver coisa pra {c}!
+271|KINO: …Não ter… Reptites pegar!
+272|{A}: Reptites!! Pra onde ir?!
+273|KINO: Correr pras árvores… ali!
+274|{A}: {A} ir também. Kino voltar pra vila. Kino proteger vila quando {A} não estar.
+275|KINO: Tá, {A}!
+276|{A}: Kino é homem… então se {A} morrer, Kino ser chefe.
+278|{L}: A {A} é osso duro de roer.
+279|{R}: {A}, você tem bom coração.
+280|{A}: Perseguir Reptites! Pegar coisa de {c} de volta!!
+281|Reptites vir! Queimar vila!!
+282|Quem lutar, morrer!
+283|Reptites seguir {A}. {A} dar azar!
+284|Você desobedecer, então Reptites bravos!
+285|VELHO: {A}… Isso culpa sua! Olhar essa bagunça…
+286|VELHO: Reptites seguir vocês! Agora vila destruída!
+287|{A}: …{A} sentir mal.
+288|VELHO: Reptites fortes! Viver muito antes de nós, espertos, então nós esconder.¶Mas {A} dizer lutar juntos… {A} ainda lutar?!
+289|{A}: {A} lutar enquanto viver! Ganhar e viver. Perder e morrer. Regra da vida. Regra não mudar.¶Velho respirar, mas morto por dentro.
+290|VELHO: {A}, você forte, poder falar grosso. Nós não ter poder…
+291|{A}: Não! Ter poder! Lutar, ganhar mais poder! {A} ajudar, mas precisar de Dactyl. Dar Dactyl.
+292|VELHO: Precisar de Dactyl?
+293|VELHO: Ir pro Covil Tyrano?! Lugar dos Reptites. Perigoso! {A} querer morrer?
+294|{A}: Querer viver, então ir lá! {A} ficar bem. Dar Dactyl!
+295|VELHO: …Tá. Ir ao Ninho dos Dactyls, guardador ajudar. Cuidado, {A}!
+296|{A}: Obrigada, velho!
+297|Bola de fogo grande aparecer e queimar castelo dos Reptites.
+298|Reptites acabar! Nós feliz!
+299|Reptites queimar. Bom!
+300|Não ter mais medo. Não fugir mais!
+301|Você forte. Eu forte agora também.
+302|VELHO: Você! Cuidar de {A}.
+303|VELHO: Reptites acabar. Obrigado, {A}…
+304|Reptites levar Kino! Reptites ferir todos que lutar! O que fazer agora?!
+305|Eu esquecer. Não precisar desta pedra, então dar pra você.
+306|Quem perturba meu sono? Nu…! Só queria tirar um cochilo.§Eu mudo o nome de {1}, mas me deixa descansar, nu…!
+307|Durma bem.
+308|Passar a noite?/{>07}Sim./{>07}Não.
+309|Nós, Terrenos, não temos poderes mágicos. Por isso fomos banidos de Zeal.
+310|Nosso herói, o Guru da Vida, foi contra o plano da Rainha, por isso o baniram para o Monte do Pesar.
+311|É provável que Dalton tenha vindo pela Via Celeste que Schala criou.
+312|Muitos moradores daqui foram levados para construir o Palácio do Oceano e nunca mais foram vistos.
+313|Os Gurus do Tempo e da Razão sumiram, junto com a senhorita Schala. Ninguém pode deter a Rainha?
+314|O ninho da Fera é perigoso. Melhor ficar longe, tá?
+316|Este buraco leva ao ninho da Fera. Passando por ele, chega-se ao lugar das correntes que prendem o Monte do Pesar.
+317|Esta é Algetty, a vila dos Terrenos.
+318|A Rainha pôs a Máquina Mammon no Palácio do Oceano para absorver a energia de Lavos. Isso é seguro?§Ela trancou o Guru da Vida no Monte do Pesar por se opor. Não há esperança.
+319|VELHO: O Guru da Vida disse que Sir Janus tem mais poder até que a senhorita Schala!¶Janus deve estar usando ela e a Rainha para chegar a Lavos…
+320|Há muito tempo, Iluminados e Terrenos viviam como um só povo.
+321|Hoje, só os 3 Gurus e a senhorita Schala nos tratam como iguais.
+322|Quando será que a senhorita Schala vem brincar com a gente?
+323|Quer comprar algo?/{>07}Sim./{>07}Não.
+324|Não pode passar por aqui!
+325|{M}: O Guru da Vida está preso aqui.
+326|{L}: O Guru da Vida está preso aqui.
+327|{R}: Aqui encontraremos o Guru da Vida!
+328|{F}: Ah, é aqui que o Guru da Vida segue preso.
+329|{A}: Isso jaula grande?
+330|{M}: Olha! Está sumindo!
+331|{L}: Está sumindo!
+332|{R}: O que está acontecendo?!
+333|{F}: Está sumindo!
+334|{A}: {c}! Olhar!!
+337|{R}: Sr. Melchior?
+338|{F}: O velho Melchior!?
+340|MELCHIOR: Sim, eu sou Melchior. Nós já… nos conhecemos?¶E mais importante: o que sabem sobre o Palácio do Oceano?
+341|MELCHIOR: Entendo… então a Rainha decaiu a esse ponto…
+342|MELCHIOR: Quanto mais energia a Máquina Mammon absorve, mais a Rainha decai.¶Seu espírito foi roubado pelo infame imortal, Lavos.
+343|MELCHIOR: Temos que fugir! O selo foi rompido! O monte vai desabar!
+344|MELCHIOR: Lavos dorme nas profundezas da terra, consumindo a energia deste planeta.¶Se a Máquina Mammon chegar mais perto dele, ele pode despertar!
+345|MELCHIOR: Temos que correr antes que seja tarde!
+346|Ancião! Schala está aqui!
+347|MELCHIOR: O quê? Schala está aqui?
+348|Vamos parando por aí…
+349|JANUS: Que casebre imundo.
+350|ANCIÃO: Senhorita Schala… por que veio a um lugar tão miserável?
+351|SCHALA: Parem de se rebaixar! Nós, Iluminados, já fomos iguais a vocês.¶A única diferença é que estamos sob o controle de Lavos…
+352|SCHALA: Melchior… Depois que o Monte do Pesar caiu, achei que o encontraria aqui!§MELCHIOR: É seguro você sair do palácio?
+353|SCHALA: Isso já não importa! O Palácio do Oceano está funcionando!
+354|MELCHIOR: Então tudo está perdido!
+355|SCHALA: Mas sem mim a Máquina Mammon não funciona. Eu dei as costas àquele aparelho maligno!
+356|SCHALA: Deixei a Via Celeste aberta. Depressa! Vocês precisam deter… minha mãe!
+357|SCHALA: Dalton!§DALTON: Tsc, tsc, minha querida. Sua presença é exigida em outro lugar!
+358|MELCHIOR: Dalton! Deixe-a em paz!
+359|DALTON: Ah! O velhote fala!
+360|DALTON: Silêncio, velho!
+362|DALTON: Você vem comigo ao Palácio do Oceano. Qualquer gracinha, e Schala vira pó. Entenderam?
+364|DALTON: Os filhos da Rainha têm mesmo problemas com autoridade, não é?
+365|DALTON: Para trás. A vida desta mulher não vale nada para mim!
+366|DALTON: Vamos indo, Schala, querida? Sua mãe espera!
+369|{R}: Sr. Melchior!
+371|{A}: Velho. Bem?!
+372|MELCHIOR: Estou bem.
+373|MELCHIOR: Mas temos que salvar Schala, senão…
+374|VELHO: Impossível! Mesmo vindo de VOCÊ, Melchior…
+375|MELCHIOR: Se a Rainha realizar seu plano, toda a vida que conhecemos estará condenada!
+376|MELCHIOR: Vocês estão dispostos a desafiar a Rainha?
+377|MELCHIOR: Fizeram tanto por nós… …e eu nem sei seus nomes!
+378|{M}: Logo, logo você vai saber!
+379|{L}: Tudo bem. Um dia, talvez a gente precise da sua ajuda!
+380|{R}: O senhor já nos ajudou. Permita-nos retribuir.
+381|{F}: Não vos preocupeis. Fostes vós que consertastes a Masamune!
+382|{A}: Vovô usar pedra vermelha. Ajudar {c}. Agora {A} ajudar você.
+383|MELCHIOR: Mas DO QUE estão falando?
+384|{M}: {C}! Vamos logo!
+385|{L}: Vem, {C}!
+386|{R}: {C}, vamos depressa!
+387|{F}: {C}, ponhamo-nos a caminho!
+388|{A}: {c}! Ir agora.
+389|MELCHIOR: Esperem, levem isto.
+390|MELCHIOR: É feito da mesma pedra vermelha da Máquina Mammon. Com isto, podem destruir a Máquina!
+391|Ancião! O Monte do Pesar vai desmoronar!!
+392|Mamãe, o monte vai cair!
+393|ANCIÃO: Schala foi raptada. Mas sem magia, não podemos fazer nada.
+394|Sir Janus foi para a Via Celeste salvar a senhorita Schala!
+395|A senhorita Schala está viva?
+396|Usem a Via Celeste para seguir Dalton. E depressa, por Schala!
+397|Como algo assim pôde acontecer?
+398|Então foram os Iluminados!
+399|Senhorita Schala, para onde foi?
+400|Um maremoto!{3:08}{3:00}
+401|OZZIE: Podem entrar! Esta é a casa do Grande Ozzie.¶Mas o que…!
+403|OZZIE: V… você é o grande {G}!
+404|OZZIE: Ah, e vocês de novo!
+405|OZZIE: Fora daqui!

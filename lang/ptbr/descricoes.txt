@@ -1,0 +1,175 @@
+# descricoes de itens e tecnicas do menu: ingles|portugues ([palavra] = dicionario do original)
+[Protects][status]|Protege contra status
+50% [less][time][between][attacks]|Ataca com 50% menos espera
+[Cuts]“[Lightning]” [hits]by 50%|Reduz “Raio” em 50%
+[Cuts]“[Water]” [hits]by 50%|Reduz “Água” em 50%
+[Speed]+1|Velocidade +1
+[Speed]+2|Velocidade +2
+[Speed]+3|Velocidade +3
+[Strike]+2|Acerto +2
+[Strike]+10|Acerto +10
+[Power]+2|Força +2
+[Power]+4|Força +4
+[Power]+6|Força +6
+[Vigor]+2|Vigor +2
+[Vigor]+6|Vigor +6
+[Magic]+2|Magia +2
+[Magic]+6|Magia +6
+[Mg][Defense]+10|Defesa mágica +10
+[Mg][Defense]+12|Defesa mágica +12
+[Max]HP up by 25% |HP máximo +25%
+[Max]HP up by 50%|HP máximo +50%
+MP [use][cut]by 50%|Gasta 50% menos MP
+MP [use][cut]by 75%|Gasta 75% menos MP
+[Shows][enemy]'s HP|Mostra o HP do inimigo
+“[Charm]” [power]up|Melhora o “Charm”
+50% Counterattack [rate]|50% de contra-ataques
+80% Counterattack [rate]|80% de contra-ataques
+2x [Evade]|Dobra a esquiva
+[Turns][Exp]. [into]G|Troca a Exp. por G
+[One]-[time][auto][reanimate]|Revive sozinho uma vez
+[Auto][attack]/ [Hit]& [Def]. up|Ataca sozinho, acerto e defesa +
+[Invokes][Triple][Tech], “[DarkEternal]”|Libera a tripla “DarkEternal”
+[Invokes][Triple][Tech], “[OmegaFlare]”|Libera a tripla “OmegaFlare”
+[Invokes][Triple][Tech], “[SpinStrike]”|Libera a tripla “SpinStrike”
+[Invokes][Triple][Tech], “PoyozoDance”|Libera a tripla “PoyozoDance”
+[Invokes][Triple][Tech], “[Grand][Dream]”|Libera a tripla “Grand Dream”
+[Ups][critical][hit][rate]of [Masamune]|Mais críticos com a Masamune
+[Magic]/ [Mg][Defense]+5|Magia e defesa mágica +5
+[Power]/ [Vigor]+10|Força e vigor +10
+[Ups][attack][power]|Aumenta o ataque
+[Ups][attack][pwr]. to [the][max]|Ataque no máximo
+[Restores]50 HP|Recupera 50 HP
+[Restores]200 HP|Recupera 200 HP
+[Restores]500 HP|Recupera 500 HP
+[Restores]10 MP|Recupera 10 MP
+[Restores]30 MP|Recupera 30 MP
+[Restores]60 MP|Recupera 60 MP
+[Restores]HP/MP|Recupera HP e MP
+[Restores]MP|Recupera MP
+[Restores]HP/MP [for][all]|Recupera HP e MP de todos
+[Restores][Status]|Cura o status
+[Revives]an [ally]|Revive um aliado
+[Recovers]HP/MP at [Save][Pts].|Recupera HP e MP onde se salva
+[Recovers][from]“?”|Cura “?”
+[Restores]200 HP [for][all]|Recupera 200 HP de todos
+[Cuts][magic][hits]by 1/3|Reduz dano mágico em 1/3
+[Cuts][physical][hits]by 1/3|Reduz dano físico em 1/3
+“[Power]” +1|“Força” +1
+“[Magic]” +1|“Magia” +1
+“[Speed]” +1|“Velocidade” +1
+[Logs][the][Bike][Race][score]|Guarda o placar da corrida
+[Spin]-[cut][nearby][enemies]|Giro que corta quem está perto
+[Slash][attack]|Ataque com corte
+[Attack][using][Lightning]|Ataque de raio
+[Strikes][all][enemies]|Atinge todos os inimigos
+[Bring][ally][back]to [life]|Traz um aliado de volta
+[Attack][enemy]w/ [Confuse]4 [times]|4 golpes que confundem
+[Ultimate][damage]on [all][enemies]|Dano supremo em todos
+[Restore][ally]'s HP ([Some])|Recupera HP de um aliado (pouco)
+[Confuse][enemy]|Confunde o inimigo
+[Attack][enemy]w/ [Ice]|Ataca com gelo
+[Heal][ally]([More])|Cura um aliado (mais)
+[Cut][ally]'s [wait][time]by 1/2|Metade da espera do aliado
+[Damage][all][enemies]w/ [Ice]2|Gelo 2 em todos os inimigos
+[Heal][ally]([Full])|Cura um aliado (tudo)
+[Revive]& [restore][all]HP|Revive com todo o HP
+[Hit][all][enemies]on a [line]|Atinge os inimigos em linha
+[Put][enemies]to [sleep]|Faz os inimigos dormirem
+[Fire][damage]/ [one][enemy]|Dano de fogo em um inimigo
+[Damage][enemies]in [bomb][area]|Dano na área da bomba
+[Ups][ally]'s [phys]. [def].|Aumenta a defesa física do aliado
+[Fire][damage]/ [all][enemies]|Dano de fogo em todos
+[Strongest][Fire][magic][attack]|A magia de fogo mais forte
+[Punch][enemy]|Soca o inimigo
+[Laser][Spin]/ [all][enemies]|Giro de laser em todos
+[Tackle][enemy]|Investida no inimigo
+[Restore][all][allies]' HP ([Some])|Recupera HP de todos (pouco)
+[Hit][enemy]w/ [Multi]-[Punch]|Vários socos no inimigo
+[Damage][enemy]w/ [Meltbeam]|Dano com raio derretedor
+[Damage][all][enemies]w/ [Max][Shock]|Choque máximo em todos
+[Snag][and][slash][enemy]|Puxa e corta o inimigo
+[Damage][enemy]w/ [Water]|Dano de água no inimigo
+[Restore][allies]' HP ([More])|Recupera HP dos aliados (mais)
+[Leap]-[slash]an [enemy]|Salta e corta o inimigo
+[Damage][all][enemies]w/ [Water]|Dano de água em todos
+[Restore][ally]'s HP ([Full])|Recupera todo o HP do aliado
+[Low]HP → [greater][damage]|Menos HP, mais dano
+HP ([Some]) & [Status][restored]|Recupera HP (pouco) e status
+A [savage][cat][attack]|Ataque de gato selvagem
+[Stone]an [enemy]|Atira uma pedra no inimigo
+[Steal][from][enemy]|Rouba do inimigo
+[Damage][enemies]w/ [Tailspin]|Dano com o giro da cauda
+[Damage][enemy]w/ [Triple][Kick]|Dano com chute triplo
+[Damage][enemies]w/ [Lightning]|Dano de raio nos inimigos
+[Damage][enemies]w/ [Ice]|Dano de gelo nos inimigos
+[Damage][enemies]w/ [Fire]|Dano de fogo nos inimigos
+[Damage][enemies]w/ [Darkbomb]|Dano com bomba sombria
+[Ups][ally]'s [Mag]. [def]|Aumenta a defesa mágica do aliado
+[Damage][enemies]w/ [Darkmist]|Dano com névoa sombria
+[Power]of [Life]/[Death]|O poder da vida e da morte
+[Black][magic][damage]|Dano de magia negra
+[Restore][allies]' HP ([Some])|Recupera HP dos aliados (pouco)
+[Ice][Sword][attack]/ [single]|Espada de gelo em um inimigo
+[Ice][Sword][attack]/ [multiple]|Espada de gelo em vários
+[Flame][Whirl][attack]|Ataque com redemoinho de chamas
+[Fire][Sword][attack]/ [single]|Espada de fogo em um inimigo
+[Fire][Sword][attack]/ [multiple]|Espada de fogo em vários
+[Rocket][Roll][multi]-[attack]|Ataque múltiplo Rocket Roll
+[Super][Volt][attack]|Ataque Super Volt
+[Attack][enemy]w/ X [Strike]|Ataca com X Strike
+[Attack][enemy]w/ [Sword][Stream]|Ataca com Sword Stream
+[Attack][enemy]w/ [Spire]|Ataca com Spire
+[Attack][enemy]w/ [Drill][Kick]|Ataca com Drill Kick
+[Attack][enemy]w/ [Volt][Bite]|Ataca com Volt Bite
+[Attack][enemies]w/ [Antipode]|Ataca com Antipode
+[Attack][enemies]w/ [Antipode]2|Ataca com Antipode 2
+[Attack][enemies]w/ [Antipode]3|Ataca com Antipode 3
+[Attack][enemy]w/ [Glacier]|Ataca com Glacier
+[Restore][allies]' HP ([Full])|Recupera todo o HP dos aliados
+[Attack][enemies]w/ [Ice][Water]|Ataca com Ice Water
+[Massive][Ice][attack]|Ataque maciço de gelo
+[Restore][allies]' HP & [Status]|Recupera HP e status dos aliados
+[Attack][enemy]w/ [Ice][Toss]|Ataca com Ice Toss
+[Attack][enemy]w/ [Cube][Toss]|Ataca com Cube Toss
+[Burn][enemies]w/ [Fire][Punch]|Queima com Fire Punch
+[Burn][enemy]w/ [Fire][Tackle]|Queima com Fire Tackle
+[Burn][enemy]w/ [Flame][Kick]|Queima com Flame Kick
+[Burn][enemy]w/ [Fire][Whirl]|Queima com Fire Whirl
+[Burn][enemy]w/ [Blaze][Kick]|Queima com Blaze Kick
+[Restore][all][allies]' HP ([Full])|Recupera todo o HP de todos
+[Halts][all][enemies]|Paralisa todos os inimigos
+[Attack][enemy]w/ [Spin][Kick]|Ataca com Spin Kick
+[Hurl]an [enemy]!|Arremessa um inimigo!
+[Restore][all][allies]' HP & [Status]|Recupera HP e status de todos
+[Attack][enemy]w/ [Bubble][Hit]|Ataca com Bubble Hit
+[Inferno][Toss]|Arremesso infernal
+[Burn][enemy]w/ [Flame][Slash]|Queima com corte de chamas
+[Bomb][enemies]on a [line]|Bombardeia inimigos em linha
+[Ult]. 2x [damage]/ [multiple]|Dano supremo em dobro, vários
+[Elemental][damage]/ [multiple]|Dano elemental em vários
+[Revive]/ [restore][allies][once]|Revive os aliados uma vez
+[Attack]w/ [Ice][Slash]|Ataca com corte de gelo
+[Attack]w/ [Final][Kick]|Ataca com Final Kick
+[Elemental][Attack]/ [multiple]|Ataque elemental em vários
+[Attack]w/ [Gatling][Kick]|Ataca com Gatling Kick
+[Delta][Attack]|Ataque Delta
+[Trio][Whirl]/ [multiple]|Redemoinho do trio em vários
+[Ultimate][Dark][Bomb]|Bomba sombria suprema
+[Ultimate][Laser]|Laser supremo
+[Damage]w/ [Whirl][Jump][Cut]|Dano com giro, salto e corte
+[Damage]w/ ? [Magic]& [Chaos]|Dano com magia ? e caos
+[Phys]. [Att]. w/ [NewMasamune]|Ataque com a nova Masamune
+[Can]'t [run][away]|Não dá para fugir
+[Single][Tech]|Técnica simples
+[Dual][Tech]|Técnica dupla
+[Triple][Tech]|Técnica tripla
+[Prevents]“[Stop]”, “[Slow]”|Evita “Stop” e “Slow”
+2x [damage]|Dano em dobro
+Rollo kick an [enemy]|Chute rolante no inimigo
+<13>'s [Max][Cyclone]|Max Cyclone de {C}
+<13>'s [Falcon][Hit]|Falcon Hit de {C}
+<16>'s [Max][Bomb][attack]|Max Bomb de {R}
+<17>'s [Blade][Toss]|Blade Toss de {F}
+<16>'s [Bubble][Snap]|Bubble Snap de {R}
+<13>'s [Fire][Zone]|Fire Zone de {C}

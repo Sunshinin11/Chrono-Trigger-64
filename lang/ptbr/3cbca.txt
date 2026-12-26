@@ -1,0 +1,297 @@
+1|/{>c}Selado por uma força misteriosa……
+3|Princesa! Disfarçada de novo, é?
+4|Ora, Majestade, está esplêndida!
+5|Princesa! Vejo que voltou a se vestir… normalmente!
+6|{M}: Tem alguma coisa errada…
+7|{M}: Vamos voltar pro castelo!
+8|Buááá! Cadê meu gatinho?!!
+9|Você trouxe meu gatinho de volta! Obrigada!
+10|Quer adivinhar o vencedor?/{>07}Claro!/{>07}Não, obrigado.
+11|/{>c}Hmm!/{>c}Tem gosto de frango!
+12|Vencedor da última corrida: …§Steel Runner!
+13|Vencedor da última corrida: …§Green Ambler.
+14|Vencedor da última corrida: …§Catalack.
+15|Vencedor da última corrida: …§G. I. Jogger.
+17|Você não pode ganhar mais pontos!
+18|A corrida começou. Quieto, e olha!
+19|O Steel Runner pode aprontar alguma.
+20|Eu sabia! É o Green Ambler!
+21|Catalack, você é aposta certa!
+22|Será que ninguém vence o G. I. Jogger?
+23|Nada mal! Vou pôr 5 Pontos de Prata no seu cartão.
+24|Que ótimo! Vou pôr seus 20 Pontos de Prata no cartão!
+25|Aperte o botão {D4} de frente para o sino. Calcule bem a distância e aperte o botão {D5}!
+26|Impressionante! Vou pôr 1 Ponto de Prata no seu cartão!
+27|Minha nossa! É… o pingente…!§É, desculpe, mas não posso comprar! É… especial demais! Guarde bem!
+28|Quer comprar algo de Melchior,/o ferreiro?¶{>07}Claro./{>07}Não, obrigado.
+29|Aliás…§Você convence aquela mocinha a/vender o pingente?/{>07}Vou tentar./{>07}Não.
+30|MELCHIOR: Moro no continente a leste. Venha me visitar um dia…
+31|É um concurso de beber refrigerante! Aperte o botão {D4} o mais rápido que puder!
+32|Preparar? Apontar? Já!
+33|Só{0D} latas? É só isso que consegue?!
+34|Até que não foi mal!
+35|Você é demais, garoto!
+36|GAROTA: Ei!!
+37|GAROTA: Ai, isso doeu!
+38|GAROTA: Desculpa! Você está bem?
+39|GAROTA: Oh, não… Meu pingente!
+40|GAROTA: Ah, não! Não me diga que eu perdi!
+41|GAROTA: Ah, que bom!/Meu pingente!/Tenho um carinho enorme por ele!¶Pode me devolver?/{>07}Sim./{>07}Não.
+42|{M}: É uma herança de família. Pode me devolver, por favor?
+43|Vim ver a feira!/Você… mora nesta cidade, né?!/Estou meio perdida por aqui.¶Posso andar com você/um pouquinho?/{>07}Claro./{>07}Não dá.
+44|GAROTA: Ah, vai! Não conheço ninguém/por aqui! Por favor!/{>07}Tá./{>07}Não.
+45|GAROTA: Você é um cavalheiro!
+46|GAROTA: Ah, falando nisso… Meu nome é, é…
+47|GAROTA: …hum, {M}! E o seu?
+48|{M}: {C}? Que nome legal! Muito prazer! Agora, vamos lá!
+49|Bem-vindo à Feira do Milênio! Divirta-se!
+50|Ouvi que a Princesa fugiu de casa de novo!
+51|Esta é a famosa “Tenda dos Horrores”! Gaste seus{0D} Pontos de Prata aqui! Recomenda-se a presença dos pais.
+52|Não tenho tempo pra papo. Vou almoçar agora.
+53|Os corredores estão ocupados, então não vão falar com você.
+54|Este Reino passou por muita coisa, como a guerra contra {G}, há 400 anos.§Ainda bem que agora está tudo em paz.
+55|Ouvi que um cara paga caro por amuletos, armas, pingentes e outras raridades.
+56|Siga em frente para testar o robô de treino da {L}! Se ganhar, leva Pontos de Prata!
+57|Esta é a Praça Leene. Dizem que quem ouve o Sino da Leene tem uma vida interessante e feliz!
+58|Grande coisa! E daí que vencemos uma guerra contra um Mago há centenas de anos!
+59|Ainda estão montando tudo. Que tal voltar daqui a pouco?
+60|Ouvi que a {L} e o pai fizeram outra invenção maluca.§Tomara que não exploda igual às outras!
+61|Já devem estar prontos. Vá até o outro lado da Praça.§{M}: Vai ser divertido! Vem, {C}!
+62|O aparelho da {L} já está montado. Ela está no lado norte da Praça.
+63|{M}: Calma aí! Quero comprar um doce.
+64|{M}: Só um segundinho!
+65|{M}: Não precisa me puxar pelo braço feito um sequestrador!
+66|{M}: Oi! Quero um pouco disso.§MOÇA: Claro, mocinha.
+67|{M}: Obrigada por esperar!
+68|{M}: Hi, hi. Que guloso, {C}!
+69|{M}: Você é um amor, {C}!
+70|{M}: Você é bem competitivo, né, {C}?
+71|{M}: {C}… Estou me divertindo tanto!
+72|Os mercadores voltaram ao depósito para buscar mais mercadoria.
+73|Você tem{0D} Pontos de Prata.§Quer trocar 10 Pontos de Prata/por 50G?/{>07}Sim./{>07}Não.
+74|Faltam Pontos de Prata.
+76|Eu odeio feiras!/Ei, sabe da última fofoca?/{>07}Sim./{>07}Não.
+77|Então se manda!
+78|Cá entre nós, ouvi que o Rei anda aflito com aquela filha moleca!§Só uma vez, eu queria ver o quanto ela é danada!
+79|TABAN: Venham, todos que têm tempo e coragem! Nossa “Super Dobra Dimensional” é a invenção do século!
+80|TABAN: Para usar, pulem aqui…
+81|TABAN: …e serão teleportados pra cá! É a obra-prima da minha linda filha, {L}.
+82|TABAN: Quer tentar, garoto? …Ah, é você, {C}!
+83|TABAN: Não se preocupe, testamos nos nossos bichinhos! Não tem por que não funcionar com humanos!¶Então, pode subir!
+84|TABAN: F… FUNCIONOU?! NÃO ACREDITO!¶Ah, é, uma emocionante demonstração da ciência, senhoras e senhores!
+86|{L}: Por onde você andou!? Ninguém quer testar o Telepod!¶Que tal você?
+87|{L}: É só subir na cápsula da esquerda!
+88|{L}: E aí, como foi? Quer tentar de novo?
+89|{M}: Parece divertido! Vou assistir enquanto você testa!
+90|{M}: Que demais! Também quero!
+91|{L}: Hã?
+92|{L}: Ei, {C}, onde foi que você arranjou uma gatinha dessas?
+93|{M}: Espera aí, {C}! Já vou!
+94|TABAN: Vejam, senhoras e senhores, esta formosura subir na máquina!
+95|{M}: Não vai embora. Eu já volto!
+96|TABAN: Tem certeza…? Ainda dá tempo de mudar de ideia!
+97|{M}: Nem pensar! Liga isso!
+98|TABAN: Muito bem, pessoal, uma salva de palmas quando ela reaparecer!
+99|TABAN: Todos os sistemas ligados!
+100|{L}: Iniciar transferência de energia!
+101|{M}: O que está acontecendo? Meu pingente… está…
+102|{L}: Ela me é tão familiar! Eu SEI que já a vi em algum lugar…
+104|TODOS: Uau. Isso foi DEMAIS!
+106|TABAN: {L}! Cadê ela?!
+108|TABAN: Acabou o show, pessoal! Podem ir circulando!
+109|TABAN: O que houve, {L}? CADÊ ELA?
+110|{L}: O jeito como ela sumiu… Não pode ter sido o Telepod!¶O campo de dobra parece ter reagido ao pingente dela…
+111|TABAN: E agora, o que a gente faz?
+112|{L}: {C}! Foi você que trouxe ela, VOCÊ que vá buscar!
+114|TABAN: Você vai mesmo?! Que rapaz de valor!
+115|{L}: Escuta! Não sei pra onde esta máquina vai te mandar, mas não temos escolha.§TABAN: Os dois não vão se perder?§{L}: É a nossa única esperança! O pingente parece ser a chave, então segura firme, {C}, e se prepara!
+116|{L}: Força total!
+117|TABAN: Entendido!
+118|{L}: Mais! Me dá mais força!
+119|{L}: Isso! Conseguimos!
+120|{L}: Vou atrás de você quando souber o que deu errado. Boa sorte, {C}!
+121|{M}: Ufa! Voltamos!
+122|{M}: {C}, {L}, por que não vêm comigo pro castelo? Quero que jantem lá!
+123|{L}: Desculpa por te fazer passar por tudo isso, {M}.
+124|{M}: Está brincando? Não me divertia tanto há meses! E ainda fiz novos amigos!
+125|{L}: {C}, seja um cavalheiro e leva ela pra casa.¶Tenho trabalho a fazer.
+126|{M}: Até logo, {L}!
+127|{M}: Me leva pra casa, {C}?
+128|Olha só os óculos daquela garota!
+129|Com aquilo ela deve enxergar até o lado escuro da lua.
+130|Uau!
+131|As invenções da {L} nunca funcionam direito.
+132|Até as invenções DELA têm que funcionar de vez em quando.
+133|Sou o advogado, Pierre.
+134|Sou o Chanceler, o promotor!
+135|CHANCELER: Membros da corte.¶Trazemos agora o réu, {C}, acusado de sequestrar a Princesa Nadia.
+136|CHANCELER: O que faremos com ele? Fogo, talvez?¶Pendurá-lo de cabeça para baixo por uns anos?¶Ou… usamos a guilhotina?
+137|CHANCELER: Vocês, o júri, decidirão o destino dele. Agora, vamos começar.
+138|JUIZ: {C}, ordeno que diga a verdade!
+139|PIERRE: {C} é acusado de “Sequestro Premeditado da Realeza”. A questão é: ele sequestrou a Princesa Nadia? A resposta?¶Não, não sequestrou. Aliás, não houve “sequestro” algum!
+140|PIERRE: Os dois se conheceram por puro acaso. Na verdade, foi a Princesa quem PEDIU a {C} para ir com ELE!
+141|CHANCELER: É verdade? Quem começou/toda esta confusão?/{>07}Fui eu./{>07}Foi a {M}.
+142|CHANCELER: Como eu suspeitava! O réu tentou de propósito se aproximar da Princesa!
+143|CHANCELER: Tem certeza? Temos testemunhas de que foi VOCÊ quem esbarrou na princesa.
+144|CHANCELER: A Princesa então, inocente, seguiu você até o showzinho da {L}.¶E lá vocês dois sumiram! Se isso não é sequestro, não sei o QUE é!
+145|CHANCELER: E tenho fatos que põem em dúvida o caráter do réu!
+146|PIERRE: Protesto!¶Isso não tem a menor relevância para o caso!
+147|JUIZ: O que diz, Chanceler?
+148|CHANCELER: O caráter de {C} é o ponto central deste caso!§PIERRE: Não temos nada a esconder.
+149|PIERRE: Temos uma testemunha. Uma garotinha que vai confirmar o caráter do réu.
+150|Este moço bonzinho… Ele trouxe meu gatinho.
+151|Obrigada por ser tão legal!
+152|PIERRE: Que tal? Este jovem não merece uma medalha?
+153|PIERRE: Ufa… Parece que estão acreditando.
+154|CHANCELER: A crueldade do réu é evidente.
+155|CHANCELER: Lembra-se DELA, não é? A pobre garotinha que perdeu o gato? Você nem quis ouvi-la!
+156|Você não ligou pra mim!
+157|CHANCELER: Ah, coitadinha! Obrigado.
+158|CHANCELER: Como podem ver, não é preciso mais prova alguma.
+159|CHANCELER: Já roubou alguma coisa?/{>07}Bom… sim./{>07}Não! Nunca fui ladrão.
+160|CHANCELER: Viram! Ele não tem moral! Que conste nos autos! Ele está pedindo socorro!
+161|CHANCELER: NÃO se faça de desentendido! Temos uma testemunha.
+162|Foi ele! Comeu meu almoço bem em cima da mesa!
+163|CHANCELER: Que conste nos autos que ele roubou de um pobre homem indefeso!
+164|PIERRE: A questão aqui é o MOTIVO. Este bom cidadão tinha algum motivo para sequestrar a Princesa Nadia? Não! Nenhum.
+165|CHANCELER: E o resgate?¶{C}, a fortuna dela foi uma/tentação, não foi?/{>07}Não./{>07}Sim.
+166|CHANCELER: Então você admite!
+167|CHANCELER: Nada mais, Meritíssimo. A acusação encerra.
+168|CHANCELER: Tem certeza?/Não ficou mesmo tentado?/{>07}Nem um pouco./{>07}Só um pouquinho.
+169|CHANCELER: Já basta. Não tenho mais perguntas.§PIERRE: É evidente que meu cliente é um jovem nobre e de bem! Meritíssimo, a defesa encerra.
+170|CHANCELER: Lembrem-se de que ele disse não ter NENHUM interesse na fortuna dela.¶Testemunha, por favor!
+171|Ele não me engana, eu vi com meus próprios olhos!
+172|Ai, ai! Que nervoso!
+173|Aquele homem pegou o pingente antes mesmo de ver se a Princesa estava bem!
+174|E também não parecia querer devolver.
+175|Ele tentou vender pro mercador, o Melchior.
+176|CHANCELER: E o último testemunho desta pessoa provará nosso caso!
+177|Eu ouvi muito bem. Ouvi ela gritar, com meus próprios ouvidos!
+178|É só isso? Posso ir?!
+182|Ordem no tribunal!
+183|O veredito saiu!
+184|Temos maioria!
+185|O veredito é… culpado! A sentença? Solitária, até a execução em 3 dias!
+186|/{>c}O veredito é… inocente!§Mas o fato é que, mesmo sem ter/sequestrado, ele fugiu com ela./Como castigo, 3 dias de/solitária.
+187|CHANCELER: Levem-no!
+188|{M}: Espera aí um minutinho…§CHANCELER: Princesa!
+189|REI: Já chega, minha filha!
+190|{M}: Mas, pai…!§REI: Só pedi que você se comportasse como uma princesa.¶Até a realeza tem que seguir regras. Deixe o resto com o Chanceler e esqueça o que houve na cidade.
+191|REI: Vamos embora!
+194|MENINO: E, este lugar é horrível! É, é melhor fugir enquanto dá!
+195|A… Medalha. …A Medalha… do Herói…
+196|{F}: Entregai-me a Masamune!
+197|{F}: Meu nome é Glenn! As esperanças e os sonhos de Cyrus… E agora a Masamune…
+198|{F}: Sem demora matarei {G} e restaurarei a honra!
+199|/{>c}Um bilhete escrito com sangue!§“O Malabarista do castelo de {G}…/reforça a guarda quando atacado./Cuidado!”
+200|{F}: Seria magia o que usais? Ouvi dizer que hoje só os magos a dominam.
+201|Vá ao Fim dos Tempos, e talvez você também aprenda a usar magia.
+202|{R}: Vá ao Fim dos Tempos, e poderá aprender a usar magia.
+203|/{>c}Está bem fechado.
+205|Ande quando o vento parar, e esconda-se atrás das árvores quando soprar.
+206|Cuidado! É escorregadio. Se cair, vai ter que começar de novo.
+207|Empurre o casco… Suba no casco…
+208|Então! Quer um Clone do {C}?/Normalmente eu não faria isso, mas/hoje vou abrir uma exceção.§Me desafie, e eu te dou um Clone./Quanto mais tempo você aguentar,/menor será o meu preço.¶{>07}Aceito o desafio!/{>07}Hoje não é meu dia.
+209|Seu dinheiro acabou. Jogue mais, gaste menos!
+210|São 60.000G.
+211|São 30.000G.
+212|São 10.000G.
+213|São 5.000G.
+214|São 2000G.
+215|São 1000G.
+216|DÉBIL: O chefe está louco pra vingar o rancor que a família guarda há 13 gerações! Hi hi!§MAIS DÉBIL: Ele vai armar pro rei! Ga há!
+217|{M}: Então É uma trama! Vamos correr!
+218|Aqui é a tesouraria. Entrada proibida!
+219|Ai! Um rato me mordeu!
+220|Entrada proibida!
+221|Então o Chanceler era uma fera!
+222|{M}: Me deixa passar!!
+223|Princesa, nem a senhora pode entrar.
+224|{M}: O que você está DIZENDO!? É mentira! NÃO existe relíquia nenhuma!
+225|{M}: Ahá! A “Concha Arco-Íris” que demos ao meu ancestral há 400 anos ainda está aqui.
+226|{M}: Deve estar no porão!
+227|{L}: Ache a “Concha Arco-Íris” e a gente prova a inocência do Rei!
+228|{L}: A gente mudou a história em 600 DC, então a “Concha Arco-Íris” ainda deve estar no castelo!
+229|{R}: A “Concha Arco-Íris” provará a inocência do Rei.
+230|{R}: Alteramos a história em 600 DC! A “Concha Arco-Íris” deve estar aqui no castelo.
+231|{F}: É a “Concha Arco-Íris” que provará a inocência dele.
+232|{F}: Esquecestes? A história foi mudada, e a concha está no castelo.
+233|{A}: Pegar “Concha Arco-Íris”! Salvar pai de {M}!!
+234|{A}: {M} lembrar?! Pedir pra rei velho guardar concha! “Concha Arco-Íris” aqui agora!
+235|{G}: Levar a “Concha Arco-Íris” até eles vai resolver o problema.
+236|{G}: Idiota! Esqueceu nossa viagem a 600 DC?
+237|{M}: Não quer mesmo pensar melhor?§SOLDADO: Não, Princesa.
+238|{M}: Há um jeito… É meio bruto, mas venham comigo!
+239|O quê? Quer ser julgado de novo ou algo assim?
+240|O Pierre está no alojamento dos soldados.
+241|{M}: A Concha Arco-Íris!!
+242|{L}: O que é isto… uma carta?
+243|{R}: Há uma carta?
+244|{F}: Ora, é uma carta?
+245|{A}: Coisa aqui! Papel aqui, papel!
+246|{G}: Há uma carta aqui. Vamos queimar?
+247|{M}: Para {M}…?¶“Querida {M}, sei que as coisas/andam difíceis entre você e/seu pai.¶Mas nada pode romper o laço de/sangue. Nem palavras de raiva,/nem grandes distâncias.¶Um dia, quando tiver filhos,/você vai entender.¶Este laço especial é parte da/árvore da família que nos une./{>c}-Rainha Guardia XXI, Leene.”
+248|{L}: Nossa, ela sabe mesmo falar!!
+249|{R}: Embora eu não tenha emoções, há algo quente e acolhedor nesta carta.
+250|{F}: Querida Rainha Leene…!¶Apressemo-nos a cumprir nossa missão!
+251|{A}: {A} saber de deixar ninho! Tempo passar, crescer, deixar ninho!¶{A} deixar ninho! Dactyl deixar ninho também. {M} deixar também? Mudança grande!
+252|{A}: Deixar ninho! Ter bebê! Bebê crescer! Deixar ninho também!
+253|{A}: Certeza pronta pra deixar ninho? Ainda não muito grande.
+254|{G}: Será que podemos ter essa conversa depois…?
+255|{M}: Pai! Aguenta aí, estamos indo!
+256|/{>c}Pegou a Concha Arco-Íris!
+257|MELCHIOR: Isto é muito raro!/Como armadura, reflete magia!¶Posso fazer 1 Prism Dress,/com a defesa máxima./Ou 3 Prism Helms,/menos eficazes.¶Qual você prefere?/{>07}1 Prism Dress/{>07}3 Prism Helms
+258|MELCHIOR: O Prism Dress?/Só mulheres podem usar./{>07}Quero o Prism Dress./{>07}Mudei de ideia.
+259|MELCHIOR: Quer os Prism Helms?/Tem certeza?/{>07}Sim./{>07}Não.
+260|MELCHIOR: Muito bem, espere aí!
+261|MELCHIOR: Pronto! Agora, podem ir!
+262|MELCHIOR: Enfim sinto que estou fazendo algo que vale a pena!
+263|MELCHIOR: Que material interessante! Dá pra fazer coisas ótimas com uma liga disso!
+264|MELCHIOR: Ahh! Uma Pedra do Sol! Vou fazer uma liga com ela!
+265|MELCHIOR: Heh heh! Não pense que meus truques acabaram!
+266|Bem-vindo ao laboratório de Norstein Bekkler. O show arrepiante vai começar!
+267|Quantos Pontos de Prata você/quer pagar?¶{>07}10 pontos./{>07}40 pontos./{>07}80 pontos./{>07}Cancelar
+268|Não dá pra jogar sozinho. Vá buscar seus amigos.
+269|Seus pontos não bastam.
+270|Ração de gato… Vou deixar na casa do {C}, pro gato dele não fugir.
+271|Eu sou o Vicks.
+272|Eu sou o Wedge.
+273|Eu sou o Piette.
+274|Ache o Vicks.
+275|Ache o Wedge?
+276|Ache o Piette?
+277|É TÃO óbvio assim?
+278|É um boneco Poyozo. Vai enfeitar o seu quarto!
+279|Imite o que você vir!/L1…Braço Esq.{>03}R1…Braço Dir./{D6}…Rir{>08}{D5}…Surpresa!
+280|Comece quando ouvir o sinal.§E… ação!
+281|Excelente!
+282|O Clone estará na casa do {1}.
+283|O Clone estará na casa do {C}.
+284|Os monstros estão chegando! Jogue seu grupo contra eles e empurre-os de volta pra jaula!
+285|Um refém será baixado aos poucos até o fogo! Para salvá-lo, acerte a luz azul e suba a corda.§Vença todos os monstros antes que o refém vire churrasco!
+286|Muito bem! Leve este gato!
+287|GUARDA: São os macacos!!!
+288|CARCEREIRO: Obrigado por trazerem, digo, por serem o prato principal!
+289|KINO: {A}!§{A}: Kino voltar pra trás! {A} salvar você!
+291|{L}: O que você está fazendo aí dentro?!
+292|{R}: Esse método não parece racional.
+294|KINO: Desculpa, {A}. Tudo culpa de Kino.
+295|{A}: Não importar. Kino fugir com povo de Laruba!
+296|KINO: O que {A} fazer?
+297|{A}: Pôr fim nisso!
+298|KINO: Kino ir também!
+299|{A}: Kino não vir. Se {A} morrer, Kino novo chefe de Ioka!
+301|{A}: {A} forte. Não perder!
+302|KINO: Kino entender. E mostrar uma coisa!
+303|Você forte, eu fraco. {A} boa chefe!
+304|{L}: Então Lavos chegou nesta época.
+305|{R}: Então Lavos “nasceu” aqui…
+306|{M}: Então Lavos desceu nesta era!
+307|{F}: Lavos não vive por culpa de {G}! Lavos caiu do céu em tempos antigos.
+308|{A}: Lavos enorme! {c} lutar com ele?
+309|{A}: {c}! Ir onde Lavos cair!
+310|{L}: Talvez dê pra fazer alguma coisa agora! Vamos lá ver!
+311|{R}: Lavos deve estar mais fraco agora. Será que podemos acabar com ele?!
+312|{M}: Ele acabou de chegar, então talvez dê pra fazer alguma coisa! Vamos ver!
+313|{F}: Se o deixarmos, vai se enterrar fundo na terra. Melhor derrotá-lo já!
+314|{M}: O, olha, um Portal!

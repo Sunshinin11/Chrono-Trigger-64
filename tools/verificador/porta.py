@@ -1,6 +1,6 @@
 # copia o HAL para o computador: memoria em ordem do PSX (little-endian), sem libdragon
 import re,os,shutil
-W='/home/claude/ct/w/'; H='/home/claude/ct/host/'
+H=os.path.dirname(os.path.abspath(__file__))+'/'; W=os.path.abspath(H+'../..')+'/'
 os.makedirs(H+'src/hal',exist_ok=True); os.makedirs(H+'src/save',exist_ok=True); os.makedirs(H+'inc',exist_ok=True)
 def put(p,s):
     if not os.path.exists(p) or open(p).read()!=s: open(p,'w').write(s)
@@ -45,8 +45,10 @@ c=c.replace('#include <dlfcn.h>','').replace('{ void *h = dlopen("rom:/novl/movi
 c=c.replace('ct_state_t g_ct;','ct_state_t g_ct;\nextern int g_interp; void interp_call(uint32_t); void host_unres(uint32_t); extern const ct_ind_t *(*host_ovl(int))(uint32_t);\n',1)
 put(H+'src/hal/hal_native_rt.c',c)
 q=open(W+'src/hal/hal_psyq_direct.c').read(); assert 'if (draw) hal_gfx_set_drawenv' in q; put(H+'src/hal/hal_psyq_direct.c',q.replace('if (draw) hal_gfx_set_drawenv','if (!draw) hal_gfx_set_drawenv'))
-for f in ('hal_psyq_direct.h','hal_mcard.c','hal_mcard.h','hal.h','hal_pad.c'): put(H+'src/hal/'+f,open(W+'src/hal/'+f).read())
+for f in ('hal_psyq_direct.h','hal_mcard.c','hal_mcard.h','hal.h','hal_pad.c','ct_lang.h'): put(H+'src/hal/'+f,open(W+'src/hal/'+f).read())
 d=open(W+'src/hal/hal_cd_dfs.c').read()
 d=d.replace('dfs_read(hdr, 1, 20, fd) != 20 ||','dfs_read(hdr, 1, 20, fd) != 20 || (bs(hdr, 5), 0) ||').replace('dfs_read(&u, 1, 4, fd);','dfs_read(&u, 1, 4, fd); bs(&u, 1);').replace('dfs_read(t, 1, 12, fd);','dfs_read(t, 1, 12, fd); bs(t, 3);')
 d=d.replace('/* ---- arquivos em blocos','static void bs(uint32_t *v, int n) { while (n--) { *v = __builtin_bswap32(*v); v++; } }\n/* ---- arquivos em blocos',1)
 put(H+'src/hal/hal_cd_dfs.c',d)
+
+put(H+'src/hal/ct_lang.c',open(W+'src/hal/ct_lang.c').read())

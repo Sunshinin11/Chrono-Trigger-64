@@ -20,7 +20,7 @@ void debugf(const char*f,...){ if(g_verb!=1)return; va_list a;va_start(a,f);vfpr
 void host_unres(uint32_t a){ static uint32_t t[64];static int n; for(int i=0;i<n;i++)if(t[i]==a)return; if(n<64)t[n++]=a; host_msg("funcao inexistente %08x ra=%08x",a,g_ct_regs.r[31]); }
 void host_io(uint32_t a,int w){ if((a>=0x1F801000u&&a<0x1F803000u))return; static uint32_t t[64];static int n; uint32_t k=g_interp?g_ipc:a>>8; for(int i=0;i<n;i++)if(t[i]==k)return; if(n<64)t[n++]=k; host_msg("%s endereco invalido %08x ra=%08x",w?"escrita em":"leitura de",a,g_ct_regs.r[31]); }
 // arquivos
-static struct{FILE*f;int n;}F[32]; int dfs_open(const char*p){ char b[300]; snprintf(b,300,"/home/claude/ct/w/build/fs2%s",p); FILE*f=fopen(b,"rb"); if(!f){if(!strstr(p,".pak"))host_msg("arquivo ausente %s",p);return -1;} for(int i=1;i<32;i++)if(!F[i].f){F[i].f=f;fseek(f,0,2);F[i].n=ftell(f);rewind(f);return i;} abort(); }
+static struct{FILE*f;int n;}F[32]; int dfs_open(const char*p){ char b[300]; snprintf(b,300,"%s/build/fs2%s",getenv("CT_RAIZ")?getenv("CT_RAIZ"):"../..",p); FILE*f=fopen(b,"rb"); if(!f){if(!strstr(p,".pak"))host_msg("arquivo ausente %s",p);return -1;} for(int i=1;i<32;i++)if(!F[i].f){F[i].f=f;fseek(f,0,2);F[i].n=ftell(f);rewind(f);return i;} abort(); }
 int dfs_read(void*d,int s,int n,int h){return fread(d,1,s*n,F[h].f);} int dfs_seek(int h,int o,int w){return fseek(F[h].f,o,w);} int dfs_size(int h){return F[h].n;} int dfs_close(int h){fclose(F[h].f);F[h].f=0;return 0;}
 static uint8_t sram[0x8000]; int sram_detect(void){return 1;} void sram_read(void*d,uint32_t o,int n){memcpy(d,sram+o,n);} void sram_write(const void*s,uint32_t o,int n){memcpy(sram+o,s,n);}
 uint64_t get_ticks_us(void){return 1000000+g_vf*16667ull;} uint64_t get_ticks_ms(void){return get_ticks_us()/1000;} uint32_t TICKS_READ(void){return get_ticks_us()*47;}
@@ -88,7 +88,7 @@ static int num; static void lote(void){ ck=0; alarm(0); uint32_t sq=0; fflush(st
         static char cpl[4096]; memcpy(cpl,Z->l[k],4096); char*q=strtok(cpl," \n"),*L[1024]; int nl=0; while(q&&nl<1024){L[nl++]=strdup(q);q=strtok(0," \n");} usleep(eu?0:3000); for(int j=0;j<nl;j++)arg(L[j]); return; } }
     for(int k=0;k<n;k++){int st;waitpid(p[k],&st,0); if(eu==0||!par){ if(WIFEXITED(st)&&WEXITSTATUS(st)==0)continue; fprintf(stderr,"[%d] terminou com %d\n",Z->id[k],WIFEXITED(st)?WEXITSTATUS(st):-WTERMSIG(st)); } else if(WIFEXITED(st)&&WEXITSTATUS(st))fprintf(stderr,"[%d] original terminou com %d\n",Z->id[k],WEXITSTATUS(st)); }
     Z->fimq[eu]=sq; if(par)while(Z->fimq[!eu]<sq)usleep(200); if(n<W)_exit(0); } }
-int main(int c,char**v){ // ct modo(n|o|p) fim [eventos: f:p:botoes[:dur] f:b|h|w:ender:valor f:i:arq f:g:arq r:semente:de d:dir D[n] V wav=arq log=arq load=...]
+int main(int c,char**v){ { extern unsigned char ct_lang; if(getenv("CT_LANG")) ct_lang=atoi(getenv("CT_LANG")); }  // ct modo(n|o|p) fim [eventos: f:p:botoes[:dur] f:b|h|w:ender:valor f:i:arq f:g:arq r:semente:de d:dir D[n] V wav=arq log=arq load=...]
   int m=c>1?v[1][0]:'n'; if(c>2)fim=atoi(v[2]); 
   for(int i=3;i<c;i++)arg(v[i]);
   Z=mmap(0,sizeof *Z,3,MAP_SHARED|MAP_ANONYMOUS,-1,0); for(int k=0;k<W;k++){slS[k]=mmap(0,4096,3,MAP_SHARED|MAP_ANONYMOUS,-1,0);for(int j=0;j<2;j++){slr[k][j]=syscall(319,"r",0);sls[k][j]=syscall(319,"s",0);ftruncate(slr[k][j],0x200000);ftruncate(sls[k][j],4096);}}

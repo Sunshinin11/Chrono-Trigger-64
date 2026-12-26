@@ -325,7 +325,9 @@ static inline pal_t *pal_get(uint32_t clut, int mode8, int sel, uint16_t **data)
 /* deixa a paleta na TMEM; devolve o numero da paleta (0 para 8 bits) */
 static int pal_tmem(const pal_t *e, const uint16_t *data, int mode8) {
     int slot = mode8 ? 0 : (int)(e->ser & 15);
-    if (LIKELY(s_palser[slot] == e->ser && (!mode8 || s_palser[1] == e->ser))) return slot;
+    int tem = s_palser[slot] == e->ser;
+    if (mode8) for (int i = 1; tem && i < 16; i++) tem = s_palser[i] == e->ser;   /* uma paleta de 16 cores pode ter entrado no meio da de 256 */
+    if (LIKELY(tem)) return slot;
     if (mode8) for (int i = 0; i < 16; i++) s_palser[i] = e->ser; else s_palser[slot] = e->ser;
     uint32_t mask = mode8 ? 0xFFFF0000u : 1u << (16 + slot);
     if (s_tmbusy & mask) { PUT(0xE6000000u); PUT(0); s_tmbusy = 0; }

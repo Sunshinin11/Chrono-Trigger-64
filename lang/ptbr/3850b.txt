@@ -1,0 +1,202 @@
+406|{G}: Está indo bem, Ozzie!
+407|OZZIE: Que audácia! Abandonar os Místicos pra servir esses humanos! Traidor! Você não é nosso Rei!
+408|OZZIE: Por que nos abandonou?
+409|FLEA: Ó, grande Ozzie, afaste-se e deixe esses cretinos COMIGO.
+410|OZZIE: E aí!
+411|OZZIE: Vocês não passam de ladrões baratos!¶Quem tenta roubar meu tesouro está procurando uma morte MUITO cruel!
+412|OZZIE: E lá vamos nós!
+414|Ozzie está encrencado!!!
+415|OZZIE: Seus pestinhas, imprestáveis!¶Ooh! Vocês vão implorar por piedade.
+418|FLEA: Mandou me chamar?
+419|FLEA: Ora, se não é o Senhor {G}. Quem você subornou pra entrar aqui? Traidores como você merecem uma surra.
+420|FLEA: Há quanto tempo. Sabe, eu NÃO gosto de você.
+421|OZZIE: Conto com você, Flea!
+422|FLEA: Preparem-se para uns TAPAS bem dados!
+423|FLEA: AH! Esperem só! Vamos dar uma lição em vocês!
+424|SLASH: Chamooou?
+425|OZZIE: AINDA não desistiram?¶Então, que tal uma boa surra!
+426|OZZIE: Slash, não me decepcione!
+427|OZZIE: Mas que…!
+428|Ozzie ficou sem saída!
+429|SLASH: Vencer uma vez, azar meu! Vencer duas, vergonha minha. Grrr…
+430|SLASH: No começo eu nem queria fatiar vocês, mas agora até parece divertido!
+431|SLASH: Prontos?
+432|SLASH: Ai!
+433|OZZIE: Venham, meus queridos!
+434|OZZIE: Mua ha!! Peguei!
+435|OZZIE: Não querem o baú do tesouro?
+436|Achou o tesouro!!
+437|Deve estar cheio de coisa boa!
+438|OZZIE: Heh heh. Calminha aí, amigos. Não vai ser tão fácil assim.
+439|OZZIE: Calça do Ozzie!
+440|FLEA: Colete da Flea!
+442|OZZIE: Estes itens únicos nos tornam INVENCÍVEIS!
+443|OZZIE: Não posso perder! O que seria dos meus Místicos? Eu PRECISO vencer!
+444|OZZIE: {G}! Você mentiu quando disse que queria criar um mundo de maldade! Você me usou!§{G}: Que horror. Diga, está ouvindo? É o som do Ceifador…
+445|{G}: O passado está morto. Foi tudo só um sonho…
+446|OZZIE: NUNCA! Vocês NUNCA vão me derrotar!
+447|OZZIE: Adiós, amigos!
+448|OZZIE: N… não! ESSE botão não!!
+449|{M}: Ele nunca desiste, né?
+450|{L}: O que ele queria fazer?
+451|{R}: O que ele estava tentando fazer?
+452|{F}: Tolo estúpido…
+453|{A}: O que ele querer? {A} não entender.
+454|HERÓI TATA: {G}!!{3:06}{3:00}
+513|/{>c}Kali Blade ganhou poder!/{>c}Pegou 1 {I}!
+514|/{>c}Siren ganhou poder!/{>c}Pegou 1 {I}!
+515|/{>c}Nova Armor ganhou poder!/{>c}Pegou 1 {I}!
+516|Algo reage ao pingente./Pegar o que tem dentro?/{>07}Sim./{>07}Não.
+519|/{>c}Cyrus, o tolo que desafiou/{>c}{G}, descansa aqui.
+520|/{>c}Cyrus dorme aqui,/{>c}vingado por seu amigo Glenn.
+521|{R}: Ele resiste aos meus ataques!
+522|{A}: Parecer pedra!
+523|{L}: Que tipo de escudo É ESSE?!
+524|{F}: Minha espada não surte efeito!
+525|{M}: Nada acerta ele!
+528|{F}: Cyrus?! Sou eu, Glenn!!
+529|O… quê…?§ G… l… e… n… n?
+530|{F}: Cyrus. Eu voltei.¶Cumprirei a promessa que vos fiz!
+531|CYRUS: Glenn…¶Obrigado… por vir até aqui.
+532|{F}: Caro Cyrus…¶Deveis… pensar mal de mim.
+533|CYRUS: Pelo contrário! Você foi longe, meu amigo.¶Quando {G} me derrotou, pensei em todos os que deixei para trás.¶O Rei Guardia, a Rainha Leene e, claro, você…
+534|CYRUS: Sua habilidade e dedicação são superiores!¶Agora posso descansar, sabendo que todos estão em boas mãos.¶Adeus, meu amigo!
+535|{F}: Cyrus, esperai! Eu…¶Eu…!
+536|CYRUS: A Rainha… Cuide da Rainha Leene.¶E… adeus… G… le… n… n…
+538|{F}: Perdoai-me, Cyrus.
+540|{F}: A Masamune?!
+541|{F}: Transborda força e vigor.
+542|Heh heh.§É isso aí!
+543|MUNE: Foi especial!§MASA: Muito. Acho que o poder de um Herói vem de dentro.§MUNE: Que papo cabeça, cara.§MASA: A MENTE acima da matéria, Mune!
+544|{F}: Minha… mente?
+545|MUNE: Agora, um teste completo e delicioso!
+546|MASA: Hora da pancadaria!
+547|{F}: Ahh! Eis a verdadeira identidade da Masamune!!
+548|{F}: Cyrus, prometo cumprir vossos desejos!
+549|{F}: Que triste adeus!
+550|{F}: Avante, todos!
+551|Há uma construção antiga ao norte. Está em ruínas faz muito tempo.
+552|Ao norte fica o túmulo de um Herói. Há 400 anos, o cavaleiro Cyrus caiu protegendo nosso Reino do {G}.
+553|Eu ficaria longe das ruínas! A estrutura está muito danificada.
+554|Todos conhecem a história de Glenn, Cyrus e {G}.
+555|Há fantasmas nas ruínas.
+556|Que tédio… Acho que vou dar uma olhada na Feira do Milênio!
+557|Dizem que um fantasma sem cérebro vive nas ruínas ao norte.
+558|Que medo!
+559|Espíritos ainda presos ao mundo real vivem em lugares assim.
+560|Um mundo de paz é um mundo chato…
+561|A angústia dos espíritos atormentados criou uma energia negativa em volta das ruínas.
+562|Cyrus, o anjo da guarda da cidade, descansa num túmulo ao norte.
+563|Toma saiu em busca da Concha Arco-Íris.
+564|O túmulo do aventureiro Toma fica no cabo oeste. Só a Concha Arco-Íris ele não conseguiu achar.
+565|São 10G por noite./Vai ficar?/{>07}Sim./{>07}Não.
+566|Dinheiro insuficiente.
+567|Pode entrar!
+568|Nenhuma venda! E olha que vim lá de Porre.§Ei, você, compra alguma coisa, por favor?
+569|A moçada toda foi pra Feira do Milênio. Jovem só pensa em diversão.
+570|Há 10 anos, viram uma fera carregando algo para as Ruínas do Norte. Um tesouro, talvez?!
+571|Há algo de sinistro nas Ruínas do Norte.
+572|Sir Cyrus, Cavaleiro da Távola Quadrada, está enterrado ao norte daqui.
+573|O túmulo do Cyrus fica ao norte. Ótimo lugar para um piquenique!
+574|Já ouviu falar do fantasma?/{>07}Sim./{>07}Não.
+575|Ah, é? Então, se manda!
+576|Um Cavaleiro Fantasma vaga pelas Ruínas do Norte!§Não é demais?
+577|Ei, conhece a história do Cyrus/e do seu melhor amigo?/{>07}Sim./{>07}Não.
+578|O melhor amigo de Cyrus, Glenn, usou uma espada lendária para vencer as tropas do {G}.
+579|Queria que o Toma sossegasse, pra variar.
+580|Pra onde será que o Toma foi agora?
+581|Ei, traz mais refrigerante!
+582|Senhor, acho que já tomou açúcar demais por hoje.
+583|Quieto! Eu que sei a hora de parar! Não vê que eu amo refrigerante?
+584|Nada como um refrigerante para matar a sede!
+585|Quer minhas ferramentas emprestadas?§Fique à vontade! Estou ocupado, então pegue com a minha mulher.
+586|Hã? Quando eu trabalho? Isso não é da sua conta!
+587|Quando eu crescer, vou ser carpinteiro igual ao papai!
+588|Meu marido nunca para em casa! Vou mostrar quem MANDA. Da próxima vez, ele vai ver só!
+589|O quê? As ferramentas dele? Ah, espera, estão aqui.
+590|Cuidado com elas.
+591|Roubaram minhas ferramentas! Agora não dá pra trabalhar.
+592|Você tem umas ferramentas aí.§Empresta pra um amigo?/{>07}Sim./{>07}Não.
+593|Muito obrigado. Agora posso trabalhar!
+594|Suspiro…
+595|Obrigado por emprestar as ferramentas. Agora posso trabalhar!§Acho que vou começar pelas ruínas!
+596|Vamos, seus preguiçosos!§O senhor é quem manda, chefe!
+597|Quer consertar as Ruínas do Norte?/Vai custar 2000G./{>07}Sim./{>07}Não.
+598|Sem dinheiro, nada feito.
+599|Não dá pra consertar onde os monstros se escondem. Chame a gente quando acabar com eles, e faremos o resto.
+600|Por enquanto é só.
+601|Terminamos por enquanto.
+602|Somos só aprendizes.
+603|O chefe está no café preferido dele.
+604|TOMA: Ei, {1}, finalmente tenho uma pista da Concha Arco-Íris.¶Mas tem algo estranho… Ah, pode guardar isto pra mim?
+605|TOMA: Se eu não voltar, vá ao meu túmulo e derrame isto na lápide.¶Que coisa mórbida, né?
+606|{>c}O Grande Aventureiro/{>c}Toma Levine descansa aqui…/{>27}6\3\634
+607|TOMA: {1}, há quanto tempo.¶Localizei a Concha Arco-Íris.
+608|TOMA: A noroeste deste cabo há uma grande ilha chamada Garra do Gigante. A Concha está lá.
+609|TOMA: Mas cuidado! Há muitas feras!
+610|TOMA: Hora de partir.
+611|TOMA: Vocês são uma figura!¶Até mais!
+612|TOMA: Então, {1}, você achou a Concha Arco-Íris antes de mim?¶Não, não estou chateado. Eu não daria conta dos monstros mesmo…¶Mas a Pedra do Sol eu VOU achar primeiro!
+613|TOMA XIII: Pergaminhos antigos dizem que, juntando a Concha Arco-Íris com uma Pedra do Sol, dá pra fazer uma arma temível!
+614|FIONA: Meu marido Marco não voltou da guerra.¶Mas esta mata é muito importante para nós, então vou cuidar dela até ele voltar.
+615|FIONA: Muitas árvores foram destruídas na guerra com o exército do {G}.¶Tento manter a floresta replantando, mas todas morrem.
+616|FIONA: Os monstros do deserto estão sugando a vida do solo daqui.
+617|FIONA: Esta muda mística poderia reviver a floresta, mas não posso plantar. Há monstros famintos demais por aí.
+618|FIONA: Meu marido Marco finalmente voltou!¶E… estou tão aliviada!
+619|MARCO: Não se preocupe. Voltei de vez.
+620|MARCO: Os monstros da caverna do deserto odeiam água. Mas não consigo vencê-los sozinho.
+621|MARCO: Vocês mataram os monstros?! Como posso agradecer?
+622|MARCO: A guerra com os Místicos acabou, mas a batalha para reviver a floresta está só começando.
+623|FIONA: Obrigada por expulsar as feras! Infelizmente, reviver a floresta vai levar séculos.¶Queria viver o bastante para ver meu desejo se realizar!
+624|{R}: Podem vir me buscar quando/o trabalho acabar.¶Posso ficar e ajudar Fiona?/{>07}Tudo bem./{>07}Não.
+625|FIONA: Com a ajuda de {R}, parece que meu sonho pode se realizar. Como posso agradecer?
+626|Este é o Santuário de Fiona. Aqui agradecemos a Fiona e {R} por replantarem a floresta há 400 anos!
+627|Os restos do nobre {R} estão guardados no santuário interno.
+628|{R}: Sistemas reativados. O, onde estou?
+629|{R}: Ahh…¶{1}, que bom ver você.¶Para vocês foi um pulinho, mas para mim se passaram 400 longos anos.¶O esforço valeu a pena! A floresta renasceu!¶Agora vamos comemorar nosso reencontro de 400 anos.
+630|{M}: O que foi isso?
+631|{L}: Um tremor?
+632|{R}: Um terremoto inesperado, talvez?
+633|{F}: O que é isto?
+634|{A}: Chão tremer!
+636|{M}: Então é esse o monstro que fez o deserto!
+637|{L}: Os monstros é que estão criando este deserto.
+638|{R}: Os monstros estão causando a desertificação.
+639|{F}: Então são ELES que transformam a floresta em deserto!
+640|{A}: Eles virar floresta em deserto!
+641|{G}: Retinite… Ele está por trás deste novo deserto.
+642|{M}: Mas como achar um monstro que anda por baixo da terra?
+643|{L}: Vai ser difícil vencer um monstro que anda por baixo da terra!
+644|{R}: Mas é impossível encontrar monstros que andam por baixo da terra!
+645|{F}: Como matar monstros dentro da terra… É tarefa muito difícil.
+646|{A}: Difícil achar monstro na terra!
+647|{G}: …Que chatice…
+648|{M}: Pelo menos a Fiona vai ficar feliz!
+649|{L}: Acabamos com a origem deste deserto. Vamos contar pra Fiona.
+650|{R}: Agora a desertificação deve parar. Vamos informar Fiona.
+651|{F}: Está resolvido. Vamos avisar Fiona.
+652|{A}: Osso ruim acabar. Fiona feliz agora.
+654|Aqui está um chapéu feito de um galho mágico, cheio dos poderes místicos da floresta.
+655|Somos imortais! Viveremos para sempre com Lavos, que devora este planeta até enquanto dorme.
+656|Sugando o poder deste planeta, Lavos dominará o mundo em apenas 14.000 anos.
+657|Dentro de 1.400 anos ele surgirá para se tornar o senhor deste mundo!
+658|Dentro de 999 anos ele se tornará o senhor deste mundo.
+659|Saibam! O poderoso Lavos reina aqui!
+660|O Black Omen é um caminho que leva a Lavos.§É um santuário que nos dá poder sem limites. Enquanto o poderoso reinar, seus sonhos serão em vão!
+661|Sacrifiquem-se ao poderoso Lavos! HAAhahahaha!
+662|Tolos! Ainda não aprenderam a lição?!
+663|Voltar para a {E}?/{>07}Sim./{>07}Não.
+664|Seus cretinos…§Vou viver com Lavos e controlar o universo para sempre. Vocês não vão me atrapalhar!
+665|{G}: Zeal… Uma mulher digna de pena, enganada por Lavos!
+666|{G}: Eu mesmo vou pôr um fim em tudo isto!
+667|Guarde esses arrependimentos para a próxima vida!
+668|Mua, ha, ha…§Enfim, Lavos desperta!§Perto dele, vocês são germes. Mas eu… eu terei a imortalidade!
+669|Profeta! Você está condenado. Não esqueci o que fez no Palácio do Oceano.
+670|Agora vai pagar com a vida.
+671|Como ousam, insetos, vir atrás de MIM!
+672|Ó, todo-poderoso Lavos, empreste-me seu poder!
+673|{G}: Idiotas… Nada vive para sempre.
+674|Relaxem, pobres criaturas… O poderoso Lavos já consumiu a energia vital deste mundo!
+675|/{>c}Está bem trancado…
+676|Que dia bonito.
+677|O Black Omen brilha no sol! Amanhã também deve fazer tempo bom.

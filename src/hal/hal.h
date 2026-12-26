@@ -72,6 +72,8 @@ void hal_gfx_load_vram_ram(int x, int y, int w, int h, uint32_t addr);
 /* CD / DFS HAL (replaces SLUS cd_load / cd_wait_idle) */
 int hal_cd_load(const char *psx_path, uint32_t dst, uint32_t max_bytes);
 int hal_cd_file_sectors(const char *psx_path);
+uint8_t *hal_cd_le(const char *rom_path, uint32_t *tam);
+int hal_cd_load_rom(const char *rom_path, uint32_t dst);
 int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32_t off_sect);   /* dst = endereco PSX (RAM em palavras nativas) */
 
 /* Pad HAL (replaces PSX PadRead) */

@@ -1,0 +1,220 @@
+315|{L}: Por que tem um Portal aqui?!
+316|{R}: Um Portal se formou!
+317|{F}: É um Portal?
+318|{A}: Lavos muito rápido! Já fundo na terra.
+319|{M}: Este Portal foi feito por Lavos. Será que Lavos é a origem de todos os Portais?
+320|{L}: Agora entendi! A imensa energia de Lavos altera o tempo e cria os Portais.
+321|{R}: Parece que a imensa energia que Lavos irradia altera o tempo e cria os Portais.
+322|{F}: S, será Lavos a causa desta dobra?¶A do Castelo de {G} era imensa.
+323|{A}: O que foi, {c}? Lutar com Lavos! Entrar aqui. Sim?
+324|{M}: Nossa, que emocionante!
+325|{L}: Bom, É o Portal mais perto de Lavos. Não fazemos ideia de onde ele vai dar.
+326|{R}: O Giroscópio do Tempo diz… O quê!? 12.000 anos no passado?! Que viagem!
+327|{F}: O, onde estamos? Que estranho…!
+328|{A}: Onde aqui, {c}?!
+329|/{>c}O poder está selado…
+330|PROFETA: Hmm… então vieram por aqui.
+331|PROFETA: Agora, Schala! Depois que eu os jogar lá dentro, quero que sele o portal.
+332|SCHALA: N, não! Você não pode me obrigar!
+333|PROFETA: Obedeça! A vida deles está em jogo!
+334|SCHALA: Eu… ah, está bem…
+335|SCHALA: Por favor, me perdoem…
+336|{M}: Por que o Profeta deixou a gente ir?
+337|{L}: O Profeta podia ter acabado com a gente.
+338|{R}: Por que o Profeta nos pouparia?
+339|{F}: É verdade, ele nos poupou. Mas há algo errado.
+340|{L}: A chave para derrotar Lavos deve estar naquela época.
+341|{R}: A chave para derrotar Lavos deve estar naquela era.
+342|{F}: Para onde foi {G}? Não o deixarei escapar.
+343|{A}: Eles tirar energia de Lavos. Lavos não ficar fraco?
+344|{M}: Mas não dá pra voltar àquela época. O que a gente faz?
+345|{L}: Mas o Portal para aquela época foi selado. Será que há outro caminho?
+346|{R}: Mas o Portal foi fechado.
+347|{F}: Mas Schala selou o Portal. Não é possível voltar.
+348|{A}: Porta sumir. Não poder voltar.
+349|{M}: Espera aí. O desenho das portas que este pingente abre… já vi em outro lugar…
+350|{L}: O brasão daquelas portas seladas… A gente já viu em outro lugar, não foi?!
+351|{R}: Esperem. O brasão das portas que o pingente abre… Eu já o vi na minha própria época!
+352|{F}: Já vistes em outro lugar o brasão das portas que o pingente abre, correto?
+353|{M}: Vamos dar uma olhada, {C}!
+354|{L}: Ainda pode haver um jeito de voltar àquela era! Mãos à obra, {C}!
+355|{R}: Vamos voltar à minha época!
+356|{F}: É hora de partir, não é, {C}?!
+357|Então este é o cume do Pico da Morte!
+358|{M}: Todos que temem a noite e enfrentam as trevas… Por favor, nos deem força!
+359|{L}: Vocês que temem a noite e lutam contra as trevas… Nos deem força!
+360|{R}: Vocês que combatem o avanço da noite e das trevas… Por favor, emprestem-nos seu poder.
+361|{F}: Pedimos vossa força… Vós que temeis a noite e enfrentais as trevas.
+366|O pingente está reagindo!
+367|E, ele se despedaçou!!
+368|{M}: Mas… A gente veio de tão longe!
+369|{M}: Por favor, me responde! Não me deixa!!!
+371|{L}: Não pode ser! De que adiantou vir tão longe?
+372|{L}: {C}! Fala alguma coisa! Não ignora a gente!
+373|{F}: Que insensatez… Ter viajado tanto.
+374|{F}: {C}! Respondei!
+375|{R}: Não pode ser só isso! Nós nos esforçamos tanto.
+376|{R}: {C}! Por favor, responda!
+377|{L}: Não fica triste. Foi bobagem achar que dava pra trazer ele de volta…
+378|{R}: Não se desespere. Tivemos esperança demais em trazer {C} de volta.
+379|{F}: Não vos desespereis… O destino não se dobra.
+380|{A}: Não ficar triste! {A} sozinha também! Triste, {c} não voltar.
+381|{M}: {C}! Bem-vindo de volta, {C}!!
+382|{L}: {C}! Já não era sem tempo!!
+383|{F}: {C}! Que bom que voltastes, {C}.
+384|{R}: {C}! Bem-vindo de volta!!
+385|{L}: Que bom que você voltou, {C}!
+386|{F}: Como vos sentis, {C}?
+387|{R}: Ah… {C}! Que alívio ter você conosco de novo.
+388|{A}: {c} voltar!! {c} bem?
+389|{M}: A gente…¶A gente sabia que este dia ia chegar.
+390|{M}: Não faz isso…¶Nunca mais faz isso, ouviu!
+391|{L}: Seu bobo!¶Você não acredita no que a gente passou por sua causa!
+392|{L}: Se aprontar de novo…¶A gente não te salva!
+393|{F}: Sois um rapaz de sorte.¶Vossos amigos são leais e verdadeiros!
+394|{R}: Todos nós esperávamos por você!¶{M} e {L} e… Bem, todos nós!
+395|{G}: Hmph! Chega dessa pieguice!
+396|{M}: Enquanto você estava fora… aconteceu tanta coisa. Primeiro, a gente… e depois…¶E aí a gente… Mas… {C}! Você está me ouvindo?! Você precisa saber de tanta coisa.
+397|{L}: Enquanto você não estava, foi horrível! A {M} teve que……, e… Aí a gente… e eu tive que…¶Ei! Está ouvindo, {C}? Às vezes você é tão irritante!
+398|/{>c}Pegou 1 {I}!
+399|ANCIÃO: Lavos se foi, então o Portal vai se fechar. Voltem agora, ou ficarão perdidos no tempo.
+400|{M}: Vamos voltar no tempo e salvar o {C}!
+401|{M}: Vocês não se importam?
+402|{M}: Vamos!
+403|{F}: Preciso voltar e proteger a Rainha Leene.
+404|{A}: Kino esperar {A}.
+405|{R}: Esta é mesmo a última vez que nos vemos.
+406|{A}: {A} ir pra casa agora. Boa sorte, todos!
+407|{F}: Adeus!
+408|{R}: Adeus… a todos.
+409|{M}: Vocês não têm coração!§{L}: É um destino do qual não podemos fugir. Um dia todos nós vamos partir. {M}……
+410|ANCIÃO: Olá!
+411|ANCIÃO: Eles… Já foram todos?
+412|ANCIÃO: Esqueci de dar isto a eles. …{3:04} …Fazer o quê.
+413|ANCIÃO: Eles deixaram cair isto! …{3:04} …Fazer o quê…
+414|REI: Procuramos por você, {C}. Aonde levou minha filha?
+415|{M}: Pai! Para com isso!
+416|{M}: Papai, não!
+417|{M}: O {C} não fez nada!
+418|REI: Ela diz que {C} foi um perfeito cavalheiro, mas…
+419|REI: O que acha, Chanceler?§CHANCELER: Os atos de {C} tiveram um enorme impacto no reino!
+420|REI: Pierre, o que acha?§PIERRE: Acho que {C} andou… bem ocupado!
+421|{M}: Chanceler, como pôde?!
+422|{M}: E o QUE você está dizendo, Pierre!
+423|{M}: Por favor! Me escutem! A gente teve que…
+424|REI: …salvar o futuro, não é?
+425|{M}: Hã??
+426|DOAN: Vocês salvaram o futuro e nos deram esperança.
+427|REI GUARDIA: Vocês enfrentaram as tropas de {G} e trouxeram a paz ao reino no ano 600.
+428|KINO: {c} vencer Reptites!
+429|{M}: O, o que está acontecendo aqui?
+430|{M}: {L}! Foi você que trouxe eles, não foi?
+431|REI GUARDIA: Nossos parentes me contaram tudo sobre a incrível missão de vocês.
+432|{M}: Parentes?! Quer dizer que eles são MEUS ancestrais… e descendentes?
+433|REI: E eu aqui, preocupado com meu reino e minha filha, enquanto vocês salvavam o passado, o presente e o futuro!
+434|REI: Agora, um verdadeiro desfile da vitória! Hoje à noite vamos festejar… vocês!
+435|CHANCELER: M, mas Majestade, que vitória? Nunca lutamos com ninguém!
+436|REI GUARDIA: Você tem filhos, Chanceler?
+437|CHANCELER: S, sim, claro.§REI GUARDIA: Então nossa vitória é a liberdade deles! Seus filhos, e os filhos deles, agora vivem num mundo que conhece a esperança.
+438|CHANCELER: Ai, aii!
+439|REI GUARDIA XXI: Sim, ele é de verdade.
+440|REI GUARDIA: Agora, {M}, vá aproveitar a última noite da feira!
+441|{M}: Pai! O que deu no povo da cidade!?§REI: Onde você estava, Nadia? Primeiro, acalme-se. E que roupas são essas?
+442|{M}: Todo mundo fica dizendo isso! Como assim?
+443|REI: O QUE você está dizendo? Não precisa continuar se vestindo assim!
+444|REI: Chegou bem na hora! Achamos na tesouraria este álbum de casamento de 400 anos.
+445|{M}: ??? Glup… gasp… cof… cof…
+446|{L}: {M}! Não! Não me diga que você…
+447|{M}: Nãããão! Não pode ser!!{3:06}{3:00}
+448|Venha com {C}, nosso Herói.
+450|Vamos! É a última noite da feira!
+451|A Princesa Nadia finalmente voltou! Enfim, Guardia voltou ao normal!
+452|/{>c}É um desfile ao luar!{3:06}{3:00}
+453|Que fantástico!
+454|A princesa é linda!{3:01} Não me entenda mal, claro que você também é.
+455|LARA: Que noite de sonho… Obrigada, querido.
+456|LARA: Amor, não fica aí feito um saco de batatas! Dança comigo!
+457|LARA: {C}, o Rei disse que VOCÊ salvou o futuro! Espera só até eu contar pras minhas amigas!
+458|TABAN: Hmm! Limonada ao ar livre é bem melhor!
+459|TABAN: {C}, toma um gole! Hoje você é o Herói.
+460|MÃE: Vocês viram o {C}? Ele estava tão animado com esta feira! Onde será que ele está?
+461|MÃE: VOCÊ salvou todo mundo?! Que bom, querido, mas eu queria que você ficasse mais em casa.
+462|É um problemão quando some quem cuida do gato!
+463|MELCHIOR: Arma já não vende muito. Mas eu prefiro assim.
+464|{L}: Bom, pessoal, é isso.
+465|{F}: Cada um ao seu tempo.
+466|{R}: O Portal está enfraquecendo…
+467|{L}: Temos que nos despedir antes que o Portal se feche.
+468|{M}: Vocês todos vão embora?
+469|{A}: {c} forte! {M} também! {A} se divertir!!
+470|{M}: Você é meu ancestral distante. Então trate de ter filhos fortes, senão eu me dou mal!§KINO: Heh, heh! Não preocupar. {A} MUITO forte!§{M}: É!
+471|{M}: Ei… o que você quis dizer com isso?
+472|{A}: Kino bobo! Ir agora!
+473|{F}: Que turma animada! Mas são vossa família, e isso importa.¶A Rainha Leene espera. Majestade, nós também nos retiramos.
+474|{M}: Seu {F}…
+475|{F}: … Longas despedidas nunca foram necessárias.
+476|{M}: É! Além disso, atos falam mais que palavras!
+477|{L}: É. Isso não costuma acabar com a princesa beijando o sapo?
+478|{M}: Então… você vai procurar a Schala?
+479|{R}: {L}, vou sentir sua falta.
+481|{M}: O que foi, {L}? Não vai se despedir do {R}?
+482|{R}: Ela sabe.§{M}: Sabe… o quê?
+483|{L}: ……¶O {R} nasceu num futuro sombrio. Quando derrotamos Lavos, mudamos a história.¶O {R}… pode não existir no futuro.
+484|{R}: Ha ha. Fique tranquila. O novo futuro tem um lugar para mim!
+485|{L}: Poxa, {R}! Não finge que não liga quando está triste! Isso só piora as coisas!
+486|{R}: …… {L}, foi VOCÊ quem me ensinou estas emoções. Obrigado.
+487|{M}: Chorar não combina com você, {L}! O {R} vai estar lá no novo futuro!
+488|{R}: A… deus.
+489|{R}: Atenção! Vazamento de óleo nos sensores de visão. Visão reduzida…
+490|{M}: Acho que é isso, então.
+491|SOLDADO: Ah, Princesa, o Rei pede sua presença.
+492|{M}: Viajar no tempo… que canseira!
+493|{L}: A gente devia desmontar a {E}. O trabalho dela acabou.
+494|MÃE: Seu danadinho, volta aqui!
+495|MÃE: Olha, {C}! Seu gato está fugindo porque você não anda dando comida pra ele!
+496|MÃE: Ei, volta aqui!
+497|{M}: Ah, que beleza! {C}, aquele Portal nunca mais vai abrir!
+498|{L}: Bom, pelo visto não temos escolha senão ir atrás deles!
+499|{M}: Ir atrás deles?! Mas o Portal…
+500|{M}: {L}, não desliga esse cérebro ainda!
+501|{L}: Esqueci! A gente tem uma Máquina do Tempo!
+502|/{>c}Nya ha ha!
+503|{L}: Lembra daquela conversa que a gente teve?
+504|{M}: Sobre a vida passar diante dos olhos antes de morrer?
+505|{L}: É. Sinto que a “Entidade” finalmente descansou.§{M}: Sim, eu também sinto…
+506|{L}: Eu achava que Lavos fazia os Portais… Mas acho que me enganei.
+507|{M}: Como assim?
+508|{L}: Acho que uma força maior queria que a gente vivesse tudo aquilo.
+509|{M}: E aí?! Como todo mundo veio parar aqui? O Portal se fechou!
+510|{L}: Heh heh, eu mexi no Telepod.
+511|{M}: E transformou em máquina do tempo?
+512|{M}: Você é o cara do Fim dos Tempos!§GASPAR: Vocês esqueceram o “Ovo do Tempo”! O “Ovo do Tempo” serve para…¶blá, blá, blá… etc, etc, etc…{0A}etc, etc, etc… etc, etc, etc…{0A}…{3:06} Entenderam?
+513|{M}: Quer dizer que dá pra trazer o {C} de volta?§GASPAR: Sim, é possível.
+514|{M}: É, é por isso que vocês todos vieram?
+515|{M}: Vamos buscar o {C}!
+516|{L}: Por que você não fica aqui com seu pai?§{M}: Mas…§{L}: Não se preocupa! Eu trago aquele bobo de volta!
+517|{L}: Confia em mim!
+518|{M}: Como será que está todo mundo?
+519|{A}: Me dar “Ovo do Tempo”!§GASPAR: Calma. A pressa não vai trazê-lo de volta!
+520|{A}: Tá, entender. Agora rápido, dar!
+521|{R}: Ei! Ele está fugindo!
+522|{M}: O que está acontecendo, pessoal?
+523|Aquele “Ovo do Tempo” dele pode trazer ELE de volta!§{L}: Trazer quem? O {C}?
+524|Sim.
+525|{M}: Aliás, quem… é você?
+526|{M}: Ele saiu correndo.§{L}: Será que aquele era… o {F}?
+527|{L}: N,{3:02} nossa, que bonitão!
+528|{L}: Vamos atrás dele!
+529|{L}: Ei, {F}! Por que não contou que era um gato?
+530|REI: Tenho um presente para você, em memória deste dia, Princesa Nadia.
+531|{M}: É…§REI: É o Sino da Nadia, que vai substituir o Sino da Leene, de 400 anos. De agora em diante, ele tocará com orgulho por uma paz duradoura.
+532|{M}: É lindo!
+533|REI: Agora, faça as honras.
+534|{M}: Pronto!
+535|{M}: Hã?! E, ei, {C}, me ajuda!
+536|{M}: ?! S, socorro!!
+537|TABAN: Ufa! Cheguei bem na hora! Posso soltar um?{3:0A}{09}REI: Ah, não, Taban. Na verdade, preciso muito da sua ajuda…{3:06}{3:00}
+538|REI: Que felicidade! Agora você não tem mais motivo para ir embora.
+539|{M}: Papai… Odeio dizer isso, mas…{3:02} Não consigo ficar parada sem fazer nada!
+540|REI: Este é o Sino da Nadia. Ele vai ecoar por toda esta terra.
+541|REI: {M}… onde você foi? Alguém pode me dar uma mãozinha?

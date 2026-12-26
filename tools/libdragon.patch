@@ -1,0 +1,54 @@
+diff --git a/include/rspq_constants.h b/include/rspq_constants.h
+index b8231cdd2..1addaa404 100644
+--- a/include/rspq_constants.h
++++ b/include/rspq_constants.h
+@@ -7,10 +7,10 @@
+ #ifndef __RSPQ_INTERNAL
+ #define __RSPQ_INTERNAL
+ 
+-#define RSPQ_DEBUG                     1       ///< Enable RSPQ debug mode
++#define RSPQ_DEBUG                     0       ///< Enable RSPQ debug mode
+ #define RSPQ_PROFILE                   0       ///< Enable RSPQ profiling
+ 
+-#define RSPQ_DRAM_LOWPRI_BUFFER_SIZE   0x200   ///< Size of each RSPQ RDRAM buffer for lowpri queue (in 32-bit words)
++#define RSPQ_DRAM_LOWPRI_BUFFER_SIZE   0x1000   ///< Size of each RSPQ RDRAM buffer for lowpri queue (in 32-bit words)
+ #define RSPQ_DRAM_HIGHPRI_BUFFER_SIZE  0x200   ///< Size of each RSPQ RDRAM buffer for highpri queue (in 32-bit words)
+ 
+ #define RSPQ_DMEM_BUFFER_SIZE          0x100   ///< Size of the RSPQ DMEM buffer (in bytes)
+diff --git a/src/video/h264_decoder/h264bsd_slice_data.c b/src/video/h264_decoder/h264bsd_slice_data.c
+index 84324e3a2..2bcf56df7 100644
+--- a/src/video/h264_decoder/h264bsd_slice_data.c
++++ b/src/video/h264_decoder/h264bsd_slice_data.c
+@@ -33,6 +33,9 @@
+     1. Include headers
+ ------------------------------------------------------------------------------*/
+ 
++#ifdef H264BSD_N64
++#include "rspq.h"
++#endif
+ #include "h264bsd_slice_data.h"
+ #include "h264bsd_inter_prediction.h"
+ #include "h264bsd_util.h"
+@@ -243,7 +246,22 @@ u32 h264bsdDecodeSliceData(strmData_t *pStrmData, storage_t *pStorage,
+         currMbAddr = h264bsdNextMbAddress(pStorage->sliceGroupMap,
+             pStorage->picSizeInMbs, currMbAddr);
+         if (!prevSkipped)
++        {
+             pStorage->mbLayerIdx = (pStorage->mbLayerIdx+1)%NUM_PARALLEL_MACROBLOCKS;
++            #ifdef H264BSD_N64
++            /* The RSP reads the coefficients straight from mbLayers[]. With a
++             * large rspq buffer the CPU can get more than a whole ring ahead,
++             * so wait until the RSP is done with a quarter before reusing it. */
++            enum { QUARTER = NUM_PARALLEL_MACROBLOCKS/4 };
++            static rspq_syncpoint_t sync[4];
++            if (pStorage->mbLayerIdx % QUARTER == 0)
++            {
++                int q = pStorage->mbLayerIdx / QUARTER;
++                sync[(q+3)%4] = rspq_syncpoint_new();
++                rspq_syncpoint_wait(sync[q]);
++            }
++            #endif
++        }
+         /* data left in the buffer but no more macroblocks for current slice
+          * group -> error */
+         if (moreMbs && !currMbAddr)

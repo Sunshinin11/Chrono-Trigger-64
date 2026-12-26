@@ -1,0 +1,76 @@
+0|LEENE: Cyrus! Você vai partir?
+1|CYRUS: Sim, é hora de tomar a Medalha de volta do Rei Sapo. E quero ver a espada mítica com meus próprios olhos.
+2|GUARDIA: Mas, Cyrus, o reino precisa de você!¶E Leene e eu também. Você precisa voltar para nós!
+3|CYRUS: Enquanto houver vida nestes ossos, eu voltarei!¶Com sua licença…
+4|SOLDADO: Sir Cyrus!!
+5|SOLDADO: Nós, Cavaleiros da Távola Quadrada, lhe desejamos uma boa jornada!
+6|CYRUS: Ouçam bem, meus amigos…
+7|CYRUS: Agora confio a segurança do reino a vocês!
+8|CYRUS: Perdoe a demora. Vamos?
+9|LEENE: Glenn, tome cuidado também!
+10|GLENN: Fique bem, Majestade!
+11|Então! Quer a Insígnia da Coragem, caro cavaleiro do reino? Pois venha pegar… se puder!!! Grribit…
+12|CYRUS: Prepare-se, girino! Em guarda!¶Golpe Nirvana!
+13|GRAAAACK…! Como ousa atacar um anfíbio indefeso!§Medalha imunda! Não vou esquecer isto!
+14|GAROTO: Eu sou o vento! Vuuush!
+15|GAROTO: Pare!
+16|GAROTO: Veio buscar a Masamune?/{>07}Sim./{>07}Não.
+17|GAROTO: Não? Então é melhor ir embora logo.
+18|GAROTO: Bem que imaginei… Espera um pouco, tá?
+19|GAROTO: Ô, maninhooo… Cadê você, Masa?!
+20|MASA: O que foi, Mune?
+21|MASA: De novo!?
+22|MASA: Então! Quer ficar famoso pegando a Masamune? Que palhaço!
+23|MUNE: Humanos são tão… bobos! O importante é como se USA a espada… não quem é o dono!
+24|MASA: Vocês nem entendem uma coisa tão simples. É por isso que são humanos.
+25|MUNE: O que a gente faz?
+26|MASA: O de sempre… um teste. Vocês podem nos divertir um pouco.
+27|MUNE: Beleza! Lá vamos nós!!! Vuuush!
+28|MUNE: Ei, até que são fortes.
+29|MASA: Só o Cyrus chegou até aqui.
+30|MASA: Agora é pra valer!
+31|MUNE: Muito bem, é agora… MASA: É. Chega de brincadeira!
+32|Com a bravura de Masa e…
+33|…o saber de Mune!
+34|Dois se tornam um!!
+35|MUNE: Eles nos venceram, maninho…
+36|MASA: Foi divertido!
+37|MUNE: Será que vão nos consertar?¶Será que vão achar um dono pra gente?
+38|MASA: É, vai dar tudo certo.
+39|MUNE: Boa sorte pra vocês.
+40|MASA: Deixem comigo! Vamos descer a montanha no vento!
+41|{L}: Então esta é a Masamune…¶Mas parece que está quebrada há séculos.
+42|{R}: Então a Masamune não é só um mito…¶Mas faz muito tempo que está quebrada.
+43|/{>c}Pegou a Masamune quebrada!
+44|Descer no vento?/{>07}Sim./{>07}Não.
+45|{F}: Estou à vossa espera, Free Lancer!
+46| Ela começa a brilhar na mão de {F}!
+47|/{>c}Pegou o Gold Rock!
+48|{F}: Sou um sapo mudado!
+49|V, vocês são humanos?§Estão escondendo a Rainha lá no fundo. Por favor, salvem-na!
+50|Dentro deste prédio há uma sala dedicada a {G}… Ouvi falar de um tesouro lá…
+51|Achou a Foto secreta da Naga-ette!
+52|Ei, pessoal! Humanos!
+53|Estão atrás da Foto!
+54|Peguem eles!
+55|Buurp! Ei, pra que esse disfarce?§Aqui não precisa disso!
+56|Já é quase meu turno. Odeio fingir que sou humano… é tão nojento.
+57|Vou dar uma olhada na estátua do {G} antes do meu turno.
+58|Burrp! Os que comemos outro dia nem eram TÃO ruins.§E aqueles 2 soldados que pegamos parecem bem suculentos…
+59|O Yakra é tão esperto! O plano de prender o Chanceler e tomar o lugar dele deu certinho!§Agora a Rainha está presa, e o castelo, um alvoroço. Que beleza!
+60|Que bom que vieram. Yakra também vai adorar.§Por que não descansam aqui até ele poder atender?
+61|Não precisava vir me salvar!§O mestre Yakra é muito gentil! Decidi ficar aqui. Fiquem à vontade também!
+62|V… vieram salvar a Rainha Leene?!§Ah, que alívio!
+63|Não tenham tanta pressa… Aproveitem primeiro… Hi hi.
+64|Ó… querido {G}…{D1} Teus olhos que brilham… como estrelas…{D1} E o cabelo ao vento…{D1} Como ondas no mar…{D1}§Nem triste dia de sol, nem medonho{D1} lugar iluminado nos abate {D1} se você está por perto…{D1} Não há o que temer…{D1}
+65|CORO: {G}, ó, {G}{D1} Nosso Herói, {G}{D1}
+66|Venham cantar com a gente o canto do seu enterro! Gyah hah ha!
+69|DALTON: Vocês chegaram ATÉ aqui. Talvez eu os tenha subestimado…
+70|DALTON: Mas é o fim! ELES vão cuidar de vocês!
+71|DALTON: Venham, Gêmeos Golem!
+72|DALTON: Venceram os Gêmeos Golem!? Tá bom, isso pede o Chefe Golem.
+73|DALTON: O, o que é esta força estranha?¶Será… a energia de Lavos?!
+74|DALTON: … Estou com um mau pressentimento…¶Todo o meu trabalho será em vão se eu morrer antes de ser imortal!
+75|DALTON: Hoje é o dia de sorte de vocês!¶Tchauzinho!
+76|Se a história tem que mudar, que mude! Se o mundo tem que ser destruído, que seja!{3:12}{09}Se meu destino é a destruição… só me resta rir!!{3:14}{3:00}
+77|Estou indo, Lavos!{3:0C}{3:00}

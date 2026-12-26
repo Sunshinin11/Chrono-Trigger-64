@@ -1,0 +1,140 @@
+1|Ritmo {D1} jurássico{D1}
+2|Você é tão fraco {D1} E eu sou tão forte {D1} Apaguei você com um soco {D1} Agora, boa sorte {D1}{D1}
+3|Meu nome é Gato{D1} Sou todo de metal{D1} Me dê uma surra{D1} Ganhe 15 Pontos, que tal? {D1}
+4|Eu perdi {D1} Você venceu {D1} Tome 15 Pontos {D1} Foi legal, valeu!?{D1}
+5|SOLDADO: Ali estão eles! Não os percam!!!
+6|{M}: Parece que é um beco sem saída!
+7|{L}: Um Portal!
+9|{L}: Mas a gente não sabe onde isso vai dar!
+10|{M}: E daí?! Este lugar é um horror mesmo!
+11|CHANCELER: Princesa Nadia!
+12|{L}: Isso é totalmente irracional.
+13|{M}: Rápido, {C}!
+14|CHANCELER: Eles… sumiram!!
+15|SOLDADO: Não há saída!
+16|SOLDADO: Silêncio!
+17|CHANCELER: Princesa, afaste-se desse marginal!
+18|20G adiantados…/E então?/{>07}Sim./{>07}Não.
+19|Muito bem!
+20|Volte sempre.
+21|A passagem só de ida custa 10G./Quer uma?/{>07}Sim./{>07}Não.
+22|Aqui está. Tenha um bom dia!
+23|Mas você ia adorar a viagem! Eu garanto!
+24|Não tem dinheiro suficiente.
+25|Ando de balsa sempre que posso!
+26|Nada como um passeio de balsa!
+27|PREFEITO: Ha! Eu mando nesta cidade! E sou tão rico que nem sei o que fazer com tudo isso!!
+28|Dou 10G se você imitar/uma galinha!/{>07}Sim./{>07}Não.
+29|PREFEITO: Que chaaato!
+30|PREFEITO: HAAAHAHA! Toma aqui, 10G!
+31|Dividir com todos! Ajudar quem precisa! Acho que ESSE vai ser o lema da cidade.
+32|A pessoa que eu mais odeio? Meu pai, claro.
+33|A pessoa de quem eu mais gosto? Meu pai, claro!
+34|O papai ama mais o dinheiro do que a mim…
+35|Eu amo o papai!
+36|As crianças estão se afastando de nós. É tão triste…
+37|Queria que meu marido fosse um pouquinho menos generoso.
+38|Todo mundo diz que o papai é ganancioso. É mentira, né?
+39|Todo mundo acha o PAPAI generoso. Será que acham ele legal? Sei lá.
+40|O vovô e a vovó foram à festa dos 1000 anos em Truce. A gente está tomando conta de tudo!
+41|Eu também quero ir à feira!
+42|Alguns monstros convivem com os humanos. Como aquele pianista.
+43|Está todo mundo na feira. Que bobos!
+44|Há 400 anos, uma mulher chamada Fiona morreu tentando salvar a grande floresta que havia ao norte. Que triste…
+45|Há 400 anos, uma estranha criatura de metal ajudou uma mulher chamada Fiona a reviver a floresta ao norte.§Puseram a criatura num santuário dentro da floresta.
+46|Eu sou o pianista {D1}/{>07}Toca uma triste, Zé!/{>07}Uma animada, por favor!
+47|Vou vestir esta armadura e lutar contra aquele bobão do {G}!
+48|Aaaaaiii! Que pesada!
+49|Não exagera!
+50|Foi o {G} que matou a floresta do norte.
+51|CHEFE DA VILA: A “Caverna Mágica” fica sob uma montanha a leste de Denadoro.
+52|Ao lado da cama há um baú. Se abrir, o que tiver dentro é seu.
+53|Fiona ama a natureza. Tem um coração nobre. Espero que os sonhos dela se realizem.
+54|Tata recebeu a Medalha do Herói! No começo achei que era falsa!§Ele deve ter feito algo muito corajoso! Deve estar no norte, procurando a espada lendária.
+55|Ah, esse Tata! Ele é um amor.
+56|Eu vou casar com o Tata!
+57|Sistema de trava “Zabie” ativo. Digite a senha.
+58|Emergência: elevador desligado.
+59|{R}: Emergência! O sistema de segurança enlouqueceu. Precisamos fugir já!
+60|{R}: Rápido! Agora!!!
+61|De tanto apertar o botão {D5} e correr pra lá e pra cá, cansei! Mas esta dança me renovou!
+62|Uma dança pré-histórica. Que encanto!
+63|Que ritmo! Use os botões {D7}, {D6}, L1 e R1 para dançar!
+64|Lalalá! O Prefeito me deu um dinheirinho!
+65|{M}, quer dizer, a Princesa Nadia, é descendente da Rainha Leene!
+66|A Rainha Leene foi sequestrada.§Se bem me lembro, alguém devia tê-la salvado. Mas a história mudou!
+67|{M} é tão parecida com Leene que devem ter parado as buscas quando ela apareceu.§Mas se a verdadeira Rainha morrer…
+68|…{M} vai simplesmente sumir. Ainda pode dar tempo! Se salvarmos Leene, a história deve continuar como a conhecemos!
+69|Meu filho é o lendário Herói! Deve ter sido toda aquela aveia! E pensar que eu sou o pai…!
+70|TATA: D… desculpa, gente. Um homem-sapo deixou isto cair num café.¶Eu ia vender, mas aí todo mundo começou a me chamar de “Herói”. Não tive coragem de me livrar!
+71|Não consigo mais fingir. Eu não sou Herói…! Que vergonha! Toma. Por favor, leva isto!
+72|PAI DO TATA: Malandro! Eu sabia que era tudo mentira!
+73|Como eu fui cair nessa? Pela minha querida falecida esposa, juro manter os pés no chão!
+74|TATA: Olha quem FALA! Quem é que saía contando pra todo mundo que criou um Herói, hein?!
+75|Meu neto é um Herói corajoso! Puxou o meu lado da família! Hihihi…
+76|Ah, meu neto!§Ele me contou em segredo: “Minha próxima meta é comandar a Super Lendária Nave Espacial XR-RX!” Hahahahaha!!
+77|/{>c}Roubou 500G!{3:04}{3:00}
+79|/{>c}Roubou um Tonic!{3:04}{3:00}
+81|Ei, vocês-!
+82|É o Cyrus! Salve-se quem puder!
+83|Snif… obrigado, Cyrus… Ic…!
+84|CYRUS: Glenn, há horas em que a gente simplesmente tem que aguentar firme!
+85|GLENN: Mas… dói quando me batem. Eles…
+86|CYRUS: Você tem o coração mole, Glenn…
+87|/{>c}A floresta segue para o norte,/{>c}até o Castelo Guardia.
+88|/{>c}Castelo Guardia à frente./{>c}Entrada proibida.
+89|/{>c}Beco sem saída à frente.
+90|/{>c}Campo aberto à frente.
+91|Não dá pra carregar mais Pontos de Prata.
+92|O pianista tem talento. Passa lá e… dá… uma… olhada!
+93|Tenho o melhor Jerky da cidade, mas estou guardando.
+94|Posso vender um pouco por 9900G./Que tal?/{>07}Sim./{>07}Não.
+95|Você deve estar com muita fome! Aqui está!
+96|Bem que eu imaginei…
+97|Você forte! Aqui! Levar!
+98|Pegou 3 de cada: Petals, Fangs, Horns e Feathers!!
+99|Você muito forte!/Levar!§/{>c}Pegou um “Third Eye”!
+100|/{>c}Pegou um Power Ring!
+102|Algo dentro reage ao pingente./Pegar o objeto?/{>07}Sim./{>07}Não.
+103|/{>c}Pegou um White Vest!
+104|/{>c}O White Vest ganhou poder!/{>c}Recebeu um White Mail!
+105|/{>c}Pegou um Black Vest!
+106|/{>c}O Black Vest ganhou poder!/{>c}Recebeu um Black Mail!
+107|Se ao menos eu tivesse um pouco de Jerky… Que refeição eu faria…
+108|Vejo que você tem Jerky!
+109|Vende por 10.000G?/{>07}Sim./{>07}Eu dou de presente./{>07}Não quero.
+110|Certo. Aqui estão, 10.000G!
+111|De presente? Achei que não havia mais gente boa neste mundo!§Pode apostar que MEUS filhos vão aprender o valor de dividir!
+112|Ah, tudo bem…
+113|Certo! Vamos cozinhar!
+114|Está interessado na Pedra da Lua? Bom, alguém simplesmente deixou aqui.§Parece importante pra vocês. Podem levar!
+115|Pedra da Lua? Nunca ouvi falar!
+116|{M}: Este é o Covil Tyrano?
+117|{L}: Este é o Covil Tyrano?
+118|{R}: Parece o castelo dos Reptites.
+119|{F}: O Covil Tyrano?
+120|{A}: O quê!! Por que castelo dos Reptites aqui?
+121|{G}: Um castelo pré-histórico?
+122|{M}: Deve ter sido empurrado pra baixo da terra quando Lavos caiu.
+123|{L}: Quando Lavos caiu, isto foi soterrado.
+124|{R}: Deve ter sido empurrado para o subsolo quando Lavos caiu.
+125|{F}: Quando Lavos chegou, este lugar foi soterrado!
+126|{A}: Lavos cair e Covil Tyrano enterrado pra sempre!
+127|{G}: Castelo pré-histórico…
+128|{M}: ESTA é a Concha Arco-Íris!
+129|{L}: A Concha Arco-Íris!
+130|{R}: A Concha Arco-Íris.
+131|{F}: Vede! A Concha Arco-Íris!
+132|{A}: Bonita! Grande! Isso Concha Arco-Íris? Poder comer?
+133|{G}: Meio sem graça, não?
+134|{M}: É pesada! Não dá pra carregar. Melhor pedir ajuda no castelo!
+135|{L}: É pesada demais. Vamos pedir ajuda no Castelo Guardia.
+136|{R}: Pesa uma tonelada! Temos que buscar ajuda no Castelo Guardia.
+137|{F}: Como é pesada! Procuremos o conselho do Rei!
+138|{A}: Muito pesada! Não poder carregar. Gente do castelo ajudar?
+139|{G}: Quem vai carregar isto para nós?
+140|SOLDADO: É pesada… Mas a gente dá um jeito!
+141|CAPITÃO: Muito bem, pessoal! Levantem!!!
+142|/{>c}O monstro deixou cair um Shelter!
+143|/{>c}Pegou um Speed Tab!
+144|Bilhete amassado do Toma: “Aqueles buracos! E se eu pular neles de propósito? Isso! Vou voltar ao começo e…”

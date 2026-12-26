@@ -99,6 +99,7 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/hal/hal_mcard.o \
 	$(BUILD_DIR)/src/hal/rsp_spu.o \
 	$(BUILD_DIR)/src/hal/rsp_rev.o \
+	$(NATIVE_BUILD)/hal/ct_lang.o \
 	$(NATIVE_BUILD)/slus_native.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 

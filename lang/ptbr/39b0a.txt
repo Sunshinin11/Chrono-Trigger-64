@@ -1,0 +1,238 @@
+0|Só queremos a paz mundial… Ou um pedaço do mundo, hi, hi…
+1|As pessoas não saberiam o que fazer num mundo de paz de verdade! Nossa, que humanos deliciosos, é……§Quer dizer, adoráveis!
+2|Fiquem para o recital de órgão. É de matar!
+3|Puxa vida! Vocês parecem precisar de comida e de um lugar para… descansar!
+4|{L}: O que você achou?
+5|{L}: Uma presilha.
+6|{L}: É o brasão real de Guardia!
+7|{L}: Ufa! Essa foi por pouco!
+9|Quem baixa a guarda deixa o inimigo entrar.
+10|Viestes salvar a Rainha?§O covil fica lá no fundo. Aceitais minha companhia?
+11|{L}: U… um SAPO!?¶{C}, é um SAPO que fala! Eu odeio sapos!
+12|Minha aparência não vos inspira confiança…
+13|Pois bem, fazei como quiserdes. Mas eu salvarei a Rainha.
+14|{L}: E, espera!
+15|{L}: Você não parece ser um mau… …é, sapo-homem-coisa… Quer dizer…
+16|{L}: {C}! O que a gente faz?/{>07}Ir com o sapo./{>07}Recusar.
+17|{L}: Pode ser arriscado ir sem ajuda…
+18|{L}: Vou ter que me acostumar! Quer dizer… com ele!
+19|{L}: Qual é o seu nome?
+20|{F}: {F} já serve.
+21|{L}: Tá bom… Prazer, {F}.
+22|{F}: Haverá uma porta secreta por perto? Procuremos pelos arredores.
+23|No nosso mundo, toda tempestade tem um fim. Toda noite traz uma nova manhã.§O importante é confiar em quem se ama e nunca desistir……§Todos devemos manter viva a esperança…
+24|Parem! Intrusos! Gack!!!
+25|BILHETE: Entrada proibida.
+26|BILHETE: Tente bastante e achará um jeito de entrar.
+27|Rooonc… szzzzzz…§Nããão, para! EU DISSE que você não pode…
+28|Hã?!
+29|Uma coisa eu digo! Você sabe o que faz!
+30|Prepare-se, Rainha Leene.
+31|CHANCELER: VOCÊS! Como entraram aqui?
+33|{F}: Majestade, afastai-vos e concedei-nos a honra!
+34|LEENE: Tomem cuidado!
+35|CHANCELER: Gyah, ha, ha… É inútil lutar! Ninguém sairá vivo daqui!
+36|CHANCELER: Sapo idiota! Está na hora de você bater as botas!
+37|CHANCELER: Forma verdadeira… MUDAR!
+38|Voltou a ser Yakra!!
+39|LEENE: Vocês vieram me salvar! Obrigada, {F}.
+40|{F}: O Rei aguarda. Voltemos ao castelo.
+41|{F}: Agradeço-vos, {C} e {L}.
+42|LEENE: Sim, muito obrigada. Por favor, venham conosco.
+43|LEENE: Vamos voltar ao castelo!
+44|CHANCELER VERDADEIRO: E, esperem!! E eu?
+45|CHANCELER VERDADEIRO: Ufa, obrigado! Aquele monstro me enfiou aí dentro.
+46|CHANCELER VERDADEIRO: Ah! Vossa Alteza! Como pode ver, estou inteiro!
+47|Bem-vindo, em que posso ajudar?
+48|Muito obrigado!
+49|O Herói apareceu?§Então a batalha épica vai começar!
+50|Enfim a paz, graças ao Herói!§Viva o Herói! Viva Guardia!
+51|O Herói venceu os monstros do mal! Eba!
+52|É verdade que o Rei foi ferido?§O que será de nós, e do nosso país…?
+53|Ah! Onde estará Sir Cyrus?§Ele não teria abandonado o reino, teria?
+55|Ouvi que o Herói era amigo de Sir Cyrus.§Deve ser um cavaleiro bonitão. Suspiro…
+57|{F}: Uá, ha! Que ironia!
+58|A mamãe não me deixa brincar lá fora por causa dos monstros.§Que tédio!
+59|Ouvi que o {G} conhece uma magia que nem os monstros igualam.
+60|{G} sobreviveu e está escondido.§Não podemos deixar ele escapar! Pensem em todos os soldados que caíram…
+61|O chefe da Vila Sandorino mora aqui.§Vocês são de fora? Fugiram das tropas do {G}?
+62|O chefe da Sandorino mora aqui. Enfim, teremos paz!
+63|{G} tem 3 capangas terríveis: Ozzie, Flea e Slash.§São uns demônios desafinados!
+64|Os 3 capangas do {G} fugiram e se escondem em alguma ilha.§Será que nunca nos livraremos deles?
+65|O covil do {G} fica numa ilha a leste. Os penhascos não deixam ninguém chegar.
+66|Só a antiga espada “Masamune” pode derrotá-lo. E só o Herói pode empunhá-la!
+67|Vejam…!§O lendário Herói, de espada na mão!§Só uma vez, eu queria estar no lugar do Herói!
+68|O Herói chegou!§Ele é forte e vai acabar com aqueles monstros!
+69|CHEFE: Quero que você ache a mítica “Concha Arco-Íris”.¶Aqui está um adiantamento. Contamos com você, Toma!
+70|TOMA: Ei, sem problema! Afinal, eu sou o explorador mítico. Boa combinação, hein, chefe?
+71|CHEFE: Hmm… Fico esperando boas notícias.
+72|TOMA: Resolvido isso, vou comer alguma coisa antes de ir.
+73|TOMA: Estou ocupado agora. Depois a gente conversa.
+74|CHEFE: Com a “Concha Arco-Íris” dá pra fazer uma armadura refletora. Será forte contra magia!¶Mas aquele sujeito é meio avoado… Será que errei em confiar nele?
+75|CHEFE: Aquele mentiroso! Imprestável, inútil…¶Pegou o dinheiro e não achou o que pedi! Fui enganado!
+76|Olááá! Aqui é o Hotel Sossego. Vai custar 50G! E então?
+78|Que bom! Então descanse e relaxe!
+79|Hã? Seu dinheiro não dá!
+80|Que pena! Vou esperar você voltar…
+81|O exército do {G} está mesmo chegando?§Bom, o Herói mítico apareceu, então vai ficar tudo bem!
+82|Sabia? Dizem que a mítica Masamune está no fundo das Montanhas Denadoro.§Mas é guardada por feras terríveis.
+83|Quer ouvir minha história?/{>07}Sim./{>07}Não.
+84|Goblins com martelos enormes vagam pelas Montanhas Denadoro, a leste.§Mas é só queimar as armas deles que viram uns gatinhos.
+85|Bom… vou contar pra outra pessoa…
+86|Os famosos ventos das Montanhas Denadoro ficaram mais calmos.
+87|Você já conheceu o Herói?/{>07}Sim./{>07}Não.
+88|Uau! Queria ver ele nem que fosse de longe… Que frio na barriga!
+89|Eu também não o conheci.§Como será o campeão do mundo? Estou tão animada!
+90|Limpe sua consciência, o fim do mundo está chegando.
+91|Estamos salvos! Pelo menos por enquanto…
+92|Uma espada chamada “alguma-coisa-mune” foi feita há centenas de anos.§Hoje ninguém mais sabe fazer uma espada assim.
+93|DONO: Procura o Herói? Vá para o sul, até a vila de Porre. Dizem que ele é de lá.
+94|DONO: Pelo que ouvi, o Herói foi às Montanhas Denadoro buscar uma espada.¶Espero que esteja bem!
+95|DONO: Ha! O {G} já era!¶Agora não há o que temer! Vamos festejar!
+96|Muita gente passa pela pousada. Se procura alguém, pergunte lá.§Aliás, os Redemoinhos de Energia somem se você usar o ataque “Slash”.§Há equilíbrio na natureza.
+97|{G} está tentando trazer um mal imenso…§Se conseguir, não haverá para onde fugir. Todos morreremos!§Por isso estou aproveitando a vida agora!
+98|Pararam o {G}.§Agora que está tudo seguro, curto minha limonada! Vitamina C faz bem pro corpo!
+99|TOMA: Ei, como vai? Paga a minha conta que eu te conto umas coisas.
+100|Que tal?/{>07}Claro./{>07}Nem pensar.
+101|TOMA: Valeu mesmo!
+102|TOMA: Tsc! Não tem dinheiro!
+103|TOMA: Ei, mais uma, por favor!
+104|TOMA: Uns sapos perigosos e sinistros tomaram conta da mata do sul.
+105|TOMA: Tá! Vai embora, não tenho tempo pra você.
+106|TOMA: Agora, a tal “Concha Arco-Íris”… Acho que Porre é o primeiro lugar pra procurar.
+107|TOMA: Como vai, {1}? Cumpri minha promessa e achei!
+108|TOMA: Na próxima vez, terei boas notícias pra você. Heh heh…
+109|Para, seu cachorro!
+110|PLACA: Propriedade Particular. Não entre… RIBBIT
+111|Quem está aí!?
+112|{F}: Sois vós, {C}! Viestes praticar vossa esgrima?
+113|{F}: O quê?! O Rei foi ferido?
+114|{F}: ……¶Entendo…
+115|{F}: Não há nada que eu possa fazer… Por favor, segui vosso caminho.
+116|{F}: Não sou o Herói. Nada posso fazer.
+117|{F}: Voltastes? A, a Medalha do Herói!
+118|{F}: Fizestes bem em achar este lugar. A, a Medalha do Herói!
+119|{F}: Sim… Então vistes o garoto. Mas nada posso fazer contra {G}.
+120|{F}: Para enfrentar {G} é preciso a lendária Masamune.¶E não tenho o direito de empunhá-la.
+121|{F}: Por favor, ide embora…
+122|{F}: Não resta viva alma que possa consertar a Masamune.
+123|{L}: Uma espada quebrada… É parte da Masamune!
+124|{R}: Uma espada quebrada… Parte da Masamune!
+125|{L}: Tem letras arcaicas gravadas. Acho que consigo ler. Hum… mm…
+128|{R}: Há algo escrito em letra arcaica. Vou traduzir…
+127|{L}: “Melchior”?! Aquele cara da Vila Medina?
+131|{R}: Erro de sistema! Li ao contrário! Diz “Melchior”!
+132|{M}: Melchior? Aquele cara da Vila Medina?¶O que isso significa, {C}?
+133|{F}: Vós de novo.
+134|{F}: Esta espada… É a Masamune?
+135|{F}: Preciso refletir sobre isto. Passai a noite aqui.
+137|CYRUS: Cuidado, Glenn!!
+138|GLENN: Cyrus! A espada…¶A Masamune!
+139|OZZIE: Gyah ha ha… É SÓ isso que sabe fazer?!¶Sem a sua espada, você não é nada!
+140|CYRUS: Arrgh! Você ainda não me venceu!
+141|GLENN: C, Cyrus… Eu já… era.
+142|CYRUS: Glenn, fuja enquanto eu os seguro.
+143|GLENN: M, mas…!
+144|CYRUS: Se você ficar, vão pegar nós dois. Vá, Glenn!
+145|{G}: É melhor se preocupar com você mesmo, Cyrus!
+146|CYRUS: Anda, Glenn! VÁ!!
+149|CYRUS: F… fuja… Glenn…¶A Rainha. Cuide… de… Leene…¶………
+151|{G}: Hunf! O que foi? Não vai tentar a sorte?
+153|OZZIE: Gyah, ha ha… O gato comeu sua língua, garoto?
+154|OZZIE: Que tal, {G}? Não pode dar a ele uma forma mais adequada?
+155|{G}: Está bem, por que não? Sempre há tempo para uma diversão.
+159|OZZIE: Gyah ha ha…! Seu fracote covarde!
+160|{F}: Passaram-se 10 anos…¶Serei capaz? Mudei tanto. Pobre Cyrus…!
+161|{F}: Despertai, {C}.
+162|{F}: Embora possamos falhar… …vamos ao covil de {G}.
+163|{F}: Conheceis o poder dele?
+164|{L}: Nada vence a ciência!
+165|{M}: A gente não vai perder pra um vilão!
+166|{R}: Temos que fazer isto para salvar nosso futuro!
+167|Um monstro estranho passou aqui outro dia, resmungando sobre a Rainha Leene e a Masamune…
+168|Aquele era um sapo feio de doer! Há, há!
+169|É, ele era esquisito mesmo. Aham…§Ah, quer dizer, que sapo magnífico! Vai ser herói ou chanceler…!
+170|DONA: O Tatazinho deve estar fora… Faz tempo que não o vemos.¶Mas está bem mais calmo sem aquele pestinha.
+171|DONA: Acho que o Tata voltou. Estava tão quieto sem ele…¶Mas que bom que voltou. Estava quieto DEMAIS…
+172|DONA: E eu tenho meus próprios planos…¶Agora que o garoto voltou, é hora de mirar no pai dele, hi hi.
+173|Não acredito que o lendário Herói é aquele moleque danado, o Tata!
+174|Então o Tata era um impostor!§E cadê o Herói de verdade?
+175|O Tata tem se esforçado muito. Talvez esteja crescendo.
+176|Não acredito que o lendário Herói era um garoto desta vila!
+177|Já soube da última?/{>07}Sim./{>07}Não.
+178|Só se fala nele! Aposto que o velho está orgulhoso!
+179|Pois não esqueça: o lendário Herói é desta vila!
+180|E eu achando que o Herói era daqui. Que decepção…
+181|Já ouviu falar da caverna mágica? A que fica a leste das Montanhas Denadoro?§Vi uma parede de pedra se abrir, e um bando de monstros entrou!§Mas é melhor deixar {G} e a turma dele em paz!
+182|Um homem-sapo gosmento venceu o {G}?§Se eu soubesse que era tão fácil, tinha ido eu mesmo! Puxa!
+183|TOMA: Ei, você de novo!/Que tal me pagar um refri?/{>07}Claro./{>07}Nem pensar.
+184|TOMA: Valeu! Desejo a você uma boa viagem.
+185|TOMA: Localizei a Concha Arco-Íris que o chefe queria. Está numa ilhazinha…¶Só que… não sei QUAL ilha.¶E o dinheiro que ele me deu acabou. O que eu faço?
+186|TOMA: Que pão-duro!¶Não tenho nem pra comer!
+187|/{>c}Está trancado!
+188|Ei! Isso aí é uma Foto da Naga-ette?!
+189|Troco por uma coisa boa./Que tal?/{>07}Vamos trocar!/{>07}Não quero nada desse velho.
+190|Hmph! Tá bom, você que sabe.
+191|Sério mesmo?§Uhu! Espera aí que eu volto num instante!
+192|Está destrancado, pode pegar.§E eu fico com isto. Hi hi…
+193|Não conta pra vovó. Hi, hi, minha própria Naga-ette.
+195|/{>c}Achou 1 {I}!
+196|/{>c}Vazio!
+197|Bem-vindo a Enhasa, no reino mágico de Zeal.§Achamos a verdade na alegria do sono.§Nossa! E quem é você?
+198|Este é o reino eterno de Zeal, onde os sonhos se realizam.§Mas a que preço?
+199|Sou uma borboleta sonhando que é homem…§Ou uma bola de boliche sonhando que é um prato de sashimi? Nunca pense que é real o que você vê e sente!
+200|Sou Doreen. Procure o caminho oculto e abra as portas do saber, uma de cada vez.
+202|A Rainha selou as Armas Elementais no palácio do norte.§Dá pra ver a entrada no continente do norte, mas ninguém pode ir lá.
+203|A porta do palácio do norte está selada por uma energia misteriosa. Nem nós, os Iluminados, conseguimos abri-la.
+204|Que visitas estranhas! Bem-vindos a Zeal! Isto faz parte de um sonho?§A Rainha Zeal governa nosso reino mágico. Não há igual em beleza e grandeza.
+205|A Rainha nos deu tudo!§Depois que o Rei morreu, ela cultivou a magia, que fez o reino avançar. Zzzz…
+206|O palácio da Rainha fica no centro de Zeal. De lá ela protege o mundo inteiro.§Por isso podemos dormir o dia todo. Uaaah…
+207|O que será que tem no palácio do norte…§Aposto que a chave está no palácio. Mas é proibido entrar.
+208|Você acredita em Destino? Que nossas vidas já estão traçadas?
+209|E então?/{>07}Sim, claro./{>07}Destino não existe./{>07}Não tenho tempo pra isso!
+210|Ah! Você acredita!§Sim, é inútil lutar contra o destino!
+211|Tem razão! Somos donos do nosso próprio destino!§Por falar nisso… acho que há uma porta do destino por aqui!
+213|A cidade de Kajar, onde se estuda magia, fica na ponta do continente do oeste.§A nave “Blackbird” fica lá. Zzz…
+214|Zzz… zzz… Há verdades nos sonhos… Chá de ervas… zzz… cristais… zzz…
+215|Esta é uma Fonte da Cura. Recupere aqui a mente e o corpo.
+216|MENINO: ……
+217|{M}: O que ele tem? Que menino esquisito…
+218|{L}: Ei, o que foi? Tem algo a dizer?
+219|{R}: Em que posso ajudar?
+220|{F}: Que garoto carrancudo…
+221|{A}: O que foi? Esse bicho bom de comer?
+222|MENINO: O vento negro uiva…
+223|MENINO: Um de vocês… …logo morrerá.
+224|{M}: O quê?! Assim, do nada?
+225|{L}: E, ei! Explica isso direito!
+226|{R}: É, é verdade? Qual é a probabilidade?
+227|{F}: Moleque! Parai!
+229|{M}: {C}… Isso dá arrepio.
+230|{L}: É só uma piada de mau gosto! Não é científico.
+231|{R}: Por que ele disse tal coisa?
+232|{F}: Não sei o que isto pressagia. Que garoto desagradável.
+233|{A}: Esquisito… Mas não menino mau.
+234|O Guru da Razão se foi./Quer me desafiar?/{>07}Sim./{>07}Não.
+235|Certo, lá vamos nós.
+236|Ah, tá bom…
+237|Você é forte! Leve isto.
+238|Fracotes. Nu…
+239|/{>c}Pegou um Magic Tab!§/{>c}Pegou um Speed Tab!¶Nu……
+240|“O Mistério da Vida” Vol. 841, Cap. 26§Toda vida começa com Nu e termina com Nu…§Esta é a verdade! É nisto que acredito! …pelo menos por enquanto.
+242|Tenho Lode Shields, mas só posso vender se a Rainha permitir.
+243|……§Esse é o Pingente da Schala?/{>07}Sim./{>07}Não.
+244|……§Eu odeio mentirosos.
+245|……§Bem-vindo.
+247|O Palácio do Oceano fica nas profundezas. É símbolo do poder da Rainha!§O Palácio é a fonte da luz que sustenta todos os seres vivos. Rainha Zeal, a grande!
+248|A construção do Palácio do Oceano está atrasada.§O Palácio Eterno, sob as ondas… Vai ser lindo quando ficar pronto!
+249|Deixaram os Terrenos trabalharem na construção do Palácio.§Então eles servem para alguma coisa.
+250|O Palácio está pronto! É a aurora do reino eterno de Zeal!!
+251|Esta é a cidade mágica de Kajar.§Fazemos experiências para a Rainha.
+252|Nossa, sua aura é diferente! Então você também tem o dom!§Deve ser bem primitivo perto do nosso! Coitadinhos!
+253|Quem não tem magia sempre viveu abaixo das nuvens, como os “Terrenos”.§Afinal, falta a eles o que nós temos…
+254|De onde vieram nossos dons?§E por que os outros não têm? E quem se importa!
+255|Temos visto muito o Janus. Ele parece aflito e anda de um lado para o outro.
+256|O único amigo dele, além da irmã, é aquele gato bobo.§Que tempestade se passa naquela cabeça?
+257|Os Gurus da Vida, do Tempo e da Razão vivem em Zeal. Seu saber não tem igual.
+258|Os avanços de Zeal vêm de uma nova energia. Seu poder supera o dos elementos.
+259|Seu poder é diferente do nosso…§Sinto em você uma aura estranha de… bondade…

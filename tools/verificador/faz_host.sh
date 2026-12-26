@@ -1,6 +1,6 @@
 #!/bin/bash
 # gera e compila o jogo para o computador (codigo convertido + interpretador do original)
-set -e; cd /home/claude/ct/w; H=/home/claude/ct/host
+set -e; cd "$(dirname "$0")/../.."; H=$PWD/tools/verificador
 CT_SEM_MELHORIAS=${SEMM-1} python3 tools/mips2native.py --out $H/gen > $H/gen.log 2>&1 || { tail -5 $H/gen.log; exit 1; }
 sed -i "0,/q3 = (ct_rd32(0x8006255CU + 0));/s//host_modo(); q3 = (ct_rd32(0x8006255CU + 0));/" $H/gen/slus_native.c; bash $H/halset.sh; python3 $H/porta.py
 cd $H; cat > Makefile <<'M'
