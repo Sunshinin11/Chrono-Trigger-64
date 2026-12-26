@@ -29,7 +29,7 @@ int main(void) {
 
     audio_init(CT_AUDIO_RATE, 4);
     mixer_init(24);
-    video_register_codec(&mpeg1_codec);
+    video_register_codec(&h264_codec);
 
 #ifdef CT_NATIVE_FIELD
     debugf("[BOOT] calling ct_native_boot_kok_field\n");

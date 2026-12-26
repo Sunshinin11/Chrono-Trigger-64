@@ -48,8 +48,6 @@ extern hal_diag_t g_hal_diag;
 
 /* Graphics HAL (replaces PSX libgpu: ResetGraph, LoadImage, DrawOTag, VSync) */
 void hal_gfx_init(void);
-void hal_gfx_begin_frame(void);
-void hal_gfx_end_frame(void);
 uint32_t hal_gfx_last_draw_us(void);
 uint32_t hal_gfx_last_wait_us(void);
 void hal_gfx_clear_screen(uint8_t r, uint8_t g, uint8_t b);
@@ -62,24 +60,18 @@ uint32_t hal_vsync(int mode);
 
 /* Upload CLUT (BGR555 -> N64 RGBA5551) */
 void hal_gfx_store_vram(int x, int y, int w, int h, uint8_t *dst_le);
+void hal_gfx_fill_vram(int x, int y, int w, int h, uint16_t px);
 void hal_gfx_move_vram(int sx, int sy, int w, int h, int dx, int dy);
 void hal_gfx_load_vram(int x, int y, int w, int h, const uint8_t *src_le);
 
 
-/* Submit primitives directly (replaces ClearOTagR + AddPrim + DrawOTag) */
-void hal_gfx_draw_sprt(int16_t x, int16_t y, uint8_t u, uint8_t v,
-                       int16_t w, int16_t h, uint16_t tpage, uint16_t clut,
-                       uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order);
-
-void hal_gfx_draw_tile(int16_t x, int16_t y, int16_t w, int16_t h,
-                       uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order);
-
-/* Poligonos sem textura (F3/F4/G3/G4): n = 3 ou 4 vertices, cores por vertice (flat repete a mesma cor) */
-void hal_gfx_draw_tquad(const int16_t *xy, const uint8_t *uv, uint16_t tpage, uint16_t clut, uint8_t r, uint8_t g, uint8_t b, int semi_trans, int z_order);
-void hal_gfx_draw_poly(int n, const int16_t *xy, const uint8_t *rgb, uint16_t tpage, int semi_trans, int z_order);
+/* Percorre a OT na RAM do PSX e envia o quadro ao RDP (assincrono) */
+void hal_gfx_draw_ot(uint32_t ot);
+void hal_gfx_load_vram_ram(int x, int y, int w, int h, uint32_t addr);
 
 /* CD / DFS HAL (replaces SLUS cd_load / cd_wait_idle) */
 int hal_cd_load(const char *psx_path, uint32_t dst, uint32_t max_bytes);
+int hal_cd_file_sectors(const char *psx_path);
 int hal_cd_load_sectors(const char *psx_path, uint32_t dst, int32_t nsect, int32_t off_sect);   /* dst = endereco PSX (RAM em palavras nativas) */
 
 /* Pad HAL (replaces PSX PadRead) */

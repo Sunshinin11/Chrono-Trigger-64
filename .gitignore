@@ -35,3 +35,6 @@ run/
 _upload/
 *.zst
 *.png
+*.h264
+*.ppm
+*.wav

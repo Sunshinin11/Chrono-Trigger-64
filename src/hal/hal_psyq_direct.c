@@ -79,13 +79,22 @@ void ct_psyq_SetPolyG4(void)  { uint32_t *r = g_ct_regs.r; ct_wr8(r[4] + 3, 8); 
 void ct_psyq_SetSprt(void)    { uint32_t *r = g_ct_regs.r; ct_wr8(r[4] + 3, 4); ct_wr8(r[4] + 7, 0x64); }
 void ct_psyq_SetTile(void)    { uint32_t *r = g_ct_regs.r; ct_wr8(r[4] + 3, 3); ct_wr8(r[4] + 7, 0x60); }
 
-/* origem: 0x800561DC SetDrawMode(p, dfe, dtd, tpage) (e a variante 0x8005611C): cabecalho de 2 palavras com GP0 E1 */
+/* origem: 0x800561DC SetDrawMode(p, dfe, dtd, tpage, tw): cabecalho de 2 palavras com GP0 E1 */
 void ct_psyq_SetDrawMode(void) {
     uint32_t *r = g_ct_regs.r;
     uint32_t p = r[4];
+    const uint32_t tw = ct_rd32(r[29] + 16); uint32_t e2 = 0;
     ct_wr8(p + 3, 2);
-    ct_wr32(p + 4, 0xE1000000U | (r[7] & 0x1FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
-    ct_wr32(p + 8, 0);
+    ct_wr32(p + 4, 0xE1000000U | (r[7] & 0x9FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
+    if (tw) e2 = 0xE2000000U | ((uint32_t)(ct_rd8(tw + 2) >> 3) << 15) | ((uint32_t)(ct_rd8(tw) >> 3) << 10)
+               | (((uint32_t)-(int16_t)ct_rd16(tw + 6) << 2) & 0x3E0U) | (((uint32_t)-(int16_t)ct_rd16(tw + 4) & 0xFFU) >> 3);
+    ct_wr32(p + 8, e2);
+}
+/* origem: 0x8005611C SetDrawTPage(p, dfe, dtd, tpage): so UMA palavra. Usava a rotina de cima, que gravava um zero depois do pacote */
+void ct_psyq_SetDrawTPage(void) {
+    uint32_t *r = g_ct_regs.r;
+    ct_wr8(r[4] + 3, 1);
+    ct_wr32(r[4] + 4, 0xE1000000U | (r[7] & 0x9FFU) | (r[6] ? 0x200U : 0U) | (r[5] ? 0x400U : 0U));
 }
 
 /* origem: 0x80055F8C setaddr(prim, addr): so o encadeamento (24 bits baixos) */
@@ -181,7 +190,7 @@ void ct_psyq_rand(void) {
 }
 
 /* origem: 0x8004AB7C (stub A0:33 malloc) / 0x8004AB8C (stub A0:34 free): mesmo heap de incremento do malloc da libc do jogo (0x80056D5C) */
-extern uint32_t s_heap_ptr;
+static uint32_t s_heap_ptr = 0x80160000U;
 void ct_psyq_malloc_bios(void) {
     uint32_t *r = g_ct_regs.r; uint32_t sz = (r[4] + 15U) & ~15U;
     r[2] = s_heap_ptr; s_heap_ptr += sz;
@@ -193,7 +202,7 @@ void ct_psyq_free_bios(void) { /* heap de incremento: nada a devolver (igual ao 
 void ct_psyq_sprintf_entry(void) {
     uint32_t *r = g_ct_regs.r;
     ct_wr32(r[29] + 4U, r[5]); ct_wr32(r[29] + 8U, r[6]); ct_wr32(r[29] + 12U, r[7]);
-    slus_fn_8004ABB8();
+    ct_indirect_dispatch(0x8004ABB8U);
 }
 
 /* origem: 0x8004B4FC (wrapper de 0x8004B604: StopCard B0:4C + 0x8004B87C) - o BIOS do cartao nao existe no N64:

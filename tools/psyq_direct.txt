@@ -1,5 +1,8 @@
+8004703C ct_lz16
 800534EC ct_psyq_ClearOTag
 80055F0C ct_psyq_AddPrim
+80055F4C ct_psyq_AddPrims
+800561AC ct_psyq_SetDrawStp
 80053F14 ct_psyq_SetDrawArea
 80055EAC ct_psyq_GetTPage
 80055FDC ct_psyq_SetSemiTrans
@@ -53,11 +56,9 @@
 800560BC ct_psyq_SetSprt
 800560DC ct_psyq_SetTile
 800561DC ct_psyq_SetDrawMode
-8005611C ct_psyq_SetDrawMode
+8005611C ct_psyq_SetDrawTPage
 80055F8C ct_psyq_setaddr
 80055FBC ct_psyq_termPrim
-8005704C ct_psyq_rsin
-8005711C ct_psyq_rcos
 8005627C ct_psyq_OpenTIM
 8005628C ct_psyq_ReadTIM_8005628C
 80056F5C ct_psyq_ReadTIM_80056F5C
@@ -123,7 +124,3 @@
 800557E4 ct_psyq_LoadImage
 800532DC ct_psyq_ClearImage
 800536BC ct_psyq_DrawOTag
-80056D5C ct_psyq_malloc
-80056D64 ct_psyq_malloc
-80056CFC ct_psyq_bzero
-80056E0C ct_psyq_ret0

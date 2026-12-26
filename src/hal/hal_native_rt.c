@@ -14,7 +14,15 @@ ct_state_t g_ct;
 uint32_t   g_ct_dbg_frames;
 uint8_t    g_ct_active_ovl = CT_OVL_NONE;
 uint8_t    g_ct_pending_ovl = CT_OVL_NONE;
-extern void (*g_ct_ovl_dispatch)(uint32_t addr);
+static const ct_ind_t *(*g_ct_ovl_dispatch)(uint32_t addr);
+extern const ct_ind_t slus_ind[]; extern const unsigned slus_ind_n;
+/* chamada indireta: cache direto por endereco; a tabela ordenada so e consultada na falta */
+static struct { uint32_t a; const ct_ind_t *e; } s_jc[256];
+static inline void ind_run(const ct_ind_t *e) {
+    uint32_t *R = g_ct_regs.r;
+    uint32_t v = ((uint32_t (*)(uint32_t, uint32_t, uint32_t, uint32_t))e->fn)(R[e->p[0]], R[e->p[1]], R[e->p[2]], R[e->p[3]]);
+    if (e->ret) R[2] = v;
+}
 static void *s_ovl_handle;
 /* Base do texto do overlay: a ordem do codigo dos DSO (tools/icache_layout) supoe o texto num endereco conhecido (cache de instrucoes de
  * mapeamento direto, 16 KiB). O dlopen poe o modulo onde o heap tem espaco (deterministico para um mesmo build); a ferramenta de calibracao
@@ -45,7 +53,7 @@ static int32_t ct_dso_expect(uint8_t id)
 #endif
 #ifdef CT_DIAG_SNAPOVL   /* diagnostico: snapshot de RAM/regs na entrada do overlay CT_DIAG_SNAPOVL (para o Unicorn) */
 static void ct_diag_snap_now(void) {
-    data_cache_hit_writeback(g_ct_ram, sizeof g_ct_ram); data_cache_hit_writeback(g_ct_scratch, sizeof g_ct_scratch);
+    data_cache_hit_writeback(g_ct_ram, CT_RAM_SIZE); data_cache_hit_writeback(g_ct_scratch, sizeof g_ct_scratch);
     data_cache_hit_writeback(&g_ct_regs, sizeof g_ct_regs); data_cache_hit_writeback(&g_ct, sizeof g_ct);
     debugf("[SNAP_PRE] ram=%08lX scr=%08lX regs=%08lX ct=%08lX ctsz=%lu p=%02X\n", (unsigned long)((uintptr_t)g_ct_ram & 0x1FFFFFFFu), (unsigned long)((uintptr_t)g_ct_scratch & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct_regs & 0x1FFFFFFFu), (unsigned long)((uintptr_t)&g_ct & 0x1FFFFFFFu), (unsigned long)sizeof g_ct, (unsigned)g_ct.p);
     uint32_t t0 = TICKS_READ(); while (TICKS_READ() - t0 < 120000000U) { }
@@ -55,6 +63,21 @@ static void ct_diag_snap_now(void) {
 #define CT_BALLAST_SIZE (72 * 1024)
 #endif
 void *g_ct_ballast;
+/* Area fixa dos modulos grandes. O codigo de um modulo pode voltar a ser executado depois de uma troca (menu -> leitura do cartao -> menu:
+ * o quadro de host do menu continua na pilha), entao cada modulo precisa voltar sempre ao MESMO endereco. O dlopen pede a memoria por
+ * memalign; durante a carga o pedido grande e atendido por esta area.  */
+#ifndef CT_OVL_ARENA
+#define CT_OVL_ARENA (1900 * 1024)
+#endif
+static uint8_t s_arena[CT_OVL_ARENA] __attribute__((aligned(16384))); static int s_ovl_loading;
+extern void *__real_memalign(size_t, size_t); extern void __real_free(void *);
+static uint32_t s_fmv_topo; static int s_fmv_ram;   /* durante um filme a area dos modulos guarda os quadros decodificados */
+void *__wrap_memalign(size_t a, size_t n) {
+    if (s_fmv_ram && n > 65536) { const uint32_t p = (s_fmv_topo + a - 1U) & ~(uint32_t)(a - 1U); if (p + n <= CT_OVL_ARENA) { s_fmv_topo = p + n; return s_arena + p; } }
+    if (s_ovl_loading && n > 4096 && n <= CT_OVL_ARENA) { s_ovl_loading = 0; return s_arena; }
+    return __real_memalign(a, n);
+}
+void __wrap_free(void *p) { if ((uint8_t *)p >= s_arena && (uint8_t *)p < s_arena + CT_OVL_ARENA) return; __real_free(p); }
 void ct_ovl_swap(void) {
     static const char *const path[] = { NULL, "rom:/novl/kok.dso", "rom:/novl/minigame.dso", "rom:/novl/movie.dso",
                                         "rom:/novl/mc_read.dso", "rom:/novl/menu.dso", "rom:/novl/kaz.dso",
@@ -65,7 +88,7 @@ void ct_ovl_swap(void) {
                                        "mc_write_dispatch", "mc_systm_dispatch",
                                        "warp_dispatch", "omake_dispatch", "staff_dispatch", "sysdemo_dispatch", "btl_dispatch" };
     uint8_t id = g_ct_pending_ovl;
-    g_ct_ovl_dispatch = NULL;
+    g_ct_ovl_dispatch = NULL; memset(s_jc, 0, sizeof s_jc);
     if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
     g_ct_active_ovl = id;
     if (id == CT_OVL_NONE || id >= sizeof(path) / sizeof(path[0])) return;
@@ -95,7 +118,8 @@ void ct_ovl_swap(void) {
       void *volatile gp = memalign(16, 1800000); struct mallinfo mi2 = mallinfo(); debugf("[OVLHEAP] bloco de 1,8 MB em %p; g_ct_ram=%p framebuf?\n", gp, (void *)g_ct_ram); free(gp); debugf("[OVLHEAP] maior bloco livre ~%lu B; arena=%d uordblks=%d fordblks=%d\n", (unsigned long)lo, mi2.arena, mi2.uordblks, mi2.fordblks); }
 #endif
     uint32_t t_dl0 = get_ticks_ms();
-    s_ovl_handle = dlopen(path[id], RTLD_LOCAL);
+    s_ovl_loading = 1;
+    s_ovl_handle = dlopen(path[id], RTLD_LOCAL); s_ovl_loading = 0;
     debugf("[OVL] dlopen %s levou %lu ms\n", path[id], (unsigned long)(get_ticks_ms() - t_dl0));
     hal_gfx_resume();
     { const int32_t ex = ct_dso_expect(id); if (ex >= 0 && s_ovl_handle) { const uint32_t pb = (uint32_t)(uintptr_t)((void **)s_ovl_handle)[10];   /* dso_module_t.prog_base */
@@ -105,32 +129,70 @@ void ct_ovl_swap(void) {
         if (id < 16) { if (last_base[id] && last_base[id] != pb) debugf("[OVL] AVISO: overlay %u recarregado em %08lX (antes %08lX)\n", (unsigned)id, (unsigned long)pb, (unsigned long)last_base[id]); last_base[id] = pb; }
     }
     if (!s_ovl_handle) { debugf("[OVL] dlopen falhou: %s (%s)\n", path[id], dlerror()); return; }
-    g_ct_ovl_dispatch = (void (*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
+    g_ct_ovl_dispatch = (const ct_ind_t *(*)(uint32_t))dlsym(s_ovl_handle, sym[id]);
     if (!g_ct_ovl_dispatch) debugf("[OVL] dlsym falhou: %s (%s)\n", sym[id], dlerror());
     else debugf("[OVL] overlay %u carregado, dispatch=%p\n", (unsigned)id, (void *)g_ct_ovl_dispatch);
 #ifdef CT_DIAG_SNAPOVL
     { static int nth; if (id == CT_DIAG_SNAPOVL && ++nth == CT_DIAG_SNAPN) ct_diag_snap_now(); }
 #endif
 }
+/* O filme precisa de RAM para uma fila de quadros prontos: o modulo carregado sai da memoria e volta ao mesmo endereco no fim. */
+static uint8_t s_fmv_ovl;
+void ct_fmv_ram(int liga) {
+    if (liga) {
+        s_fmv_ovl = s_ovl_handle ? g_ct_active_ovl : CT_OVL_NONE;
+        if (s_ovl_handle) { dlclose(s_ovl_handle); s_ovl_handle = NULL; }
+        g_ct_ovl_dispatch = NULL; g_ct_active_ovl = CT_OVL_NONE; memset(s_jc, 0, sizeof s_jc);
+        s_fmv_topo = 0; s_fmv_ram = 1;
+    } else {
+        s_fmv_ram = 0; const uint8_t p = g_ct_pending_ovl;
+        if (s_fmv_ovl != CT_OVL_NONE) { g_ct_pending_ovl = s_fmv_ovl; ct_ovl_swap(); g_ct_pending_ovl = p; }
+    }
+}
+void ct_indirect_dispatch(uint32_t addr) {
+    const ct_ind_t *e;
+    if (addr < 0x8009FC00U) e = ct_ind_find(slus_ind, slus_ind_n, addr);
+    else { if (g_ct_pending_ovl != g_ct_active_ovl) ct_ovl_swap(); e = g_ct_ovl_dispatch ? g_ct_ovl_dispatch(addr) : NULL; }
+    if (!e) { ct_unresolved_call(addr); return; }
+    s_jc[(addr >> 2) & 255].a = addr; s_jc[(addr >> 2) & 255].e = e;
+    ind_run(e);
+}
 void ct_ovl_swap_if_pending(void) { if (g_ct_pending_ovl != g_ct_active_ovl) ct_ovl_swap(); }
 ct_regs_t  g_ct_regs;
-uint8_t    g_ct_ram[CT_RAM_SIZE] __attribute__((aligned(16)));
-uint8_t    g_ct_scratch[0x404];
+uint8_t    g_ct_scratch[0x1000] __attribute__((aligned(8192)));   /* mesma cor de cache que 0x1F800000 */
+static uint8_t s_zero_page[0x1000] __attribute__((aligned(8192)));
+
+/* TLB: scratchpad (0x1F800000) e o espelho KUSEG da RAM (0x00000000..0x001FFFFF). A primeira pagina do KUSEG vai para uma pagina vazia:
+ * escrita por ponteiro nulo e inofensiva no PSX, e no N64 os vetores de excecao moram ali. */
+static void tlb_set(int i, uint32_t mask, uint32_t va, uint32_t lo0, uint32_t lo1) {
+    uint32_t e0 = lo0 == ~0U ? 1U : ((lo0 >> 12) << 6) | (3U << 3) | 4U | 2U | 1U;
+    uint32_t e1 = lo1 == ~0U ? 1U : ((lo1 >> 12) << 6) | (3U << 3) | 4U | 2U | 1U;
+    asm volatile(".set push\n.set noreorder\nmtc0 %0,$0\nmtc0 %1,$5\nmtc0 %2,$10\nmtc0 %3,$2\nmtc0 %4,$3\nnop\nnop\ntlbwi\nnop\nnop\nnop\n.set pop"
+                 :: "r"(i), "r"(mask), "r"(va), "r"(e0), "r"(e1));
+}
+void ct_tlb_init(void) {
+    int n = 0;
+    tlb_set(n++, 0, 0x1F800000U, PhysicalAddr(g_ct_scratch), ~0U);
+    tlb_set(n++, 0, 0x00000000U, PhysicalAddr(s_zero_page), 0x1000U);
+    for (uint32_t sz = 0x4000U, va = 0x10000U; va < 0x200000U; ) {           /* 16K x2, 64K x2, 256K x2 */
+        while (sz < 0x40000U && (va & (sz * 8U - 1U)) == 0U) sz *= 4U;
+        tlb_set(n++, (sz * 2U - 1U) & 0x01FFE000U, va, va, va + sz);
+        va += sz * 2U;
+    }
+    while (n < 32) { tlb_set(n, 0, 0xC0000000U + (uint32_t)n * 0x2000U, ~0U, ~0U); n++; }
+}
 #if defined(CT_LAYOUT_PAD) && CT_LAYOUT_PAD > 0
 /* so ajuste de posicao (cache de instrucoes/dados de mapeamento direto): desloca o fim do BSS e, com ele, a base dos overlays */
 uint8_t    g_ct_layout_pad[CT_LAYOUT_PAD] __attribute__((used, aligned(32)));
 #endif
 
-uint32_t s_heap_ptr = 0x80160000U;
 static uint32_t s_frame_t0 = 0;
 static uint32_t s_draw_us  = 0;
-static uint16_t s_cur_tpage = 0;
+
 static uint32_t s_vsync_cb = 0;   /* callback registrado com VSyncCallback */
 static int      s_in_vsync_cb = 0;
 
 /* Implemented in generated slus_native.c / kok_native.c */
-extern void ct_indirect_dispatch(uint32_t addr);
-extern void slus_fn_80035E98(void);
 
 #define MAX_JMPBUFS 8
 static ct_jmpbuf_t s_jmpbufs[MAX_JMPBUFS];
@@ -207,6 +269,7 @@ void ct_ram_fill(uint32_t dst, uint8_t c, uint32_t n) {
 }
 static void ct_load_rows(int x, int y, int w, int h, uint32_t src) {   /* VRAM <- RAM do PSX, linha a linha */
     static uint8_t row[2048];
+    if (CT_ISRAM(src) && !(src & 1U)) { hal_gfx_load_vram_ram(x, y, w, h, src); return; }
     for (int j = 0; j < h; j++) { ct_ram_read(row, src + (uint32_t)j * (uint32_t)w * 2U, (uint32_t)w * 2U); hal_gfx_load_vram(x, y + j, w, 1, row); }
 }
 static void ct_cstr(char *out, uint32_t addr, int max) {   /* string C da RAM do PSX -> buffer do host */
@@ -236,188 +299,34 @@ static void ot_diag_dump(void) {
 #ifdef CT_DIAG_WALK
 static uint32_t g_walk_spr, g_walk_nspr;
 #endif
+/* Ritmo: a logica do jogo da um passo por vblank (60/s). Quando logica + desenho nao cabem num vblank, o desenho passa a ser feito a cada
+ * 2 passos (30 fps firmes) ou, em ultimo caso, a cada 3, e o jogo continua na velocidade certa em vez de ficar em camera lenta. */
+static volatile uint32_t s_vi; static uint32_t s_vtarget; static int s_lock = 1, s_skip, s_ot_seen, s_calm;
+static uint32_t s_avg_l, s_avg_d;                   /* medias moveis (us x16) */
+static void vi_tick(void) { s_vi++; }
+static void pace_init(void) { static int once; if (!once) { once = 1; register_VI_handler(vi_tick); s_vtarget = s_vi; } }
+static void pace_vsync(uint32_t logic_us, uint32_t draw_us, int drew) {
+    if (!s_ot_seen) { s_vtarget = s_vi; return; }     /* sem quadro novo (cargas): nao espera */
+    s_ot_seen = 0;
+    if (logic_us > 40000) logic_us = 40000;
+    s_avg_l += logic_us - (s_avg_l >> 4); if (drew) s_avg_d += draw_us - (s_avg_d >> 4);
+    const uint32_t L = s_avg_l >> 4, D = s_avg_d >> 4, c1 = L + D, c2 = 2 * L + D;
+    int want = c1 > 15800 ? (c2 > 32300 ? 3 : 2) : 1;
+    if (want > s_lock) { s_lock = want; s_calm = 0; }
+    else if (want < s_lock && (s_lock == 2 ? c1 < 14600 : c2 < 30000)) { if (++s_calm > 60) { s_lock--; s_calm = 0; } }
+    else s_calm = 0;
+    s_vtarget++;
+    if ((int32_t)(s_vi - s_vtarget) > 2) s_vtarget = s_vi;
+    while ((int32_t)(s_vtarget - s_vi) > 0) { ct_spu_update(); }
+}
 static void ot_submit_and_draw(uint32_t ot_addr) {
-#ifdef CT_DIAG_RDP
-    uint32_t _t0 = TICKS_READ();
-#endif
     ct_spu_update();
-#ifdef CT_DIAG_RDP
-    uint32_t _t1 = TICKS_READ();
-#endif
-    hal_gfx_begin_frame();
-#ifdef CT_DIAG_WALK
-    uint32_t _t1w = TICKS_READ();
-#endif
-#ifdef CT_DIAG_OT
-    s_ot_calls++;
-    if ((s_ot_calls % 120) == 1) { debugf("[OT_DIAG] ot=0x%08lX first=0x%08lX\n", (unsigned long)ot_addr, (unsigned long)ct_rd32(ot_addr)); ot_diag_dump(); }
-#endif
-
-    uint32_t cur = ot_addr;
-    int safety = 0;
-    int z = 0;
-#ifdef CT_DEV_PADSEQ
-    uint32_t _sig = 0;   /* dev: assinatura da cena (so medicao) */
-#endif
-    while (cur != 0 && (cur & 0x00FFFFFFU) != 0x00FFFFFFU && safety < 4096) {
-        uint32_t tag = ct_rd32(cur);
-        uint32_t next = tag & 0x00FFFFFFU;
-        uint32_t len = tag >> 24;
-        if (len > 0) {
-            uint32_t code_w = ct_rd32(cur + 4);
-            uint8_t code = (uint8_t)(code_w >> 24);
-#ifdef CT_DEV_PADSEQ
-            _sig = _sig * 31u + code * 7u + len;
-#endif
-#ifdef CT_DIAG_OT
-            s_ot_nodes++; s_ot_codes[code]++;
-#endif
-#ifndef CT_DIAG_PRIM_MAX
-#define CT_DIAG_PRIM_MAX 90
-#endif
-#ifndef CT_DIAG_PRIM_FRAME
-#define CT_DIAG_PRIM_FRAME 1100
-#endif
-#ifdef CT_DIAG_PRIM
-            { extern uint32_t g_ct_dbg_frames; static int dbgn; static int fc; static uint32_t lastot; if (ot_addr != lastot) { fc++; lastot = ot_addr; }
-              if (g_ct_dbg_frames == CT_DIAG_PRIM_FRAME && dbgn++ < CT_DIAG_PRIM_MAX) debugf("[PRIM] cur=%08lX f=%d code=%02X len=%u w1=%08lX w2=%08lX w3=%08lX w4=%08lX w5=%08lX\n", (unsigned long)cur, fc, code, (unsigned)len, (unsigned long)ct_rd32(cur+8), (unsigned long)ct_rd32(cur+12), (unsigned long)ct_rd32(cur+16), (unsigned long)ct_rd32(cur+20), (unsigned long)ct_rd32(cur+24)); }
-#endif
-#ifdef CT_DIAG_QUAD
-            if ((code & 0xFC) == 0x2C) { extern uint32_t g_ct_dbg_frames; static int qn;
-              if (g_ct_dbg_frames >= 300 && g_ct_dbg_frames <= 1150 && (g_ct_dbg_frames % 10) == 0 && qn < 400) { qn++;
-                uint32_t v0 = ct_rd32(cur+8), v1 = ct_rd32(cur+16), v2 = ct_rd32(cur+24), v3 = ct_rd32(cur+32);
-                debugf("[QUAD] F=%lu c=%02X (%d,%d) (%d,%d) (%d,%d) (%d,%d) tp=%04lX cl=%04lX uv=%02X,%02X %02X,%02X %02X,%02X %02X,%02X\n", (unsigned long)g_ct_dbg_frames, code,
-                  (int16_t)v0, (int16_t)(v0>>16), (int16_t)v1, (int16_t)(v1>>16), (int16_t)v2, (int16_t)(v2>>16), (int16_t)v3, (int16_t)(v3>>16),
-                  (unsigned long)(ct_rd32(cur+20)>>16), (unsigned long)(ct_rd32(cur+12)>>16),
-                  (unsigned)(ct_rd32(cur+12)&0xFF),(unsigned)((ct_rd32(cur+12)>>8)&0xFF),(unsigned)(ct_rd32(cur+20)&0xFF),(unsigned)((ct_rd32(cur+20)>>8)&0xFF),(unsigned)(ct_rd32(cur+28)&0xFF),(unsigned)((ct_rd32(cur+28)>>8)&0xFF),(unsigned)(ct_rd32(cur+36)&0xFF),(unsigned)((ct_rd32(cur+36)>>8)&0xFF)); } }
-#endif
-#ifdef CT_DIAG_STK
-            if (code == 0x2F && 0) { g_stk_lo = (cur & 0x1FFFFFFFu) | 0x80000000u; g_stk_hi = g_stk_lo + 36; debugf("[STK] watch %08lX\n", (unsigned long)g_stk_lo); }
-#endif
-            uint8_t r = (uint8_t)(code_w & 0xFF);
-            uint8_t g = (uint8_t)((code_w >> 8) & 0xFF);
-            uint8_t b = (uint8_t)((code_w >> 16) & 0xFF);
-            int semi = (code & 0x02) ? 1 : 0;
-            /* GP0 bit 0 de primitiva texturada (SPRT 0x64-67/0x74-77/0x7C-7F, POLY_FT4 0x2C-2F) = textura crua: o GPU NAO modula
-             * pela cor da primitiva (equivale a 0x80,0x80,0x80). A janela de mensagem do MC_READ desenha tiles 0x65 com cores
-             * 0x38..0x80 (uma rampa que no PSX nao aparece); modular aqui deixava a janela escura com blocos claros. */
-            if (((code & 0xFC) == 0x64 || (code & 0xFC) == 0x74 || (code & 0xFC) == 0x7C || (code & 0xFC) == 0x2C) && (code & 0x01)) { r = g = b = 0x80; }
-
-            if ((code & 0xFC) == 0x64 || (code & 0xFC) == 0x74 || (code & 0xFC) == 0x7C) {
-                /* SPRT / SPRT_8 / SPRT_16 */
-                uint32_t xy = ct_rd32(cur + 8);
-                int16_t x = (int16_t)(xy & 0xFFFF);
-                int16_t y = (int16_t)(xy >> 16);
-                uint32_t uvc = ct_rd32(cur + 12);
-                uint8_t u = (uint8_t)(uvc & 0xFF);
-                uint8_t v = (uint8_t)((uvc >> 8) & 0xFF);
-                uint16_t clut = (uint16_t)(uvc >> 16);
-                int16_t w = 8, h = 8;
-                if ((code & 0xFC) == 0x7C) { w = 16; h = 16; }
-                else if ((code & 0xFC) == 0x64 && len >= 4) {
-                    uint32_t wh = ct_rd32(cur + 16);
-                    w = (int16_t)(wh & 0xFFFF);
-                    h = (int16_t)(wh >> 16);
-                }
-#ifdef CT_DIAG_WALK
-                { uint32_t _w0 = TICKS_READ(); hal_gfx_draw_sprt(x, y, u, v, w, h, s_cur_tpage, clut, r, g, b, semi, z); g_walk_spr += TICKS_READ() - _w0; g_walk_nspr++; }
-#else
-                hal_gfx_draw_sprt(x, y, u, v, w, h, s_cur_tpage, clut, r, g, b, semi, z);
-#endif
-            } else if ((code & 0xFC) == 0x60) {
-                /* TILE */
-                uint32_t xy = ct_rd32(cur + 8);
-                int16_t x = (int16_t)(xy & 0xFFFF);
-                int16_t y = (int16_t)(xy >> 16);
-                uint32_t wh = ct_rd32(cur + 12);
-                int16_t w = (int16_t)(wh & 0xFFFF);
-                int16_t h = (int16_t)(wh >> 16);
-                hal_gfx_draw_tile(x, y, w, h, r, g, b, semi ? (1 | (int)(s_cur_tpage << 8)) : 0, z);
-            } else if ((code & 0xFC) == 0x2C) {
-                /* POLY_FT4 */
-                uint32_t xy0 = ct_rd32(cur + 8);
-                int16_t x0 = (int16_t)(xy0 & 0xFFFF);
-                int16_t y0 = (int16_t)(xy0 >> 16);
-                uint32_t uvc0 = ct_rd32(cur + 12);
-                uint8_t u0 = (uint8_t)(uvc0 & 0xFF);
-                uint8_t v0 = (uint8_t)((uvc0 >> 8) & 0xFF);
-                uint16_t clut = (uint16_t)(uvc0 >> 16);
-                uint32_t uvc1 = ct_rd32(cur + 20);
-                uint16_t tpage = (uint16_t)(uvc1 >> 16);
-                uint32_t xy3 = ct_rd32(cur + 32);
-                int16_t x3 = (int16_t)(xy3 & 0xFFFF);
-                int16_t y3 = (int16_t)(xy3 >> 16);
-                int16_t x1 = (int16_t)(ct_rd32(cur + 16) & 0xFFFF), y1 = (int16_t)(ct_rd32(cur + 16) >> 16);
-                int16_t x2 = (int16_t)(ct_rd32(cur + 24) & 0xFFFF), y2 = (int16_t)(ct_rd32(cur + 24) >> 16);
-                if (x0 == x2 && x1 == x3 && y0 == y1 && y2 == y3 && x3 > x0 && y3 > y0) {
-                    hal_gfx_draw_sprt(x0, y0, u0, v0, x3 - x0, y3 - y0, tpage, clut, r, g, b, semi, z);
-                } else {
-                    /* quadrilatero girado/escalado (ex.: pendulo do titulo, modo 7): textura real */
-                    int16_t qxy[8] = { x0, y0, x1, y1, x2, y2, x3, y3 };
-                    uint8_t quv[8] = { u0, v0, (uint8_t)(uvc1 & 0xFF), (uint8_t)((uvc1 >> 8) & 0xFF),
-                                       (uint8_t)(ct_rd32(cur + 28) & 0xFF), (uint8_t)((ct_rd32(cur + 28) >> 8) & 0xFF),
-                                       (uint8_t)(ct_rd32(cur + 36) & 0xFF), (uint8_t)((ct_rd32(cur + 36) >> 8) & 0xFF) };
-                    hal_gfx_draw_tquad(qxy, quv, tpage, clut, r, g, b, semi, z);
-                }
-            } else if ((code & 0xFC) == 0x20 || (code & 0xFC) == 0x28 || (code & 0xFC) == 0x30 || (code & 0xFC) == 0x38) {
-                /* POLY_F3/F4/G3/G4 (sem textura) */
-                int gouraud = ((code & 0xFC) >= 0x30);
-                int nv = (((code & 0xFC) == 0x28) || ((code & 0xFC) == 0x38)) ? 4 : 3;
-                int16_t xy[8]; uint8_t rgb[12];
-                for (int k = 0; k < nv; k++) {
-                    uint32_t cw = gouraud ? ct_rd32(cur + 4 + 8 * k) : code_w;
-                    uint32_t pw = gouraud ? ct_rd32(cur + 8 + 8 * k) : ct_rd32(cur + 8 + 4 * k);
-                    rgb[k * 3] = (uint8_t)(cw & 0xFF); rgb[k * 3 + 1] = (uint8_t)((cw >> 8) & 0xFF); rgb[k * 3 + 2] = (uint8_t)((cw >> 16) & 0xFF);
-                    xy[k * 2] = (int16_t)(pw & 0xFFFF); xy[k * 2 + 1] = (int16_t)(pw >> 16);
-                }
-                hal_gfx_draw_poly(nv, xy, rgb, s_cur_tpage, semi, z);
-            } else if (code == 0xE4) {
-#ifdef CT_DIAG_ENV
-                { static uint32_t l4; if (l4 != code_w) { l4 = code_w; debugf("[ENV] E4 x2=%u y2=%u\n", (unsigned)(code_w & 0x3FF), (unsigned)((code_w >> 10) & 0x3FF)); } }
-#endif
-                /* area de desenho: largura 256 (campo, esticada para 320) ou 320 (logo, titulo, menus) */
-                uint32_t wpx = (code_w & 0x3FFU) + 1U;
-                hal_gfx_set_xscale(wpx >= 300U ? 1.0f : 320.0f / (float)wpx);
-            } else if (code == 0xE3) {
-#ifdef CT_DIAG_ENV
-                { static uint32_t l3; if (l3 != code_w) { l3 = code_w; debugf("[ENV] E3 x1=%u y1=%u\n", (unsigned)(code_w & 0x3FF), (unsigned)((code_w >> 10) & 0x3FF)); } }
-#endif
-            } else if (code == 0xE5) {
-#ifdef CT_DIAG_ENV
-                { static uint32_t l5; if (l5 != code_w) { l5 = code_w; debugf("[ENV] E5 ofs=%d,%d (len=%u)\n", (int)((int32_t)(code_w << 21) >> 21), (int)((int32_t)(code_w << 10) >> 21), (unsigned)len); } }
-#endif
-#ifdef CT_DIAG_STK
-                { static int n5; if (n5++ < 40) debugf("[E5] F=%lu x=%d y=%d\n", (unsigned long)g_ct_dbg_frames, (int)((int32_t)(code_w << 21) >> 21), (int)((int32_t)(code_w << 10) >> 21)); }
-#endif
-            } else if (code == 0xE1) {
-                /* DR_MODE / DR_TPAGE */
-                s_cur_tpage = (uint16_t)(code_w & 0xFFFF);
-            }
-            z++;
-        }
-        if (next == 0 || next == 0x00FFFFFFU) break;
-        cur = 0x80000000U | next;
-        safety++;
-    }
-
-#ifdef CT_DIAG_OT
-#ifdef CT_DEV_PADSEQ
-    { extern uint32_t g_ct_dbg_sig; if (safety > 20) g_ct_dbg_sig = _sig; }
-#endif
-    s_ot_steps = (uint32_t)safety; if (safety >= 4096) s_ot_safety++;
-#endif
-#ifdef CT_DIAG_RDP
-    uint32_t _t2 = TICKS_READ();
-#endif
-#ifdef CT_DIAG_WALK
-    { static uint32_t k; uint32_t _tw = TICKS_READ(); static uint32_t tt; tt += _tw - _t1w; if (++k % 60 == 0) { debugf("[WALK] total=%lu us sprt=%lu us n=%lu (por quadro)\n", (unsigned long)(tt / 60 / 47), (unsigned long)(g_walk_spr / 60 / 47), (unsigned long)(g_walk_nspr / 60)); tt = g_walk_spr = g_walk_nspr = 0; } }
-#endif
-    hal_gfx_end_frame();
+    s_ot_seen = 1;
+    if (++s_skip < s_lock) { s_draw_us = 0; ct_spu_submit(); return; }
+    s_skip = 0;
+    hal_gfx_draw_ot(ot_addr);
     ct_spu_submit();
     s_draw_us = hal_gfx_last_draw_us();
-#ifdef CT_DIAG_RDP
-    { static uint32_t k; if ((++k % 60) == 0) debugf("[OTT] spu=%lu walk=%lu end=%lu us\n", (unsigned long)((_t1-_t0)/47), (unsigned long)((_t2-_t1)/47), (unsigned long)((TICKS_READ()-_t2)/47)); }
-#endif
 }
 
 static int s_kok_trace = 0;
@@ -527,21 +436,103 @@ void ct_psyq_AddPrim(void) {
             uint32_t old_next = ct_rd32(ot_entry) & 0x00FFFFFFU;
             uint32_t prim_hdr = ct_rd32(prim) & 0xFF000000U;
             ct_wr32(prim, prim_hdr | old_next);
-            ct_wr32(ot_entry, prim & 0x00FFFFFFU);
+            ct_wr32(ot_entry, (ct_rd32(ot_entry) & 0xFF000000U) | (prim & 0x00FFFFFFU));
             r[2] = 0;
 }
 
-/* origem: 0x80053F14 (SLUS PsyQ) SetDrawArea(prim, rect) - chamada direta (sem despacho por endereco) */
-void ct_psyq_SetDrawArea(void) {
+/* origem: 0x80055F4C (SLUS PsyQ) AddPrims(ot_entry, p0, p1): liga de uma vez a lista p0..p1. O fundo da batalha (BTL) entra por aqui */
+void ct_psyq_AddPrims(void) {
     uint32_t *r = g_ct_regs.r;
- /* SetDrawArea(prim, rect) */
-            uint32_t p = r[4], rc = r[5];
-            int16_t x = (int16_t)ct_rd16(rc + 0), y = (int16_t)ct_rd16(rc + 2);
-            int16_t w = (int16_t)ct_rd16(rc + 4), h = (int16_t)ct_rd16(rc + 6);
-            ct_wr8(p + 3, 2);
-            ct_wr32(p + 4, 0xE3000000U | (((uint32_t)y & 0x3FFU) << 10) | ((uint32_t)x & 0x3FFU));
-            ct_wr32(p + 8, 0xE4000000U | (((uint32_t)(y + h - 1) & 0x3FFU) << 10) | ((uint32_t)(x + w - 1) & 0x3FFU));
-            r[2] = 0;
+    ct_wr32(r[6], (ct_rd32(r[6]) & 0xFF000000U) | (ct_rd32(r[4]) & 0x00FFFFFFU));
+    ct_wr32(r[4], (ct_rd32(r[4]) & 0xFF000000U) | (r[5] & 0x00FFFFFFU));
+}
+
+/* origem: 0x8004703C (SLUS) - descompressor LZ de meias-palavras (dados de mapas, golpes e modulos): v0 = LZ(a0 = origem, a1 = destino) */
+/* menu 0x800ABC18: soma, para cada bit 1 dos bytes a partir de *y, a entrada da tabela BCD (8 digitos) em 0x8019F2C4+x; total em 0x8002E08A/8C.
+ * Deixa a memoria e a bandeira de vai-um (0x1F8003D3 bit 0) como a rotina original. Devolve 0 se a entrada nao for a comum. */
+static inline uint32_t bcd4(uint32_t v) { return (v & 15) + ((v >> 4) & 15) * 10 + ((v >> 8) & 15) * 100 + (v >> 12) * 1000; }
+static uint32_t bin4(uint32_t v) { uint32_t r = 0; for (int s = 0; s < 16; s += 4) { r |= (v % 10) << s; v /= 10; } return r; }
+int ct_bin2bcd(uint32_t x, uint32_t *y) {
+    uint32_t n = ct_rd16(0x8002E092U), p = *y, lo = 0, hi = 0, c = 0;
+    /* n = 0 (a tela de nome pede isso): no original o contador dava a volta e varria 64 KB a toa por mais de 1 s, so para gerar lixo que nao aparece */
+    if (n > 64 || (p < 0xE094U && p + n > 0xE08AU) || p + n > 0xFFFFU || x + n * 32 > 0xFFFFU) return 0;
+    for (; n; n--, p++) {
+        uint32_t v = ct_rd8(0x80020000U | p);
+        for (int b = 0; b < 8; b++, v >>= 1, x += 4) {
+            c = v & 1; if (!c) continue;
+            c = 0;
+            lo += bcd4(ct_rd16(0x8019F2C4U + x)); if (lo >= 10000) { lo -= 10000; c = 1; }
+            hi += bcd4(ct_rd16(0x8019F2C6U + x)) + c; if (hi >= 10000) { hi -= 10000; c = 1; }
+        }
+    }
+    ct_wr16(0x8002E08AU, (uint16_t)bin4(lo)); ct_wr16(0x8002E08CU, (uint16_t)bin4(hi));
+    ct_wr16(0x8002E08EU, 0); ct_wr16(0x8002E092U, 0);
+    ct_wr8(0x1F8003D3U, (uint8_t)((ct_rd8(0x1F8003D3U) & 0xFEU) | c));
+    *y = p; return 1;
+}
+uint32_t ct_suave(int id, uint32_t v, int mul) {
+    static struct { int32_t de, para; uint32_t t0, visto; int n; } S[2];
+    const uint32_t t = ct_rd32(0x8005B6A4U); const int32_t x = (int16_t)v;
+    if (t - S[id].visto > 8 || x - S[id].para > 8 || S[id].para - x > 8) { S[id].de = S[id].para = x; S[id].t0 = t; S[id].n = 1; }
+    else if (x != S[id].para) {
+        const uint32_t d = t - S[id].t0;
+        S[id].n = d < 1 ? 1 : d > 4 ? 4 : (int)d; S[id].de = S[id].para; S[id].para = x; S[id].t0 = t;
+    }
+    S[id].visto = t;
+    const int k = (int)(t - S[id].t0) + 1;
+    if (k >= S[id].n) return (uint32_t)(S[id].para * mul);
+    return (uint32_t)(S[id].de * mul + (S[id].para - S[id].de) * mul * k / S[id].n);
+}
+
+void ct_lz16(void) {
+    uint32_t s = g_ct_regs.r[4], d = g_ct_regs.r[5]; const uint32_t d0 = d;
+#define H(a) (*(uint16_t *)(uintptr_t)((a) ^ 2U))
+    const uint32_t size = H(s) | ((uint32_t)H(s + 2) << 16), end = d + size; s += 4;
+    uint32_t fl = 0;
+    do {
+        fl >>= 1;
+        if (!(fl & 0x100U)) { fl = H(s) | 0xFF00U; s += 2; }
+        const uint32_t c = H(s); s += 2;
+        if (fl & 1U) { H(d) = (uint16_t)c; d += 2; }
+        else {
+            const uint32_t off = (c >> 5) << 1; uint32_t n = (c & 31U) + 2U, p = d - off;
+            if (__builtin_expect(p >= d0, 1)) do { H(d) = H(p); d += 2; p += 2; } while (--n);
+            else do { H(d) = p >= d0 ? H(p) : 0; d += 2; p += 2; } while (--n);
+        }
+    } while (d < end);
+#undef H
+    g_ct_regs.r[2] = size;
+}
+
+/* origem: 0x800561AC (SLUS PsyQ) SetDrawStp(prim, pbw): pacote E6 (bit de mascara). Sem ele o pacote ficava com lixo na lista (golpes) */
+void ct_psyq_SetDrawStp(void) {
+    uint32_t p = g_ct_regs.r[4];
+    ct_wr8(p + 3, 2);
+    ct_wr32(p + 4, 0xE6000000U | (g_ct_regs.r[5] ? 1U : 0U));
+    ct_wr32(p + 8, 0);
+    g_ct_regs.r[2] = 0xE6000000U | (g_ct_regs.r[5] ? 1U : 0U);
+}
+
+/* origem: 0x80053F14 (SLUS PsyQ) SetDrawEnv(DR_ENV *dr, DRAWENV *env). Estava identificada como SetDrawArea e so gravava E3/E4: sem o
+ * deslocamento (E5) e sem a limpeza de fundo, as cenas compostas fora da tela (fachos de luz, retratos) saiam no lugar errado. */
+void ct_psyq_SetDrawArea(void) {
+    uint32_t p = g_ct_regs.r[4], e = g_ct_regs.r[5];
+    int16_t x = (int16_t)ct_rd16(e), y = (int16_t)ct_rd16(e + 2), w = (int16_t)ct_rd16(e + 4), h = (int16_t)ct_rd16(e + 6);
+    int16_t ox = (int16_t)ct_rd16(e + 8), oy = (int16_t)ct_rd16(e + 10);
+    int n = 6;
+    ct_wr32(p + 4, 0xE3000000U | (((uint32_t)y & 0x3FFU) << 10) | ((uint32_t)x & 0x3FFU));
+    ct_wr32(p + 8, 0xE4000000U | (((uint32_t)(y + h - 1) & 0x3FFU) << 10) | ((uint32_t)(x + w - 1) & 0x3FFU));
+    ct_wr32(p + 12, 0xE5000000U | (((uint32_t)oy & 0x7FFU) << 11) | ((uint32_t)ox & 0x7FFU));
+    ct_wr32(p + 16, 0xE1000000U | (ct_rd8(e + 23) ? 0x400U : 0U) | (ct_rd8(e + 22) ? 0x200U : 0U) | (ct_rd16(e + 20) & 0x9FFU));
+    ct_wr32(p + 20, 0xE2000000U);
+    ct_wr32(p + 24, 0xE6000000U);
+    if (ct_rd8(e + 24)) {
+        ct_wr32(p + 28, 0x60000000U | ((uint32_t)ct_rd8(e + 27) << 16) | ((uint32_t)ct_rd8(e + 26) << 8) | ct_rd8(e + 25));
+        ct_wr32(p + 32, (((uint32_t)(y - oy) & 0xFFFFU) << 16) | ((uint32_t)(x - ox) & 0xFFFFU));
+        ct_wr32(p + 36, ((uint32_t)(uint16_t)h << 16) | (uint16_t)w);
+        n = 9;
+    }
+    ct_wr8(p + 3, (uint8_t)n);
 }
 
 /* origem: 0x80055EAC (SLUS PsyQ) GetTPage - chamada direta (sem despacho por endereco) */
@@ -713,6 +704,8 @@ void ct_psyq_8004AB4C(void) {
     uint32_t *r = g_ct_regs.r; (void)r;
     { /* BIOS A0:2A memcpy(dst, src, n) */
             if (r[6]) ct_ram_move(r[4], r[5], r[6]);
+            /* o jogo guarda a area do modulo, carrega outro por cima (filme) e copia o antigo de volta: o modulo nativo acompanha */
+            static uint8_t s_guardado; if (r[5] == 0x8009FC00U) s_guardado = g_ct_pending_ovl; else if (r[4] == 0x8009FC00U) g_ct_pending_ovl = s_guardado;
             r[2] = r[4];
             }
 }
@@ -758,7 +751,12 @@ void ct_psyq_cd_load(void) {
     {
             char path_buf[128]; ct_cstr(path_buf, r[4], sizeof path_buf); const char *path = path_buf;
             uint32_t dst_addr = r[5];
-            if (dst_addr == 0) { dst_addr = s_heap_ptr; s_heap_ptr += 64 * 1024; }
+            if (dst_addr == 0) {   /* sem destino: o jogo aloca com o malloc dele (e depois devolve com free) */
+                ct_regs_t sv = g_ct_regs; const int32_t ns = (int32_t)r[6] > 0 ? (int32_t)r[6] : hal_cd_file_sectors(path_buf);
+                r[29] -= 0x78U; r[4] = (uint32_t)(ns > 0 ? ns : 0) << 11; r[31] = 0;
+                if (r[4]) ct_indirect_dispatch(0x80056D5CU); else r[2] = 0;
+                dst_addr = r[2]; g_ct_regs = sv; if (!dst_addr) { r[2] = 0; return; }
+            }
             uint32_t dst = dst_addr;
             int32_t nsect = (int32_t)r[6];
             int32_t off_sect = (int32_t)r[7];
@@ -812,15 +810,17 @@ void ct_psyq_VSync(void) {
             {
                 uint32_t now = get_ticks_us();
                 uint32_t total = (s_frame_t0 != 0) ? (now - s_frame_t0) : 0;
-                uint32_t wait_us = hal_gfx_last_wait_us();
+                uint32_t wait_us = s_draw_us ? hal_gfx_last_wait_us() : 0;
                 uint32_t active = (total > wait_us) ? (total - wait_us) : 0;
                 uint32_t logic = (active > s_draw_us) ? (active - s_draw_us) : active;
                 if (s_frame_t0 != 0) {
                     hal_diag_update(logic, s_draw_us);
+                    pace_vsync(logic, s_draw_us, s_skip == 0);
 #ifdef CT_DIAG_MAPW
                     { static uint32_t lm = 0xFFFFFFFFu, lmo = 0xFFFFFFFFu, lb = 0xFFFFFFFFu; uint32_t m = ct_rd16(0x8002E100U), mo = ct_rd32(g_ct_regs.r[28]), b = ct_rd32(0x8002E0F0U);
                       if (m != lm || mo != lmo) { debugf("[MAPW] f=%lu map=%04lX mode=%lu ovl=%u\n", (unsigned long)g_ct_dbg_frames, (unsigned long)m, (unsigned long)mo, (unsigned)g_ct_active_ovl); lm = m; lmo = mo; } (void)lb; (void)b; }
 #endif
+#ifdef CT_TELEMETRIA   /* so nas ROMs de medicao */
                     if ((g_hal_diag.frames % 60) == 0) {
                         g_hal_diag.wram_hash = fnv1a_wram();
                         hal_diag_print();
@@ -834,6 +834,7 @@ void ct_psyq_VSync(void) {
                         if (g_hal_diag.frames % 600 == 0) { extern void ct_unres_dump(void); ct_unres_dump(); }
 #endif
                     }
+#endif
                 }
                 s_frame_t0 = get_ticks_us();
                 s_draw_us = 0;
@@ -886,10 +887,7 @@ void ct_psyq_ClearImage(void) {
             int16_t vx = (int16_t)ct_rd16(r[4] + 0), vy = (int16_t)ct_rd16(r[4] + 2);
             int16_t vw = (int16_t)ct_rd16(r[4] + 4), vh = (int16_t)ct_rd16(r[4] + 6);
             if (vw > 0 && vh > 0 && vx >= 0 && vy >= 0 && vx + vw <= 1024 && vy + vh <= 512) {
-                static uint8_t row[2048];
-                uint16_t px = (uint16_t)(((r[5] & 0xFFU) >> 3) | (((r[6] & 0xFFU) >> 3) << 5) | (((r[7] & 0xFFU) >> 3) << 10));
-                for (int i = 0; i < vw; i++) { row[i * 2] = (uint8_t)(px & 0xFF); row[i * 2 + 1] = (uint8_t)(px >> 8); }
-                for (int y = 0; y < vh; y++) hal_gfx_load_vram(vx, vy + y, vw, 1, row);
+                hal_gfx_fill_vram(vx, vy, vw, vh, (uint16_t)(((r[5] & 0xFFU) >> 3) | (((r[6] & 0xFFU) >> 3) << 5) | (((r[7] & 0xFFU) >> 3) << 10)));
             }
             r[2] = 0;
             return;
@@ -914,14 +912,6 @@ void ct_psyq_DrawOTag(void) {
             r[2] = 0;
             return;
         }
-}
-
-/* malloc(size), origem 0x80056D5C/0x80056D64 (SLUS): heap de incremento */
-void ct_psyq_malloc(void) {
-    uint32_t *r = g_ct_regs.r;
-    uint32_t sz = (r[4] + 15U) & ~15U;
-    r[2] = s_heap_ptr;
-    s_heap_ptr += sz;
 }
 
 /* bzero(p, n), origem 0x80056CFC (SLUS) */
@@ -964,6 +954,7 @@ static void ct_native_call_impl(uint32_t addr) {
 #else
 void ct_native_call(uint32_t addr) {
 #endif
+    { const unsigned h = (addr >> 2) & 255; if (s_jc[h].a == addr && (addr < 0x8009FC00U || g_ct_pending_ovl == g_ct_active_ovl)) { ind_run(s_jc[h].e); return; } }
     uint32_t *r = g_ct_regs.r;
 #ifdef CT_DIAG_UNIQ
     { static uint32_t seen[512]; static int ns; extern uint32_t g_ct_dbg_frames;
@@ -989,6 +980,7 @@ void ct_native_call(uint32_t addr) {
             ct_fmv_play(r[4] & 0xFFFFU);
             r[2] = 0;
             break;
+        case 0x8004703CU: ct_lz16(); break;
         case 0x8003B7E0U: case 0x8003B7E8U: ct_psyq_cd_load(); break;
         case 0x8003BB2CU: /* cd_wait_idle */
         case 0x8003BB6CU:
@@ -999,8 +991,8 @@ void ct_native_call(uint32_t addr) {
         case 0x8003FE08U: /* frame_service */
         case 0x8003FE10U: ct_psyq_8003FE10(); break;
         case 0x8004AAFCU: ct_psyq_8004AAFC(); break;
-        case 0x8004AB2CU: /* memmove */
-        case 0x8004AB3CU: ct_psyq_8004AB3C(); break;
+        case 0x8004AB2CU: ct_psyq_strstr(); break;
+        case 0x8004AB3CU: ct_psyq_bcopy(); break;   /* BIOS A0:27: a origem vem primeiro */
         case 0x8004AB5CU: ct_psyq_8004AB5C(); break;
         case 0x8004AB1CU: ct_psyq_8004AB1C(); break;
         case 0x8004AB0CU: ct_psyq_8004AB0C(); break;
@@ -1009,7 +1001,11 @@ void ct_native_call(uint32_t addr) {
         case 0x8005372CU: ct_psyq_PutDispEnv(); break;
         case 0x800538F8U: ct_psyq_PutDrawEnv(); break;
         case 0x8005640CU: case 0x800573B4U: case 0x80057CDCU: /* InitHeap etc. */
-        case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x80050E8CU: case 0x800513BCU:
+        case 0x80050E8CU:   /* CdControl(com, param, result): 1 = aceito. Devolvia 0 (recusado) e a fila do CD repetia o SetLoc para sempre: o jogo
+                             * parava ao esperar a fila (tenda do Bekkler, apos escolher o guarda) */
+            if (r[6]) ct_wr8(r[6], 0x02U);
+            r[2] = 1U; break;
+        case 0x80050DECU: case 0x80050E4CU: case 0x80050E6CU: case 0x800513BCU:
         case 0x80047F3CU: case 0x8004826CU: case 0x8004846CU: case 0x80048E1CU: case 0x80048E6CU:
         case 0x800492ECU: case 0x8004944CU: case 0x800494ACU: case 0x80049B0CU: ct_psyq_800492EC(); break;
         case 0x8005645CU: case 0x8005647CU: case 0x800564BCU: case 0x8005651CU:
@@ -1030,6 +1026,7 @@ void ct_native_call(uint32_t addr) {
         case 0x80055FBCU: ct_psyq_termPrim(); break;
         case 0x800532DCU: ct_psyq_ClearImage(); break;
         case 0x80055F0CU: ct_psyq_AddPrim(); break;
+        case 0x80055F4CU: ct_psyq_AddPrims(); break;
         case 0x80053F14U: ct_psyq_SetDrawArea(); break;
         case 0x80055DACU: ct_psyq_SetDefDrawEnv(); break;
         case 0x80055E6CU: ct_psyq_SetDefDispEnv(); break;
@@ -1041,9 +1038,8 @@ void ct_native_call(uint32_t addr) {
         case 0x8005607CU: ct_psyq_SetPolyG4(); break;
         case 0x800560BCU: ct_psyq_SetSprt(); break;
         case 0x800560DCU: ct_psyq_SetTile(); break;
-        case 0x800561DCU: case 0x8005611CU: ct_psyq_SetDrawMode(); break;
-        case 0x8005704CU: ct_psyq_rsin(); break;
-        case 0x8005711CU: ct_psyq_rcos(); break;
+        case 0x800561DCU: ct_psyq_SetDrawMode(); break;
+        case 0x8005611CU: ct_psyq_SetDrawTPage(); break;
         case 0x80056F5CU: ct_psyq_ReadTIM_80056F5C(); break;
         case 0x800536BCU: ct_psyq_DrawOTag(); break;
 
@@ -1074,12 +1070,10 @@ void ct_native_call(uint32_t addr) {
         case 0x8004CFFCU: ct_mc_Format(); break;
         case 0x8004CDE4U: ct_mc_Sync(); break;
         case 0x8004AB4CU: ct_psyq_8004AB4C(); break;
-        case 0x80056CFCU: ct_psyq_bzero(); break;
-        case 0x80056E0CU: ct_psyq_ret0(); break;   /* free(p): heap de incremento, nada a devolver */
         /* libgte: configuracao do GTE; o desenho 3D de menus ainda nao usa o GTE */
         case 0x8005754CU: case 0x8005756CU: case 0x800575FCU: case 0x800574CCU: case 0x800574FCU: case 0x8005752CU:
             break;
-        case 0x80056D5CU: case 0x80056D64U: ct_psyq_malloc(); break;
+        
 
         /* ---- PsyQ que antes caia em ct_unresolved_call (so log): agora traduzidos (agente 1) ---- */
         case 0x8005124CU: ct_psyq_8005124C(); break;
@@ -1166,7 +1160,8 @@ void ct_native_init(void) {
     g_ct_ballast = memalign(16, CT_BALLAST_SIZE);
     memset(&g_ct, 0, sizeof(g_ct));
     memset(&g_ct_regs, 0, sizeof(g_ct_regs));
-    memset(g_ct_ram, 0, sizeof(g_ct_ram));
+    ct_tlb_init(); pace_init();
+    memset(g_ct_ram + 0x400, 0, CT_RAM_SIZE - 0x400);
     memset(g_ct_scratch, 0, sizeof(g_ct_scratch));
     memset(s_jmpbufs, 0, sizeof(s_jmpbufs));
     hal_gfx_init();
@@ -1200,7 +1195,8 @@ void ct_native_boot_kok_field(void) {
 #endif
     g_ct_pending_ovl = CT_OVL_KOK;
     debugf("[NATIVE] Booting SLUS -> KOK.BIN field natively (no psx_ram/psx_vram/DSO)\n");
-    slus_fn_80035E98();
+    g_ct_regs.r[28] = 0x8006255CU;
+    ct_indirect_dispatch(0x80035E98U);
 }
 
 #ifdef CT_DIAG_FNPROF
@@ -1247,7 +1243,7 @@ void ct_diag_stack(const char *tag, uint32_t addr, uint32_t v) {
 static int s_snap_state;   /* 0 aguardando, 1 snapshot feito (aguarda saida), 2 concluido */
 static int s_snap_skip = CT_DIAG_SNAP_SKIP;
 static void snap_dump(const char *tag) {
-    data_cache_hit_writeback(g_ct_ram, sizeof g_ct_ram);
+    data_cache_hit_writeback(g_ct_ram, CT_RAM_SIZE);
     data_cache_hit_writeback(g_ct_scratch, sizeof g_ct_scratch);
     data_cache_hit_writeback(&g_ct_regs, sizeof g_ct_regs);
     data_cache_hit_writeback(&g_ct, sizeof g_ct);
@@ -1302,39 +1298,11 @@ void ct_diag_mapw(uint32_t addr, uint32_t v) { debugf("[MAPWR] f=%lu addr=%08lX 
 #endif
 
 /* Pilha fora da RAM e da scratchpad (ou desalinhada, ou quadro maior que a regiao): nao existe no jogo; para com mensagem. */
-uint8_t *ct_sp_base_cold(uint32_t sp, int32_t lo, int32_t hi, uint32_t fn) {
-    uint32_t so = sp - 0x1F800000U;
-    if ((sp & 3U) == 0U && (uint32_t)(so + (uint32_t)lo) <= (uint32_t)(0x3D0 - (hi - lo))) {
-#ifdef CT_DIAG_SP
-        { static uint32_t n; if ((n++ & 4095U) == 0U) debugf("[SP] pilha na scratchpad: fn=%08lX sp=%08lX lo=%ld hi=%ld (ocorrencia %lu)\n", (unsigned long)fn, (unsigned long)sp, (long)lo, (long)hi, (unsigned long)n); }
-#endif
-        return g_ct_scratch + so;
-    }
-    debugf("[SP] pilha invalida sp=%08lX lo=%ld hi=%ld fn=%08lX ra=%08lX\n", (unsigned long)sp, (long)lo, (long)hi, (unsigned long)fn, (unsigned long)g_ct_regs.r[31]);
-    assertf(0, "pilha invalida sp=%08lX em %08lX", (unsigned long)sp, (unsigned long)fn);
-    return g_ct_ram;
-}
-
 /* Acessos completos a RAM/scratchpad/IO usados pelo codigo gerado (uma copia so; ver hal_native_rt.h) */
-uint32_t ct_rd8_g(uint32_t a)  { return ct_rd8_slow(a); }
-uint32_t ct_rd16_g(uint32_t a) { return ct_rd16_slow(a); }
-uint32_t ct_rd32_g(uint32_t a) { return ct_rd32_slow(a); }
-void ct_wr8_g(uint32_t a, uint8_t v)   { ct_wr8_slow(a, v); }
-void ct_wr16_g(uint32_t a, uint16_t v) { ct_wr16_slow(a, v); }
-void ct_wr32_g(uint32_t a, uint32_t v) { ct_wr32_slow(a, v); }
+uint32_t ct_rd8_x(uint32_t a)  { return ct_rd8_slow(a); }
+uint32_t ct_rd16_x(uint32_t a) { return ct_rd16_slow(a); }
+uint32_t ct_rd32_x(uint32_t a) { return ct_rd32_slow(a); }
+void ct_wr8_x(uint32_t a, uint8_t v)   { ct_wr8_slow(a, v); }
+void ct_wr16_x(uint32_t a, uint16_t v) { ct_wr16_slow(a, v); }
+void ct_wr32_x(uint32_t a, uint32_t v) { ct_wr32_slow(a, v); }
 
-#ifdef CT_DIAG_HEAPLOG   /* so desenvolvimento (make HEAPLOG=1): rastreia as alocacoes vivas para ver o mapa do heap */
-extern void *__real_malloc(size_t); extern void *__real_memalign(size_t, size_t); extern void *__real_calloc(size_t, size_t); extern void __real_free(void *); extern void *__real_realloc(void *, size_t);
-#define HL_MAX 4096
-static struct { void *p; uint32_t n, ra, fr; } s_hl[HL_MAX];
-static void hl_add(void *p, size_t n, void *ra) { if (!p) return; for (int i = 0; i < HL_MAX; i++) if (!s_hl[i].p) { s_hl[i].p = p; s_hl[i].n = (uint32_t)n; s_hl[i].ra = (uint32_t)(uintptr_t)ra; s_hl[i].fr = (uint32_t)g_ct_dbg_frames; return; } }
-static void hl_del(void *p) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p == p) { s_hl[i].p = NULL; return; } }
-void ct_heaplog_dump(uint32_t lo, uint32_t hi) { for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p && (uint32_t)(uintptr_t)s_hl[i].p >= lo && (uint32_t)(uintptr_t)s_hl[i].p < hi) debugf("[HEAPLIVE] %p +%lu ra=%08lX f=%lu\n", s_hl[i].p, (unsigned long)s_hl[i].n, (unsigned long)s_hl[i].ra, (unsigned long)s_hl[i].fr); }
-void *__wrap_malloc(size_t n) { void *p = __real_malloc(n); hl_add(p, n, __builtin_return_address(0)); return p; }
-void *__wrap_memalign(size_t a, size_t n) { void *p = __real_memalign(a, n); hl_add(p, n, __builtin_return_address(0)); return p; }
-void *__wrap_calloc(size_t c, size_t n) { void *p = __real_calloc(c, n); hl_add(p, c * n, __builtin_return_address(0)); return p; }
-void *__wrap_realloc(void *q, size_t n) { if (q) hl_del(q); void *p = __real_realloc(q, n); hl_add(p, n, __builtin_return_address(0)); return p; }
-void __wrap_free(void *p) { if (p) hl_del(p); __real_free(p); }
-extern void *__real_malloc_uncached_aligned(size_t, size_t);
-void *__wrap_malloc_uncached_aligned(size_t a, size_t n) { void *p = __real_malloc_uncached_aligned(a, n); if (p) { void *c = (void *)((uintptr_t)p & ~0x20000000UL); for (int i = 0; i < HL_MAX; i++) if (s_hl[i].p == c) { s_hl[i].ra = (uint32_t)(uintptr_t)__builtin_return_address(0) | 1U; break; } } return p; }
-#endif

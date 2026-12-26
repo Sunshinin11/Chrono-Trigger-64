@@ -8,7 +8,7 @@ include $(N64_INST)/include/n64.mk
 N64_ROM_TITLE = "CHRONO TRIGGER 64"
 N64_ROM_SAVETYPE = sram256k
 N64_ROM_EXPANSIONPAK = required
-N64_MKDFS_ROOT = build/romfs
+N64_MKDFS_ROOT = build/fs2
 
 CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
 N64_CFLAGS += -O2 -Wall -Wextra -Isrc -Ibuild/generated $(EXTRA_CFLAGS)
@@ -98,12 +98,13 @@ NATIVE_OBJS := \
 	$(NATIVE_BUILD)/hal/hal_psyq_direct.o \
 	$(NATIVE_BUILD)/hal/hal_mcard.o \
 	$(BUILD_DIR)/src/hal/rsp_spu.o \
+	$(BUILD_DIR)/src/hal/rsp_rev.o \
 	$(NATIVE_BUILD)/slus_native.o \
 	$(NATIVE_BUILD)/ct_indirect_dispatch.o
 
 # Ordem do codigo para o cache de instrucoes (tools/icache_layout): LAYOUT_DIR=none liga na ordem natural do linker
 LAYOUT_DIR ?= tools/icache_layout/order
-ct64_native.z64: N64_LDFLAGS += $(if $(HEAPLOG),--wrap=malloc --wrap=memalign --wrap=calloc --wrap=free --wrap=realloc --wrap=memalign --wrap=malloc_uncached_aligned)
+ct64_native.z64: N64_LDFLAGS := $(filter-out -Tn64.ld,$(N64_LDFLAGS)) -Ttools/ct64.ld --wrap=memalign --wrap=free
 ct64_native.z64: N64_LDFLAGS += $(if $(wildcard $(LAYOUT_DIR)/main.ld),--section-ordering-file=$(LAYOUT_DIR)/main.ld)
 $(BUILD_DIR)/ct64_native.elf: $(wildcard $(LAYOUT_DIR)/main.ld)
 

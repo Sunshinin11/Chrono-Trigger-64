@@ -52,11 +52,12 @@ SCAN_OVERLAYS = [
 # functions the oracle runtime overrides. Lifted game code (0x80035E90..0x80047F2F) is never
 # a HAL target: it is called directly.
 HAL_RANGE_START = 0x8004AADC   # libspu inteira (0x80047F30..0x8004AAD8) e codigo do jogo, compilado nativamente; a partir daqui: BIOS/libc/CD/GPU
-HAL_OVERRIDES = {0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74}
+HAL_OVERRIDES = {0x8004703C, 0x8003B7E0, 0x8003B7E8, 0x8003BB6C, 0x8003BB74}
 # Funcoes do SLUS acima de HAL_RANGE_START que sao so calculo (sem hardware, sem BIOS): traduzidas pelo gerador em vez de
 # virarem servico do HAL. Faixas dentro do miolo (0x80034500..0x8004B4FF) e enderecos soltos alem dele.
 LIFT_RANGES = [(0x8004B45C, 0x8004B4CC)]            # memmove (libc)
 LIFT_EXTRA = {
+    0x8004ABB8,  # corpo do sprintf (sem ele na tabela, todo texto formatado saia vazio: nomes de save, contadores do modo extra)
     0x8004E65C,  # CdPosToInt (BCD mm:ss:ff -> setor)
     0x80050C4C,  # CdIntToPos (setor -> BCD mm:ss:ff)
     0x80051910,  # chamada por ponteiro de funcao da tabela de callbacks (libapi)
@@ -64,6 +65,8 @@ LIFT_EXTRA = {
     0x80053E54, 0x80053ED4, 0x8005439C, 0x80054434, 0x800544CC,   # libgpu: montagem de pacotes de rect/ponto
     0x8005603C, 0x800560FC, 0x8005614C,   # libgpu: SetPolyF3 / SetLineF2 / pacote de mover area
     0x800571BC, 0x80057310, 0x8005788C,   # libgte/libc: raiz quadrada, contagem de bits, divisao com tabela (ratan2)
+    0x8005704C, 0x80057088, 0x8005711C,   # rsin/rcos com a tabela do jogo (a versao em float errava 1 na ultima casa)
+    0x80056CFC, 0x80056D5C, 0x80056E0C,   # InitHeap/malloc/free do jogo (o HAL tratava InitHeap como bzero e nunca devolvia memoria)
     0x8005743C, 0x80057AEC,               # libgte: raiz quadrada inteira e contagem de zeros (so usam LZCS/LZCR do GTE)
 }
 SLUS_CORE_END = 0x8004B500   # fim do miolo do SLUS que o gerador sempre traduz inteiro
@@ -79,6 +82,9 @@ class _HalSet:
 
 
 NATIVE_HAL_TARGETS = _HalSet()
+FORCED = {0x80035E98, 0x80035F54}   # entrada e callback de vsync (vem depois de uma tabela, sem jr antes)
+REG_ITEMS = []; REG_FINISH = []
+import regprom
 OVL_RELOAD_FUNCS = {0x80039C28}   # entrada de batalha: carrega BTL.BIN, roda a batalha e recarrega KOK.BIN
 # servicos PsyQ com funcao direta (sem despacho por endereco): addr -> nome em hal_native_rt.c
 DIRECT_PSYQ = {}
@@ -125,7 +131,7 @@ def translate_insn_native(insn, pc):
         if fn == 0x09:
             return ("JALR", rs, rd), ("JALR", rs, rd)
         if fn == 0x0C: return "/* syscall */", None
-        if fn == 0x0D: return "/* break */", None
+        if fn == 0x0D: return ("BRK",), ("BRK",)
         if fn == 0x10: return W(rd, "g_ct_regs.hi"), None
         if fn == 0x11: return f"g_ct_regs.hi = {R(rs)};", None
         if fn == 0x12: return W(rd, "g_ct_regs.lo"), None
@@ -277,7 +283,6 @@ def sp_fast(fn_lines, mod, f_start):
     resolvido uma vez na entrada (ct_sp_base: RAM ou scratchpad) e cada acesso e uma instrucao. sp so pode mudar por 'addiu sp,sp,N'
     e o deslocamento acumulado em cada instrucao precisa ser o mesmo por todos os caminhos; senao a funcao fica como esta."""
     if os.environ.get("CT_NOSPFAST") or mod not in SPFAST_MODS: return fn_lines
-    if mod == "slus" and f_start == 0x80046754: return fn_lines
     n = len(fn_lines)
     body = "\n".join(fn_lines)
     for bad in ("setjmp", "ct_longjmp", "g_ct_regs = ", "switch (_tgt)", "ct_get_jmpbuf"):
@@ -353,7 +358,7 @@ def sp_fast(fn_lines, mod, f_start):
         l2 = _SP_ACC_RD.sub(rd, l)
         l2 = _SP_ACC_WR.sub(wr, l2)
         new[i] = l2
-    if cnt < 3:
+    if cnt < 1:
         SP_FAST_STATS[2] += 1; return fn_lines
     SP_FAST_STATS[0] += 1; SP_FAST_STATS[1] += cnt
     new.insert(ent + 1, f"    uint8_t * const spp = ct_sp_base(r[29], {lo}, {hi}, 0x{f_start:08X}U);")
@@ -409,230 +414,218 @@ def prove_ram_accesses(fn_lines):
             else: st[d] = v
     return out, n_ok, n_all
 
+def _w(code, base, a):
+    return struct.unpack_from("<I", code, a - base)[0]
+
+def jump_table(code, base, pc, c_lo, c_hi):
+    """Alvos do 'jr reg' em pc (switch do compilador): segue lw reg, off(idx + base) ate o lui/addiu da tabela. None = nao e tabela."""
+    rs = (_w(code, base, pc) >> 21) & 31; idx = None; tb = None; off = 0; lim = None; a = pc - 4
+    while a > pc - 56 and a >= base:
+        w = _w(code, base, a); op = w >> 26; r1 = (w >> 21) & 31; r2 = (w >> 16) & 31; im = w & 0xFFFF; sim = s16(im)
+        if op == 0x23 and r2 == rs and idx is None: idx = r1; off = sim
+        elif isinstance(idx, int) and op == 0 and (w & 63) in (0x20, 0x21) and ((w >> 11) & 31) == idx: idx = (r1, r2)
+        elif op == 9 and isinstance(idx, tuple) and r2 in idx and tb is None: tb = (r1, sim)
+        elif op == 15 and isinstance(tb, tuple) and r2 == tb[0]: tb = (im << 16) + tb[1]
+        elif op == 15 and isinstance(idx, tuple) and tb is None and r2 in idx: tb = im << 16
+        elif op == 0x0B and lim is None: lim = im
+        a -= 4
+    if not isinstance(tb, int) or not (base <= tb + off < base + len(code)) or not (c_lo <= _w(code, base, (tb + off) & ~3) < c_hi):
+        tb = None if isinstance(idx, tuple) else tb
+    if tb is None and isinstance(idx, tuple):      # base da tabela guardada num registrador salvo (s0..s7, fp), montada antes do laco
+        for r in idx:
+            if not (16 <= r <= 23 or r == 30): continue
+            a = pc - 4; lo = None; ra = None
+            while a >= base and a > pc - 4096:
+                w = _w(code, base, a); op = w >> 26; r1 = (w >> 21) & 31; r2 = (w >> 16) & 31; im = w & 0xFFFF
+                if (w & 0xFFFF8000) == 0x27BD8000: break
+                if ra is None and op in (9, 13) and r2 == r: lo = s16(im) if op == 9 else im; ra = r1
+                elif ra is None and op == 15 and r2 == r: tb = im << 16; break
+                elif ra is not None and op == 15 and r2 == ra: tb = (im << 16) + lo; break
+                a -= 4
+            if tb is not None: break
+    if not isinstance(tb, int): return None
+    t = (tb + off) & 0xFFFFFFFF; out = []; k = 0
+    while base <= t + k * 4 < base + len(code) - 3 and k < (lim if lim else 256):
+        v = _w(code, base, t + k * 4)
+        if not (c_lo <= v < c_hi) or v & 3: break
+        out.append(v); k += 1
+    return (t, out) if out else None
+
+# Melhorias pontuais no codigo gerado: funcao -> [(texto, troca, quantas vezes)]
+# 800C1CA4 = badalo da abertura. O jogo muda a escala a cada 4 quadros e a altura 1 quadro depois dela, o que dava um tranco:
+# ct_suave interpola os dois valores entre uma mudanca e outra (a escala em 1/16).
+# 800ABC18 (menu) = binario -> decimal (BCD) bit a bit; com 0 bytes dava 65536 voltas (tela de nome). Conta direta em ct_bin2bcd.
+MELHORIAS = {"menu_fn_800ABC18": [
+    ("L_800ABC68:;\n", "{ uint32_t _y = CT_SPR16(spp, -18); if (ct_bin2bcd(CT_SPR16(spp, -22), &_y)) { CT_SPW16(spp, -18, (uint16_t)_y); goto L_fim; } }\nL_800ABC68:;\n", 1),
+    ("    q2 = (CT_SPR16(spp, -18));\n    q1 = (0x1F800000U);\n", "L_fim:;\n    q2 = (CT_SPR16(spp, -18));\n    q1 = (0x1F800000U);\n", 1)],
+    "minigame_fn_800C1CA4": [
+    ("q5 = (ct_rd16(q5 + 9824));", "q5 = ct_suave(0, ct_rd16(q5 + 9824), 1);", 1),
+    ("q3 = (ct_rd16(q18 + 20088));", "q3 = ct_suave(1, ct_rd16(q18 + 20088), 16);", 2),
+    ("q17 = (q2 << 8);", "q17 = (q2 << 12);", 1),
+    ("q2 = (q2 << 8);", "q2 = (q2 << 12);", 1)]}
+
+def melhorias(text):
+    if os.environ.get('CT_SEM_MELHORIAS') == '1': return text      # verificador: codigo igual ao original
+    for fn, L in MELHORIAS.items():
+        m = re.search(r"^\w+ " + fn + r"\([^)]*\) \{\n.*?^\}", text, re.S | re.M)
+        if not m: continue
+        b = m.group(0)
+        for a, c, n in L:
+            if b.count(a) != n: raise SystemExit(f"melhoria de {fn}: '{a}' aparece {b.count(a)}x")
+            b = b.replace(a, c)
+        text = text[:m.start()] + b + text[m.end():]
+    return text
+
+FORA = []      # alvos de tabela de salto que sao entrada de outra funcao
+def nm_(n, e): return f"{n}_fn_{e:08X}"
+
 def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, extra_seeds=None, parts=1, keep=None):
-    funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
-    func_set = {s for s, _ in funcs}
+    """Separa o modulo em funcoes de C. Entradas: alvos de jal, ponteiros de funcao e prologos. O corpo de cada uma e tudo o que se alcanca
+    por desvios, j e tabelas de salto (trechos compartilhados, como epilogos comuns, sao copiados em cada funcao que os usa)."""
+    old, c_start, c_end = discover_functions(code, base_addr, extra_seeds=extra_seeds)
+    n = len(code) // 4
+    jt = {}; jtb = {}; jt_words = set()
+    for a in range(c_start, c_end, 4):
+        w = _w(code, base_addr, a)
+        if (w >> 26) == 0 and (w & 63) == 8 and ((w >> 21) & 31) != 31 and not (w & 0x1FFFC0):
+            r_ = jump_table(code, base_addr, a, c_start, c_end)
+            if r_: jt[a] = r_[1]; jtb[a] = r_[0]; jt_words.update(range(r_[0], r_[0] + 4 * len(r_[1]), 4))
+            elif ((w >> 21) & 31) not in (8, 9, 10): print(f"AVISO {name}: jr sem tabela em 0x{a:08X}")
+    def plausible(a):      # comeco de funcao: prologo, ou logo depois do fim de outra (jr ra / j + delay slot, com nops de alinhamento)
+        if (_w(code, base_addr, a) & 0xFFFF8000) == 0x27BD8000: return True
+        b = a - 4
+        if b >= c_start and (_w(code, base_addr, b) & 0xFC00003F) == 0x0D: return True     # break
+        if b >= c_start and _w(code, base_addr, b - 4) in (0x03E00008,) or (_w(code, base_addr, b - 4) >> 26) == 2: return True
+        while b >= c_start and _w(code, base_addr, b) == 0: b -= 4
+        return b < c_start or (_w(code, base_addr, b) & 0xFC00003F) == 0x0D or _w(code, base_addr, b) == 0x03E00008 or _w(code, base_addr, b - 4) == 0x03E00008
+    bases = sorted({b_ for b_ in jtb.values()})
+    for a in jt:                 # sem limite achado: a tabela acaba onde comeca a proxima
+        nb = next((x for x in bases if x > jtb[a]), None)
+        if nb: jt[a] = jt[a][:(nb - jtb[a]) // 4]
+    ent = set()
+    extra_seeds = {s_ for s_ in (extra_seeds or ()) if c_start <= s_ < c_end and (s_ in FORCED or plausible(s_))}
+    for s_ in extra_seeds: ent.add(s_)
+    for a in range(c_start, c_end, 4):
+        w = _w(code, base_addr, a)
+        if (w >> 26) == 3:
+            t = (a & 0xF0000000) | ((w & 0x03FFFFFF) << 2)
+            if c_start <= t < c_end: ent.add(t)
+        if (w & 0xFFFF8000) == 0x27BD8000: ent.add(a)
+    for a in range(base_addr, min(c_start, base_addr + 1024), 4):
+        v = _w(code, base_addr, a)
+        if a not in jt_words and c_start <= v < c_end and not v & 3: ent.add(v)
 
-    cross_seeds = set(extra_seeds or [])
-    for f_start, f_end in funcs:
-        for i in range((f_start - base_addr) // 4, (f_end - base_addr) // 4):
-            insn = struct.unpack_from("<I", code, i * 4)[0]
-            pc = base_addr + i * 4
-            op = (insn >> 26) & 0x3F
-            tgt = None
-            if op in (0x01, 0x04, 0x05, 0x06, 0x07):
-                tgt = pc + 4 + s16(insn & 0xFFFF) * 4
-            elif op == 0x02:
-                tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
-            if tgt is not None and c_start <= tgt < c_end and not (f_start <= tgt < f_end) and tgt not in func_set:
-                cross_seeds.add(tgt)
-    if cross_seeds - set(extra_seeds or []):
-        funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=cross_seeds)
-        func_set = {s for s, _ in funcs}
-
-    rdata_ptrs = set()
-    for off in range(0, max(0, c_start - base_addr), 4):
-        w = struct.unpack_from("<I", code, off)[0]
-        if c_start <= w < c_end and (w & 3) == 0:
-            rdata_ptrs.add(w)
-
-    # Entradas de tabelas de salto que caem numa funcao sem nenhum 'jr' indireto so podem ser alvo de outra funcao:
-    # viram funcoes proprias (senao o salto cai em ct_native_call e fica UNRESOLVED).
-    def _has_indirect_jr(fs, fe):
-        for k in range((fs - base_addr) // 4, (fe - base_addr) // 4):
-            w = struct.unpack_from("<I", code, k * 4)[0]
-            if (w >> 26) == 0 and (w & 0x3F) == 0x08 and ((w >> 21) & 31) != 31:
-                return True
-        return False
-    jr_cache = {}
-    tbl_seeds = set()
-    for p_ in sorted(rdata_ptrs):
-        if p_ in func_set:
-            continue
-        for fs, fe in funcs:
-            if fs <= p_ < fe:
-                if fs not in jr_cache:
-                    jr_cache[fs] = _has_indirect_jr(fs, fe)
-                if not jr_cache[fs]:
-                    tbl_seeds.add(p_)
-                break
-    if tbl_seeds:
-        funcs, c_start, c_end = discover_functions(code, base_addr, extra_seeds=cross_seeds | tbl_seeds)
-        func_set = {s for s, _ in funcs}
-    if keep is not None:   # SLUS: alem do miolo so entram as funcoes de LIFT_EXTRA (o resto das libs e servico do HAL)
-        funcs = [f for f in funcs if keep(f[0])]
-        func_set = {s for s, _ in funcs}
+    def flow(pc):
+        """(alvos locais, continua, alvos de cauda)"""
+        w = _w(code, base_addr, pc); op = w >> 26
+        if op in (1, 4, 5, 6, 7): return [pc + 4 + s16(w & 0xFFFF) * 4], True
+        if op == 2: return [(pc & 0xF0000000) | ((w & 0x03FFFFFF) << 2)], False
+        if op == 0 and (w & 63) == 8:
+            return (jt.get(pc, []), False)
+        if op == 0 and (w & 63) == 0x0D: return [], False
+        return [], True
+    def is_ctl(pc):
+        w = _w(code, base_addr, pc); op = w >> 26
+        return op in (1, 2, 3, 4, 5, 6, 7) or (op == 0 and (w & 63) in (8, 9))
+    def reach(e, ent_):
+        seen = set(); w = [e]
+        while w:
+            a = w.pop()
+            if a in seen or not (c_start <= a < c_end): continue
+            seen.add(a)
+            t, go = flow(a)
+            for x in t:
+                if x == e or x not in ent_: w.append(x)
+            if go:
+                x = a + (8 if is_ctl(a) else 4)
+                if x == e or x not in ent_: w.append(x)
+        return seen
+    # prologos no meio de outra funcao (quadro ajustado depois do inicio) nao sao entradas
+    hard = {e for e in ent if (_w(code, base_addr, e) & 0xFFFF8000) != 0x27BD8000}
+    jal = set(extra_seeds or ())
+    for a in range(c_start, c_end, 4):
+        w = _w(code, base_addr, a)
+        if (w >> 26) == 3: jal.add((a & 0xF0000000) | ((w & 0x03FFFFFF) << 2))
+    soft = {e for e in ent if e not in jal and e not in hard}
+    covered = set()
+    for e in sorted(ent - soft): covered |= reach(e, ent - soft)
+    ent -= {e for e in soft if e in covered}
+    if keep is not None: ent = {e for e in ent if keep(e)}
+    funcs = [(e, e) for e in sorted(ent)]
+    func_set = set(ent)
 
     def call_expr(tgt):
-        if tgt in INLINED_SNES_HELPERS:
-            return INLINED_SNES_HELPERS[tgt]
-        if tgt in DIRECT_PSYQ and tgt in NATIVE_HAL_TARGETS:
-            return f"{DIRECT_PSYQ[tgt]}();"
-        if tgt in NATIVE_HAL_TARGETS:
-            return f"ct_native_call(0x{tgt:08X}U);"
-        if tgt in func_set:
-            return f"{name}_fn_{tgt:08X}();"
-        if tgt in all_known_funcs:
-            mod = all_known_funcs[tgt]
-            return f"{mod}_fn_{tgt:08X}();"
+        if tgt in func_set and (name != "slus" or tgt not in NATIVE_HAL_TARGETS): return f"{name}_fn_{tgt:08X}();"
+        if tgt in DIRECT_PSYQ and tgt in NATIVE_HAL_TARGETS: return f"{DIRECT_PSYQ[tgt]}();"
+        if tgt in NATIVE_HAL_TARGETS: return f"ct_native_call(0x{tgt:08X}U);"
+        if tgt in func_set: return f"{name}_fn_{tgt:08X}();"
+        if tgt in all_known_funcs: return f"{all_known_funcs[tgt]}_fn_{tgt:08X}();"
         return f"ct_native_call(0x{tgt:08X}U);"
 
-    lines_h = [
-        f"#ifndef NATIVE_{name.upper()}_H",
-        f"#define NATIVE_{name.upper()}_H",
-        ("#define CT_ACC_SHARED 1" if name in SHARED_MODS else ""),
-        '#include "hal/hal_native_rt.h"',
-        '#include "hal/hal_psyq_direct.h"',
-        '#include "hal/hal_mcard.h"',
-        "",
-    ]
-    for f_start, _ in funcs:
-        lines_h.append(f"void {name}_fn_{f_start:08X}(void);")
-    if name == "slus":
-        lines_h.append("void slus_akao_tick_body(void);")
+    lines_h = [f"#ifndef NATIVE_{name.upper()}_H", f"#define NATIVE_{name.upper()}_H", '#include "hal/hal_native_rt.h"', '#include "hal/hal_psyq_direct.h"', '#include "hal/hal_mcard.h"', ""]
+    for e, _ in funcs: lines_h.append(f"void {name}_fn_{e:08X}(void);")
     lines_h.append("#endif")
-
-    lines_c = [
-        f"/* Auto-generated native C from {name.upper()} (zero psx_ram/psx_vram/DSO) */",
-        f'#include "{os.path.basename(out_h)}"',
-        '#include "slus_native.h"' if name != "slus" else "",
-        "#include <libdragon.h>",
-        "",
-    ]
-
-    for f_start, f_end in funcs:
-        _fs_idx = len(lines_c)
-        lines_c.append(f"/* {name.upper()} 0x{f_start:08X} */")
-        if name == "slus" and f_start == 0x80046754:
-            # tick do sequenciador AKAO: o corpo roda na cadencia de tempo real (CT_AKAO_HZ), nao na do quadro do jogo
-            lines_c.append("void slus_fn_80046754(void) {")
-            lines_c.append("    for (uint32_t n = ct_akao_ticks_due(); n; n--) slus_akao_tick_body();")
-            lines_c.append("}\n")
-            lines_c.append(f"void slus_akao_tick_body(void) {{")
-        else:
-            lines_c.append(f"void {name}_fn_{f_start:08X}(void) {{")
-        lines_c.append("    uint32_t * const r = g_ct_regs.r;")
-        lines_c.append("    r[0] = 0;")
-        if name == "slus" and f_start == 0x8003B1A0:
-            lines_c.append("#ifdef CT_DEV_ENDCLAMP   /* so diagnostico: NAO e comportamento do original (a causa do estouro do KAZ era o blob 2 do KAZ.BIN perdido: endereco KUSEG) */\n    ct_endclamp(r[4], r[5]);\n#endif\n#ifdef CT_DIAG_CMP\n    ct_cmp_trace(r[4], r[5]);\n#endif")
-        if name == "slus" and f_start == 0x800369F0:
-            lines_c.append("#ifdef CT_DIAG_CMP\n    ct_rom_trace(r[4], r[5], r[6], r[7], ct_rd32(r[29] + 16U), r[31]);\n#endif")
-        lines_c.append("#ifdef CT_DIAG_FNPROF")
-        lines_c.append(f"    ct_prof_guard_t _pg __attribute__((cleanup(ct_prof_leave))) = ct_prof_enter(0x{f_start:08X}U);")
-        lines_c.append("#endif")
-        if name == "slus" and f_start in (0x8003F34C, 0x80041BF8, 0x80045BB8, 0x8004189C, 0x800446AC, 0x8003E9EC, 0x80042478, 0x80045D44):
-            lines_c.append("#ifdef CT_DIAG_SPU")
-            lines_c.append(f'    {{ static int n; if (n++ < 6) debugf("[FN] {f_start:08X} a0=%08lX a1=%08lX a2=%08lX ra=%08lX\\n", (unsigned long)r[4], (unsigned long)r[5], (unsigned long)r[6], (unsigned long)r[31]); }}')
-            lines_c.append("#endif")
-        if name == "slus" and f_start == 0x80046754:
-            lines_c.append("#ifdef CT_AUDIO_OFF")
-            lines_c.append("    return; /* tick do sequenciador AKAO: audio so na fase 4 */")
-            lines_c.append("#endif")
-
-        labels = {p for p in rdata_ptrs if f_start <= p < f_end}
-        i_s = (f_start - base_addr) // 4
-        i_e = (f_end - base_addr) // 4
-        for i in range(i_s, i_e):
-            insn = struct.unpack_from("<I", code, i * 4)[0]
-            pc = base_addr + i * 4
-            op = (insn >> 26) & 0x3F
-            if op in (0x01, 0x04, 0x05, 0x06, 0x07):
-                tgt = pc + 4 + s16(insn & 0xFFFF) * 4
-                if f_start <= tgt < f_end:
-                    labels.add(tgt)
-            elif op == 0x02:
-                tgt = (pc & 0xF0000000) | ((insn & 0x03FFFFFF) << 2)
-                if f_start <= tgt < f_end:
-                    labels.add(tgt)
-
-        i = i_s
-        while i < i_e:
-            pc = base_addr + i * 4
-            if pc in labels:
-                lines_c.append(f"L_{pc:08X}:;")
-                if pc == 0x80036280:
-                    # Cabeça do despachante de modos do SLUS. Entrada direta de desenvolvimento no campo.
-                    lines_c.append("#ifdef CT_BOOT_FIELD")
-                    lines_c.append("    ct_dev_enter_field();")
-                    lines_c.append("#endif")
-                    lines_c.append("#ifdef CT_DIAG_MODE")
-                    lines_c.append("    ct_dev_log_mode();")
-                    lines_c.append("#endif")
-            insn = struct.unpack_from("<I", code, i * 4)[0]
-            stmt, ctrl = translate_insn_native(insn, pc)
-
+    lines_c = [f"/* Auto-generated native C from {name.upper()} */", f'#include "{os.path.basename(out_h)}"', '#include "slus_native.h"' if name != "slus" else "", "#include <libdragon.h>", ""]
+    for e, _ in funcs:
+        R = reach(e, func_set); A = sorted(R); L = []
+        labels = set()
+        for a in A:
+            t, _g = flow(a); labels.update(x for x in t if x in R)
+        ovl = name == "slus" and any((_w(code, base_addr, a) >> 26) == 3 and 0x8009FC00 <= ((a & 0xF0000000) | ((_w(code, base_addr, a) & 0x03FFFFFF) << 2)) < 0x80120000 for a in A)
+        def go(x):      # continuar em x
+            return f"goto L_{x:08X};" if x in R else f"{call_expr(x)} return;"
+        if A[0] != e: labels.add(e); L.append(f"    goto L_{e:08X};")
+        nxt_labels = set(); fora = set()
+        for i, a in enumerate(A):      # rotulos para as quebras de sequencia
+            f_ = a + (8 if is_ctl(a) else 4)
+            if flow(a)[1] and f_ in R and (i + 1 >= len(A) or A[i + 1] != f_): labels.add(f_)
+        for i, a in enumerate(A):
+            if a in labels: L.append(f"L_{a:08X}:;")
+            stmt, ctrl = translate_insn_native(_w(code, base_addr, a), a)
+            nx = a + 4; more = True
             if ctrl is None:
-                if stmt:
-                    lines_c.append(f"    {stmt}")
-                i += 1
-                continue
-
-            ds_pc = pc + 4
-            ds_stmt = "/* end */"
-            if i + 1 < i_e:
-                ds_insn = struct.unpack_from("<I", code, (i + 1) * 4)[0]
-                ds_raw, ds_ctrl = translate_insn_native(ds_insn, ds_pc)
-                ds_stmt = ds_raw if ds_ctrl is None else f"/* ds branch hazard @ 0x{ds_pc:08X} */"
-
-            kind = stmt[0]
-            if kind == "RET":
-                lines_c.append(f"    {ds_stmt}")
-                if f_start in OVL_RELOAD_FUNCS:
-                    # esta funcao do SLUS troca o overlay em execucao (carrega BTL, roda a batalha, recarrega KOK) e devolve o controle a um
-                    # quadro de host DENTRO do overlay antigo: o overlay recarregado precisa estar de volta (no mesmo endereco) ANTES do retorno
-                    lines_c.append("    ct_ovl_swap_if_pending();")
-                lines_c.append("    return;")
-            elif kind == "JR":
-                rs = stmt[1]
-                sw_cases = sorted(p for p in rdata_ptrs if f_start <= p < f_end)
-                if sw_cases:
-                    cases_str = " ".join(f"case 0x{p:08X}U: goto L_{p:08X};" for p in sw_cases)
-                    lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds_stmt} switch (_tgt) {{ {cases_str} default: ct_native_call(_tgt); return; }} }}")
-                else:
-                    lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds_stmt} ct_native_call(_tgt); return; }}")
-            elif kind == "JALR":
-                rs, rd = stmt[1], stmt[2]
-                lines_c.append(f"    {{ uint32_t _tgt = r[{rs}]; r[{rd}] = 0x{pc+8:08X}U; {ds_stmt} ct_native_call(_tgt); }}")
-            elif kind == "J":
-                tgt = stmt[1]
-                lines_c.append(f"    {ds_stmt}")
-                if f_start <= tgt < f_end:
-                    if tgt <= pc:
-                        lines_c.append(f"#ifdef CT_DIAG_LOOP\n    ct_loop_tick(0x{pc:08X}U);\n#endif")
-                    lines_c.append(f"    goto L_{tgt:08X};")
-                else:
-                    lines_c.append(f"    {call_expr(tgt)} return;")
-            elif kind == "JAL":
-                tgt = stmt[1]
-                lines_c.append(f"    r[31] = 0x{pc+8:08X}U;")
-                lines_c.append(f"    {ds_stmt}")
-                if tgt == 0x8004AAEC:
-                    lines_c.append("    { ct_jmpbuf_t *_jb = ct_get_jmpbuf(r[4]); _jb->saved = g_ct_regs; int _jr = setjmp(_jb->jb); if (_jr != 0) { g_ct_regs = _jb->saved; } r[2] = (uint32_t)_jr; }")
-                else:
-                    lines_c.append(f"    {call_expr(tgt)}")
-            elif kind == "BR":
-                cond, tgt, link = stmt[1], stmt[2], stmt[3]
-                if link:
-                    lines_c.append(f"    r[31] = 0x{pc+8:08X}U;")
-                lines_c.append(f"    {{ int _taken = ({cond}); {ds_stmt} if (_taken) {{")
-                if f_start <= tgt < f_end:
-                    if tgt <= pc:
-                        lines_c.append(f"#ifdef CT_DIAG_LOOP\n        ct_loop_tick(0x{pc:08X}U);\n#endif")
-                    lines_c.append(f"        goto L_{tgt:08X};")
-                else:
-                    lines_c.append(f"        {call_expr(tgt)} return;")
-                lines_c.append("    } }")
-            i += 1 if (ds_pc in labels) else 2
-
-        if i >= i_e and f_end in func_set:
-            lines_c.append(f"    {name}_fn_{f_end:08X}();")
-        lines_c.append("}\n")
-        _new, _ok, _all = prove_ram_accesses(lines_c[_fs_idx:])
-        _new = sp_fast(_new, name, f_start)
-        lines_c[_fs_idx:] = promote_regs(_new)
-        PROVEN_STATS[0] += _ok; PROVEN_STATS[1] += _all
+                if stmt: L.append(f"    {stmt}")
+            else:
+                nx = a + 8
+                ds, dc = translate_insn_native(_w(code, base_addr, a + 4), a + 4) if a + 8 <= base_addr + len(code) else ("", None)
+                if dc is not None: ds = "/* desvio no delay slot */"
+                k = stmt[0]
+                if k == "RET":
+                    L.append(f"    {ds}")
+                    if e in OVL_RELOAD_FUNCS: L.append("    ct_ovl_swap_if_pending();")
+                    elif ovl: L.append("    if (r[31] >= 0x8009FC00U) ct_ovl_swap_if_pending();")
+                    L.append("    return;"); more = False
+                elif k == "BRK": L.append("    noret;"); more = False
+                elif k == "JR":
+                    rs = stmt[1]; more = False
+                    tg = [x for x in dict.fromkeys(jt.get(a, []))]
+                    if tg:
+                        cs = " ".join(f"case 0x{x:08X}U: goto L_{x:08X};" for x in tg)
+                        fora.update(x for x in tg if x not in R)      # alvo que virou outra funcao: salta para ela no fim
+                        L.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds} switch (_tgt) {{ {cs} default: noret; }} }}")
+                    else: L.append(f"    {{ uint32_t _tgt = r[{rs}]; {ds} ct_native_call(_tgt); return; }}")
+                elif k == "JALR":
+                    L.append(f"    {{ uint32_t _tgt = r[{stmt[1]}]; r[{stmt[2]}] = 0x{a + 8:08X}U; {ds} ct_native_call(_tgt); }}")
+                elif k == "J": L.append(f"    {ds}"); L.append(f"    {go(stmt[1])}"); more = False
+                elif k == "JAL":
+                    L.append(f"    r[31] = 0x{a + 8:08X}U;"); L.append(f"    {ds}")
+                    if stmt[1] == 0x8004AAEC: L.append("    { ct_jmpbuf_t *_jb = ct_get_jmpbuf(r[4]); }")
+                    else: L.append(f"    {call_expr(stmt[1])}")
+                    if stmt[1] == 0x8004AAFC: L.append("    noret;"); more = False      # longjmp
+                elif k == "BR":
+                    if stmt[3]: L.append(f"    r[31] = 0x{a + 8:08X}U;")
+                    L.append(f"    {{ int _taken = ({stmt[1]}); {ds} if (_taken) {{"); L.append(f"        {go(stmt[2])}"); L.append("    } }")
+            if more and (i + 1 >= len(A) or A[i + 1] != nx): L.append(f"    {go(nx)}")
+        for x in sorted(fora): L += [f"L_{x:08X}:;", f"    {call_expr(x)} return;"]; FORA.append((nm_(name, e), x))
+        nm = f"{name}_fn_{e:08X}"
+        if name == "slus" and (0x8003E000 <= e < 0x80047000 or e >= 0x80047100):   # driver de som: registradores do SPU
+            L = [re.sub(r'\bct_(rd|wr)(8|16|32)u?\(', r'ct_\1\2_x(', l) for l in L]
+        L = [re.sub(r'\br\[28\]', '0x8006255CU', l) for l in L if l.strip() not in ("r[28] = (0x80060000U);", "r[28] = (r[28] + 9564);")]
+        REG_ITEMS.append((nm, L))
+        lines_c += [f"/* {name.upper()} 0x{e:08X} */", "@@" + nm]
 
     def write_if_changed(path, text):
+        text = melhorias(text)
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as rf:
                 if rf.read() == text:
@@ -640,22 +633,30 @@ def emit_native_module(name, code, base_addr, out_c, out_h, all_known_funcs, ext
         with open(path, "w", encoding="utf-8") as wf:
             wf.write(text)
 
-    os.makedirs(os.path.dirname(out_c), exist_ok=True)
-    write_if_changed(out_h, "\n".join(lines_h))
+    def finish(ready, by):
+        nonlocal lines_c, lines_h
+        lines_h = [(regprom.sig(by[l[5:-7]]) + ";") if re.match(r"void \w+_fn_[0-9A-F]{8}\(void\);$", l) else l for l in lines_h]
+        out = []
+        for l in lines_c: out += ready[l[2:]] + [""] if l.startswith("@@") else [l]
+        lines_c = out
+        os.makedirs(os.path.dirname(out_c), exist_ok=True)
+        write_if_changed(out_h, "\n".join(lines_h))
 
-    if parts > 1:
-        # Split into parallel compilation units
-        hdr_lines = lines_c[:4]
-        tag = f"/* {name.upper()} "
-        fn_blocks = "\n".join(lines_c[4:]).split(tag)
-        fn_blocks = [tag + b for b in fn_blocks if b.strip()]
-        chunk = (len(fn_blocks) + parts - 1) // parts
-        for k in range(parts):
-            part_path = out_c.replace(".c", f"_{k}.c")
-            part_blocks = fn_blocks[k * chunk : (k + 1) * chunk]
-            write_if_changed(part_path, "\n".join(hdr_lines) + "\n" + "\n".join(part_blocks))
-    else:
-        write_if_changed(out_c, "\n".join(lines_c))
+        if parts > 1:
+            # Split into parallel compilation units
+            hdr_lines = lines_c[:4]
+            tag = f"/* {name.upper()} "
+            fn_blocks = "\n".join(lines_c[4:]).split(tag)
+            fn_blocks = [tag + b for b in fn_blocks if b.strip()]
+            chunk = (len(fn_blocks) + parts - 1) // parts
+            for k in range(parts):
+                part_path = out_c.replace(".c", f"_{k}.c")
+                part_blocks = fn_blocks[k * chunk : (k + 1) * chunk]
+                write_if_changed(part_path, "\n".join(hdr_lines) + "\n" + "\n".join(part_blocks))
+        else:
+            write_if_changed(out_c, "\n".join(lines_c))
+
+    REG_FINISH.append(finish)
     return funcs
 
 
@@ -748,28 +749,25 @@ def main():
     # Indirect (JALR / cross-module) dispatch: SLUS by address; overlays live in DSOs loaded from the ROM one at a
     # time (only the active overlay occupies RAM). Each DSO exports <name>_dispatch(addr).
     os.makedirs(args.out, exist_ok=True)
+    ready, info = regprom.build(REG_ITEMS, [n for n, _ in REG_ITEMS]); by = info["by"]
+    for fin in REG_FINISH: fin(ready, by)
+    def table(mod, funcs):
+        L = [f"const ct_ind_t {mod}_ind[] = {{"]
+        for s_ in sorted(x for x, _ in funcs):
+            f = by[f"{mod}_fn_{s_:08X}"]; P = (f.par + [0] * 4)[:4]
+            L.append(f"    {{ 0x{s_:08X}U, (void *){f.name}, {{ {P[0]}, {P[1]}, {P[2]}, {P[3]} }}, {int(f.ret)} }},")
+        return L + ["};"]
     for name, _p, _lz, _parts, enum in OVERLAYS:
-        L = [f"/* Auto-generated: dispatch por endereco do overlay {name} (exportado do DSO) */",
-             "#include <stdint.h>", '#include "slus_native.h"', f'#include "{name}_native.h"',
-             "extern void ct_unresolved_call(uint32_t addr);", "",
-             f'__attribute__((visibility("default"))) void {name}_dispatch(uint32_t addr) {{', "    switch (addr) {"]
-        for s_, _ in mods[name]:
-            L.append(f"        case 0x{s_:08X}U: {name}_fn_{s_:08X}(); return;")
-        L += ["        default: ct_unresolved_call(addr); return;", "    }", "}"]
+        L = [f"/* Auto-generated: tabela de funcoes do overlay {name} (exportada do DSO) */", '#include "slus_native.h"', f'#include "{name}_native.h"']
+        L += [l.replace("const ct_ind_t", "static const ct_ind_t", 1) if k == 0 else l for k, l in enumerate(table(name, mods[name]))]
+        L += [f'__attribute__((visibility("default"))) const ct_ind_t *{name}_dispatch(uint32_t addr) {{', f"    return ct_ind_find({name}_ind, sizeof {name}_ind / sizeof {name}_ind[0], addr);", "}"]
         _write_if_changed(os.path.join(args.out, f"{name}_dispatch.c"), "\n".join(L) + "\n")
-    L = ["/* Auto-generated indirect dispatch (no hash table, no address-space emulation) */",
-         '#include "slus_native.h"', "void (*g_ct_ovl_dispatch)(uint32_t addr);", "extern uint8_t g_ct_active_ovl, g_ct_pending_ovl;", "extern void ct_ovl_swap(void);", ""]
-    L.append("void ct_indirect_dispatch(uint32_t addr) {")
-    L.append("    if (addr < 0x8009FC00U) {")
-    L.append("        switch (addr) {")
-    for s_, _ in mods["slus"]:
-        if s_ not in NATIVE_HAL_TARGETS:
-            L.append(f"            case 0x{s_:08X}U: slus_fn_{s_:08X}(); return;")
-    L += ["            default: ct_unresolved_call(addr); return;", "        }", "    }",
-          "    if (g_ct_pending_ovl != g_ct_active_ovl) ct_ovl_swap();", "    if (g_ct_ovl_dispatch) g_ct_ovl_dispatch(addr); else ct_unresolved_call(addr);", "}"]
-    os.makedirs(args.out, exist_ok=True)
+    L = ["/* Auto-generated: tabela de funcoes do SLUS */", '#include "slus_native.h"'] + table("slus", [f for f in mods["slus"] if f[0] not in NATIVE_HAL_TARGETS])
+    L += ["const unsigned slus_ind_n = sizeof slus_ind / sizeof slus_ind[0];"]
     _write_if_changed(os.path.join(args.out, "ct_indirect_dispatch.c"), "\n".join(L) + "\n")
+    print("registradores: IND in=%s mod=%s vivos=%s; salvamentos removidos=%d" % (sorted(info["ini"]), sorted(info["indm"]), sorted(info["loi"]), info["removed"]))
 
+    print("alvos de tabela em outra funcao:", len(FORA), " ".join(f"{a}->{b:08X}" for a, b in FORA[:40]))
     summary = ", ".join(f"{n}={len(f)}" for n, f in mods.items())
     print(f"Generated native C: {summary} funcs; acessos a RAM provados por constante (sem CT_ISRAM): {PROVEN_STATS[0]}/{PROVEN_STATS[1]}; pilha direta: {SP_FAST_STATS[0]} funcoes, {SP_FAST_STATS[1]} acessos, {SP_FAST_STATS[2]} recusadas")
 
